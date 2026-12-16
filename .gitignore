@@ -26,6 +26,7 @@ local.properties
 .idea/navEditor.xml
 .idea/assetWizardSettings.xml
 .idea/deploymentTargetSelector.xml
+.idea/deviceManager.xml
 .idea/usage.statistics.xml
 .idea/runConfigurations.xml
 .idea/httpRequests/
