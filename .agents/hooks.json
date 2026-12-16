@@ -1,0 +1,25 @@
+{
+  "koms-git-sync-check": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./hooks/verify-git-sync.ps1",
+        "timeout": 15
+      }
+    ]
+  },
+  "koms-git-safety-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./hooks/guard-git-safety.ps1",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

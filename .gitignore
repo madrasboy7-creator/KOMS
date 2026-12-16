@@ -1,0 +1,73 @@
+# Built application files
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+output-metadata.json
+
+# Gradle files
+.gradle/
+build/
+*/build/
+**/build/
+
+# Local configuration (contains machine-specific SDK path)
+local.properties
+
+# Android Studio / IntelliJ IDE workspace and generated files
+*.iml
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/caches/
+.idea/shelf/
+.idea/libraries/
+.idea/modules/
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+.idea/deploymentTargetSelector.xml
+.idea/usage.statistics.xml
+.idea/runConfigurations.xml
+.idea/httpRequests/
+.idea/datasources/
+.idea/dataSources*
+captures/
+.navigation/
+
+# NDK / Native build outputs
+.cxx/
+.externalNativeBuild/
+obj/
+
+# Signing credentials, secrets, and private API keys
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+signing.properties
+secrets.properties
+apikeys.properties
+.env
+.env.*
+!.env.example
+*.secret
+*.token
+credentials.json
+service-account*.json
+
+# Profiler / Memory dumps / Logs / Temporary files
+*.hprof
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+*~
+
+# OS-specific files
+.DS_Store
+Thumbs.db
+desktop.ini
