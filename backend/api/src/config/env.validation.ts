@@ -69,6 +69,16 @@ export class EnvironmentVariables {
   @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value))
   @IsString()
   @IsOptional()
+  SUPABASE_ANON_KEY?: string;
+
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value))
+  @IsString()
+  @IsOptional()
+  SUPABASE_JWT_SECRET?: string;
+
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value))
+  @IsString()
+  @IsOptional()
   SUPABASE_JWT_AUDIENCE = 'authenticated';
 }
 

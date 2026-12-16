@@ -7,12 +7,14 @@ import androidx.work.WorkerParameters
 import com.koms.app.core.network.KomsApiService
 import com.koms.app.data.local.AppSyncMetadataDao
 import com.koms.app.data.local.AppSyncMetadataEntity
+import com.koms.app.domain.repository.PublicPortalRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
 /**
- * WorkManager foundation worker wired with HiltWorkerFactory.
- * Verifies backend liveness and records sync metadata timestamp.
+ * WorkManager worker wired with HiltWorkerFactory.
+ * Verifies backend liveness, refreshes offline-readable public catalog data when connected,
+ * and records sync metadata timestamp. Never queues or retries personal registration submissions.
  */
 @HiltWorker
 class SyncHealthWorker @AssistedInject constructor(
@@ -20,6 +22,7 @@ class SyncHealthWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val apiService: KomsApiService,
     private val syncMetadataDao: AppSyncMetadataDao,
+    private val publicPortalRepository: PublicPortalRepository,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -31,6 +34,7 @@ class SyncHealthWorker @AssistedInject constructor(
                     lastSyncedEpochMs = System.currentTimeMillis(),
                 ),
             )
+            publicPortalRepository.syncPublicCatalogForOffline()
             Result.success()
         } catch (_: Exception) {
             Result.retry()

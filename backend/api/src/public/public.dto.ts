@@ -1,0 +1,238 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsDateString,
+  IsEmail,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+
+export class PublicPaginationQueryDto {
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  page = 1;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 50 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  @IsOptional()
+  limit = 20;
+}
+
+export class DojoQueryDto extends PublicPaginationQueryDto {
+  @ApiPropertyOptional({ description: 'Search by dojo name, code, city, or state' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(120)
+  @IsOptional()
+  q?: string;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(100)
+  @IsOptional()
+  city?: string;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(100)
+  @IsOptional()
+  state?: string;
+}
+
+export class PublicEventQueryDto extends PublicPaginationQueryDto {
+  @ApiPropertyOptional({ enum: ['upcoming', 'past', 'all'], default: 'upcoming' })
+  @IsIn(['upcoming', 'past', 'all'])
+  @IsOptional()
+  timeframe: 'upcoming' | 'past' | 'all' = 'upcoming';
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  dojoId?: string;
+}
+
+export class PublicTournamentQueryDto extends PublicPaginationQueryDto {
+  @ApiPropertyOptional({ enum: ['upcoming', 'past', 'all'], default: 'upcoming' })
+  @IsIn(['upcoming', 'past', 'all'])
+  @IsOptional()
+  timeframe: 'upcoming' | 'past' | 'all' = 'upcoming';
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  dojoId?: string;
+}
+
+export class CreatePublicStudentApplicationDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4', { message: 'Please select a valid dojo' })
+  dojoId!: string;
+
+  @ApiProperty({ example: 'Aarav Sharma' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty({ message: 'Applicant full name is required' })
+  @MinLength(2, { message: 'Name must be at least 2 characters' })
+  @MaxLength(200)
+  applicantName!: string;
+
+  @ApiProperty({ example: 'aarav@example.com' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsEmail({}, { message: 'Please enter a valid email address' })
+  @MaxLength(255)
+  applicantEmail!: string;
+
+  @ApiProperty({ example: '+919876543210' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty({ message: 'Mobile number is required' })
+  @Matches(/^[+0-9][0-9\s\-()]{6,28}$/, {
+    message: 'Please enter a valid mobile or phone number',
+  })
+  @MaxLength(30)
+  applicantPhone!: string;
+
+  @ApiPropertyOptional({ example: '2010-05-14', description: 'ISO date YYYY-MM-DD' })
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value))
+  @IsDateString({}, { message: 'Date of birth must be in YYYY-MM-DD format' })
+  @IsOptional()
+  dateOfBirth?: string;
+
+  @ApiPropertyOptional({ example: 'Rajesh Sharma' })
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value.trim()))
+  @IsString()
+  @MaxLength(200)
+  @IsOptional()
+  guardianName?: string;
+
+  @ApiPropertyOptional({ example: '2 years Shotokan basics' })
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value.trim()))
+  @IsString()
+  @MaxLength(2000)
+  @IsOptional()
+  previousExperience?: string;
+}
+
+export interface PublicKarateStyleSummary {
+  id: string;
+  name: string;
+  code: string;
+  description: string | null;
+}
+
+export interface PublicOrganisationSummary {
+  id: string;
+  name: string;
+  slug: string;
+  karateStyles: PublicKarateStyleSummary[];
+}
+
+export interface PublicDojoSummary {
+  id: string;
+  organisationId: string;
+  organisationName: string;
+  name: string;
+  code: string;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  country: string;
+  karateStyles: PublicKarateStyleSummary[];
+}
+
+export interface PublicEventItem {
+  id: string;
+  organisationId: string;
+  dojoId: string | null;
+  dojoName: string | null;
+  title: string;
+  description: string | null;
+  eventType: string;
+  location: string | null;
+  startsAt: string;
+  endsAt: string;
+  maxParticipants: number | null;
+}
+
+export interface PublicDojoDetail extends PublicDojoSummary {
+  upcomingEvents: PublicEventItem[];
+}
+
+export interface PublicTournamentCategoryItem {
+  id: string;
+  categoryType: string;
+  kobudoEquipment: string | null;
+  divisionName: string;
+  ageGroup: string | null;
+  beltGroup: string | null;
+}
+
+export interface PublicTournamentItem {
+  id: string;
+  organisationId: string;
+  hostDojoId: string | null;
+  hostDojoName: string | null;
+  title: string;
+  description: string | null;
+  venue: string | null;
+  tournamentDate: string;
+  status: string;
+  categories: PublicTournamentCategoryItem[];
+}
+
+export interface PublicAnnouncementItem {
+  id: string;
+  organisationId: string;
+  dojoId: string | null;
+  dojoName: string | null;
+  title: string;
+  body: string;
+  publishedAt: string;
+  expiresAt: string | null;
+}
+
+export interface PublicHomeResponse {
+  organisations: PublicOrganisationSummary[];
+  featuredDojos: PublicDojoSummary[];
+  upcomingEvents: PublicEventItem[];
+  upcomingTournaments: PublicTournamentItem[];
+  announcements: PublicAnnouncementItem[];
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  page: number;
+  limit: number;
+  total: number;
+  hasMore: boolean;
+}
+
+export interface StudentApplicationAcknowledgement {
+  applicationId: string;
+  referenceCode: string;
+  organisationId: string;
+  dojoId: string;
+  dojoName: string;
+  applicantName: string;
+  applicantEmail: string;
+  status: 'PENDING';
+  submittedAt: string;
+  message: string;
+}

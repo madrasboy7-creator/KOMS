@@ -4,9 +4,11 @@ import com.koms.app.domain.model.PortalRole
 import kotlinx.serialization.Serializable
 
 /**
- * Single role-based navigation contract covering all five official KOMS portals.
+ * Single role-based navigation contract covering all five official KOMS portals
+ * plus Login and Public Portal nested screens.
  */
 sealed interface KomsRoute {
+    // Five official portal roots
     @Serializable
     data object PublicPortal : KomsRoute
 
@@ -21,6 +23,43 @@ sealed interface KomsRoute {
 
     @Serializable
     data object GrandMasterPortal : KomsRoute
+
+    // Authentication
+    @Serializable
+    data object Login : KomsRoute
+
+    // Public Portal sub-destinations
+    @Serializable
+    data object DojoDirectory : KomsRoute
+
+    @Serializable
+    data class DojoDetails(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data object PublicEvents : KomsRoute
+
+    @Serializable
+    data class EventDetails(val eventId: String) : KomsRoute
+
+    @Serializable
+    data object PublicTournaments : KomsRoute
+
+    @Serializable
+    data class TournamentDetails(val tournamentId: String) : KomsRoute
+
+    @Serializable
+    data class StudentRegistration(val dojoId: String? = null) : KomsRoute
+
+    @Serializable
+    data class RegistrationConfirmation(
+        val referenceCode: String,
+        val dojoName: String,
+        val applicantName: String,
+        val applicantEmail: String,
+        val status: String,
+        val submittedAtIso: String,
+        val message: String,
+    ) : KomsRoute
 }
 
 object PortalDestinationResolver {

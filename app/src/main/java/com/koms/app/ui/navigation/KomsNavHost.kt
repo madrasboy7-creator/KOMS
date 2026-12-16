@@ -1,26 +1,57 @@
 package com.koms.app.ui.navigation
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.koms.app.R
+import androidx.navigation.toRoute
+import com.koms.app.domain.model.AuthenticatedSession
+import com.koms.app.domain.model.PortalRole
+import com.koms.app.domain.model.SessionState
+import com.koms.app.feature.auth.LoginScreen
+import com.koms.app.feature.publicportal.DojoDetailsScreen
+import com.koms.app.feature.publicportal.DojoDirectoryScreen
+import com.koms.app.feature.publicportal.EventDetailsScreen
+import com.koms.app.feature.publicportal.PublicEventsScreen
+import com.koms.app.feature.publicportal.PublicHomeScreen
+import com.koms.app.feature.publicportal.PublicTournamentsScreen
+import com.koms.app.feature.publicportal.RegistrationConfirmationScreen
+import com.koms.app.feature.publicportal.StudentRegistrationScreen
+import com.koms.app.feature.publicportal.TournamentDetailsScreen
+import com.koms.app.ui.components.KomsLoadingState
+import com.koms.app.ui.components.KomsPrimaryButton
+import com.koms.app.ui.components.KomsTopBar
+import com.koms.app.ui.components.PublicBottomTab
 
 /**
  * Single role-based Navigation Compose host for KOMS.
- * Feature screens for each of the five portals will be attached in subsequent phases.
+ * Enforces backend-authoritative portal routing and guards privileged routes.
  */
 @Composable
 fun KomsNavHost(
@@ -29,42 +60,400 @@ fun KomsNavHost(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
 
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = uiState.startDestination,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            composable<KomsRoute.PublicPortal> {
-                PortalPlaceholder(label = stringResource(id = R.string.app_name))
+    when (val sessionState = uiState.sessionState) {
+        SessionState.Restoring -> {
+            Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                KomsLoadingState(
+                    message = "Restoring KOMS session...",
+                    modifier = Modifier.padding(innerPadding),
+                )
             }
-            composable<KomsRoute.StudentPortal> {
-                PortalPlaceholder(label = "KOMS")
+            return
+        }
+        is SessionState.Authenticated -> {
+            LaunchedEffect(sessionState.session.portalRole) {
+                val target = PortalDestinationResolver.resolveStartDestination(
+                    sessionState.session.portalRole,
+                )
+                navController.navigate(target) {
+                    popUpTo(navController.graph.id) { inclusive = true }
+                    launchSingleTop = true
+                }
             }
-            composable<KomsRoute.SeniorPortal> {
-                PortalPlaceholder(label = "KOMS")
+        }
+        is SessionState.Unauthenticated -> {
+            LaunchedEffect(sessionState.notice) {
+                if (!sessionState.notice.isNullOrBlank()) {
+                    navController.navigate(KomsRoute.Login) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
             }
-            composable<KomsRoute.MasterPortal> {
-                PortalPlaceholder(label = "KOMS")
-            }
-            composable<KomsRoute.GrandMasterPortal> {
-                PortalPlaceholder(label = "KOMS")
-            }
+        }
+    }
+
+    val onPublicTabSelected: (PublicBottomTab) -> Unit = { tab ->
+        val route = when (tab) {
+            PublicBottomTab.HOME -> KomsRoute.PublicPortal
+            PublicBottomTab.DOJOS -> KomsRoute.DojoDirectory
+            PublicBottomTab.EVENTS -> KomsRoute.PublicEvents
+            PublicBottomTab.TOURNAMENTS -> KomsRoute.PublicTournaments
+        }
+        navController.navigate(route) {
+            popUpTo<KomsRoute.PublicPortal> { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val navigateToPublicRoot: () -> Unit = {
+        navController.navigate(KomsRoute.PublicPortal) {
+            popUpTo(navController.graph.id) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = uiState.startDestination,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        composable<KomsRoute.PublicPortal> {
+            PublicHomeScreen(
+                onTabSelected = onPublicTabSelected,
+                onNavigateToDojos = { navController.navigate(KomsRoute.DojoDirectory) },
+                onNavigateToDojoDetail = { dojoId ->
+                    navController.navigate(KomsRoute.DojoDetails(dojoId))
+                },
+                onNavigateToEvents = { navController.navigate(KomsRoute.PublicEvents) },
+                onNavigateToEventDetail = { eventId ->
+                    navController.navigate(KomsRoute.EventDetails(eventId))
+                },
+                onNavigateToTournaments = { navController.navigate(KomsRoute.PublicTournaments) },
+                onNavigateToTournamentDetail = { tournamentId ->
+                    navController.navigate(KomsRoute.TournamentDetails(tournamentId))
+                },
+                onNavigateToRegistration = {
+                    navController.navigate(KomsRoute.StudentRegistration(dojoId = null))
+                },
+                onNavigateToLogin = { navController.navigate(KomsRoute.Login) },
+            )
+        }
+
+        composable<KomsRoute.DojoDirectory> {
+            DojoDirectoryScreen(
+                onTabSelected = onPublicTabSelected,
+                onDojoSelected = { dojoId ->
+                    navController.navigate(KomsRoute.DojoDetails(dojoId))
+                },
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<KomsRoute.DojoDetails> {
+            DojoDetailsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onApplyForRegistration = { dojoId ->
+                    navController.navigate(KomsRoute.StudentRegistration(dojoId = dojoId))
+                },
+                onEventSelected = { eventId ->
+                    navController.navigate(KomsRoute.EventDetails(eventId))
+                },
+            )
+        }
+
+        composable<KomsRoute.PublicEvents> {
+            PublicEventsScreen(
+                onTabSelected = onPublicTabSelected,
+                onEventSelected = { eventId ->
+                    navController.navigate(KomsRoute.EventDetails(eventId))
+                },
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<KomsRoute.EventDetails> {
+            EventDetailsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToDojo = { dojoId ->
+                    navController.navigate(KomsRoute.DojoDetails(dojoId))
+                },
+            )
+        }
+
+        composable<KomsRoute.PublicTournaments> {
+            PublicTournamentsScreen(
+                onTabSelected = onPublicTabSelected,
+                onTournamentSelected = { tournamentId ->
+                    navController.navigate(KomsRoute.TournamentDetails(tournamentId))
+                },
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<KomsRoute.TournamentDetails> {
+            TournamentDetailsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToHostDojo = { dojoId ->
+                    navController.navigate(KomsRoute.DojoDetails(dojoId))
+                },
+            )
+        }
+
+        composable<KomsRoute.StudentRegistration> {
+            StudentRegistrationScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onSubmitted = { confirmation ->
+                    navController.navigate(
+                        KomsRoute.RegistrationConfirmation(
+                            referenceCode = confirmation.referenceCode,
+                            dojoName = confirmation.dojoName,
+                            applicantName = confirmation.applicantName,
+                            applicantEmail = confirmation.applicantEmail,
+                            status = confirmation.status,
+                            submittedAtIso = confirmation.submittedAtIso,
+                            message = confirmation.message,
+                        ),
+                    ) {
+                        popUpTo<KomsRoute.StudentRegistration> { inclusive = true }
+                    }
+                },
+            )
+        }
+
+        composable<KomsRoute.RegistrationConfirmation> { backStackEntry ->
+            val args = backStackEntry.toRoute<KomsRoute.RegistrationConfirmation>()
+            RegistrationConfirmationScreen(
+                referenceCode = args.referenceCode,
+                dojoName = args.dojoName,
+                applicantName = args.applicantName,
+                applicantEmail = args.applicantEmail,
+                status = args.status,
+                submittedAtIso = args.submittedAtIso,
+                message = args.message,
+                onDoneToPublicHome = navigateToPublicRoot,
+                onBrowseDojos = {
+                    navController.navigate(KomsRoute.DojoDirectory) {
+                        popUpTo<KomsRoute.PublicPortal> { inclusive = false }
+                    }
+                },
+            )
+        }
+
+        composable<KomsRoute.Login> {
+            val notice = (uiState.sessionState as? SessionState.Unauthenticated)?.notice
+            LoginScreen(
+                sessionNotice = notice,
+                onNavigateBackToPublic = {
+                    viewModel.onEvent(KomsRootEvent.DismissSessionNotice)
+                    if (!navController.popBackStack()) {
+                        navigateToPublicRoot()
+                    }
+                },
+                onAuthenticated = { session ->
+                    val target = PortalDestinationResolver.resolveStartDestination(session.portalRole)
+                    navController.navigate(target) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
+            )
+        }
+
+        composable<KomsRoute.StudentPortal> {
+            ProtectedPortalGate(
+                requiredRole = PortalRole.STUDENT,
+                sessionState = uiState.sessionState,
+                navController = navController,
+                onSignOut = {
+                    viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                    navigateToPublicRoot()
+                },
+            )
+        }
+
+        composable<KomsRoute.SeniorPortal> {
+            ProtectedPortalGate(
+                requiredRole = PortalRole.SENIOR,
+                sessionState = uiState.sessionState,
+                navController = navController,
+                onSignOut = {
+                    viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                    navigateToPublicRoot()
+                },
+            )
+        }
+
+        composable<KomsRoute.MasterPortal> {
+            ProtectedPortalGate(
+                requiredRole = PortalRole.MASTER,
+                sessionState = uiState.sessionState,
+                navController = navController,
+                onSignOut = {
+                    viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                    navigateToPublicRoot()
+                },
+            )
+        }
+
+        composable<KomsRoute.GrandMasterPortal> {
+            ProtectedPortalGate(
+                requiredRole = PortalRole.GRAND_MASTER,
+                sessionState = uiState.sessionState,
+                navController = navController,
+                onSignOut = {
+                    viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                    navigateToPublicRoot()
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun PortalPlaceholder(label: String) {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.headlineMedium,
-        )
+private fun ProtectedPortalGate(
+    requiredRole: PortalRole,
+    sessionState: SessionState,
+    navController: NavHostController,
+    onSignOut: () -> Unit,
+) {
+    if (!sessionState.isAuthorisedFor(requiredRole)) {
+        LaunchedEffect(requiredRole, sessionState) {
+            navController.navigate(KomsRoute.PublicPortal) {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+        return
+    }
+
+    val session = (sessionState as SessionState.Authenticated).session
+    AuthenticatedPortalPlaceholder(
+        portalRole = requiredRole,
+        session = session,
+        onSignOut = onSignOut,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AuthenticatedPortalPlaceholder(
+    portalRole: PortalRole,
+    session: AuthenticatedSession,
+    onSignOut: () -> Unit,
+) {
+    val portalTitle = when (portalRole) {
+        PortalRole.GRAND_MASTER -> "Grand Master Portal"
+        PortalRole.MASTER -> "Master Portal"
+        PortalRole.SENIOR -> "Senior Portal"
+        PortalRole.STUDENT -> "Student Portal"
+        PortalRole.PUBLIC -> "Public Portal"
+    }
+
+    Scaffold(
+        topBar = {
+            KomsTopBar(
+                title = portalTitle,
+                subtitle = session.organisationName,
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text(
+                        text = "Authenticated Session Verified",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = session.fullName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        text = session.email,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Authorised Scope", style = MaterialTheme.typography.titleMedium)
+                    Text("Portal Role: ${portalRole.name}", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Organisation: ${session.organisationName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (!session.dojoName.isNullOrBlank()) {
+                        Text("Assigned Dojo: ${session.dojoName}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (session.permissions.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (portalRole == PortalRole.SENIOR) {
+                                "Explicitly Granted Senior Permissions:"
+                            } else {
+                                "Backend-Verified Permissions:"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            session.permissions.forEach { perm ->
+                                AssistChip(onClick = {}, label = { Text(perm) })
+                            }
+                        }
+                    } else if (portalRole == PortalRole.SENIOR) {
+                        Text(
+                            text = "No delegated permissions have been granted by your Dojo Master yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "Full $portalTitle operational modules are scheduled for upcoming KOMS phases.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+
+            KomsPrimaryButton(
+                text = "Sign Out",
+                onClick = onSignOut,
+            )
+        }
     }
 }

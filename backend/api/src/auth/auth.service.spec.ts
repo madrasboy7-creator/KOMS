@@ -1,0 +1,194 @@
+import { ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createHmac } from 'node:crypto';
+import { PrismaService } from '../database/prisma.service';
+import { AuthService } from './auth.service';
+import { PortalRole } from './portal-role.enum';
+
+function signHs256Jwt(payload: Record<string, unknown>, secret: string): string {
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = createHmac('sha256', secret).update(`${header}.${body}`).digest('base64url');
+  return `${header}.${body}.${sig}`;
+}
+
+describe('AuthService', () => {
+  const secret = 'test-super-secret-jwt-key';
+  let configValues: Record<string, string>;
+  let mockTx: Record<string, any>;
+  let mockPrismaService: Partial<PrismaService>;
+  let service: AuthService;
+
+  beforeEach(() => {
+    configValues = {
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_ANON_KEY: 'anon-key',
+      SUPABASE_JWT_SECRET: secret,
+      SUPABASE_JWT_AUDIENCE: 'authenticated',
+    };
+
+    mockTx = {
+      profile: { findUnique: jest.fn() },
+      userRoleAssignment: { findMany: jest.fn() },
+      membership: { findFirst: jest.fn() },
+      seniorPermissionGrant: { findMany: jest.fn() },
+      rolePermission: { findMany: jest.fn() },
+    };
+
+    mockPrismaService = {
+      isConfigured: jest.fn().mockReturnValue(true),
+      withIdentityContext: jest.fn((_ctx, fn) => fn(mockTx as any)) as unknown as PrismaService['withIdentityContext'],
+    };
+
+    const mockConfigService = {
+      get: jest.fn((key: string, defaultValue?: string) => configValues[key] ?? defaultValue),
+    } as unknown as ConfigService;
+
+    service = new AuthService(mockConfigService, mockPrismaService as PrismaService);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('verifies a valid HS256 JWT token', async () => {
+    const token = signHs256Jwt(
+      {
+        sub: '11111111-1111-4111-8111-111111111111',
+        aud: 'authenticated',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      },
+      secret,
+    );
+
+    const verified = await service.verifyAccessToken(token);
+    expect(verified.userId).toBe('11111111-1111-4111-8111-111111111111');
+  });
+
+  it('rejects expired or tampered HS256 tokens', async () => {
+    const expired = signHs256Jwt(
+      {
+        sub: '11111111-1111-4111-8111-111111111111',
+        aud: 'authenticated',
+        exp: Math.floor(Date.now() / 1000) - 60,
+      },
+      secret,
+    );
+    await expect(service.verifyAccessToken(expired)).rejects.toThrow(UnauthorizedException);
+
+    const tampered = signHs256Jwt(
+      {
+        sub: '11111111-1111-4111-8111-111111111111',
+        aud: 'authenticated',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      },
+      'wrong-secret',
+    );
+    await expect(service.verifyAccessToken(tampered)).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('resolves SENIOR role with explicit non-inherited SeniorPermissionGrants only', async () => {
+    const userId = '22222222-2222-4222-8222-222222222222';
+    mockTx.profile.findUnique.mockResolvedValue({
+      id: userId,
+      fullName: 'Senior Riya',
+      email: 'riya@koms.org',
+      phone: '+919999999999',
+      isActive: true,
+    });
+    mockTx.userRoleAssignment.findMany.mockResolvedValue([
+      {
+        id: 'assign-1',
+        organisationId: 'org-1',
+        dojoId: 'dojo-1',
+        role: { code: 'SENIOR', hierarchyRank: 3 },
+        organisation: { id: 'org-1', name: 'KOMS India' },
+        dojo: { id: 'dojo-1', name: 'Chennai Honbu', isActive: true },
+      },
+    ]);
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([
+      { permission: { code: 'ATTENDANCE_MARK' } },
+      { permission: { code: 'ATTENDANCE_VIEW' } },
+    ]);
+
+    const session = await service.resolveAuthoritativeSession(userId);
+    expect(session.portalRole).toBe(PortalRole.SENIOR);
+    expect(session.dojoId).toBe('dojo-1');
+    expect(session.permissions).toEqual(['ATTENDANCE_MARK', 'ATTENDANCE_VIEW']);
+  });
+
+  it('rejects STUDENT role assignment if no ACTIVE membership exists', async () => {
+    const userId = '33333333-3333-4333-8333-333333333333';
+    mockTx.profile.findUnique.mockResolvedValue({
+      id: userId,
+      fullName: 'Pending Applicant',
+      email: 'pending@koms.org',
+      phone: null,
+      isActive: true,
+    });
+    mockTx.userRoleAssignment.findMany.mockResolvedValue([
+      {
+        id: 'assign-2',
+        organisationId: 'org-1',
+        dojoId: 'dojo-1',
+        role: { code: 'STUDENT', hierarchyRank: 4 },
+        organisation: { id: 'org-1', name: 'KOMS India' },
+        dojo: { id: 'dojo-1', name: 'Chennai Honbu', isActive: true },
+      },
+    ]);
+    mockTx.membership.findFirst.mockResolvedValue(null);
+
+    await expect(service.resolveAuthoritativeSession(userId)).rejects.toThrow(ForbiddenException);
+  });
+
+  it('fails cleanly with 503 when Supabase Auth is not configured', async () => {
+    delete configValues.SUPABASE_URL;
+
+    await expect(
+      service.loginWithPassword({ identifier: 'sensei@koms.org', password: 'Password123!' }),
+    ).rejects.toThrow(ServiceUnavailableException);
+  });
+
+  it('exchanges valid credentials with Supabase Auth and resolves portal role', async () => {
+    const userId = '44444444-4444-4444-8444-444444444444';
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        access_token: 'jwt-access-token',
+        refresh_token: 'jwt-refresh-token',
+        token_type: 'bearer',
+        expires_in: 3600,
+        user: { id: userId, email: 'master@koms.org' },
+      }),
+    } as Response);
+
+    mockTx.profile.findUnique.mockResolvedValue({
+      id: userId,
+      fullName: 'Sensei Arjun',
+      email: 'master@koms.org',
+      phone: '+919876543210',
+      isActive: true,
+    });
+    mockTx.userRoleAssignment.findMany.mockResolvedValue([
+      {
+        id: 'assign-3',
+        organisationId: 'org-1',
+        dojoId: 'dojo-1',
+        role: { code: 'MASTER', hierarchyRank: 2 },
+        organisation: { id: 'org-1', name: 'KOMS India' },
+        dojo: { id: 'dojo-1', name: 'Chennai Honbu', isActive: true },
+      },
+    ]);
+    mockTx.rolePermission.findMany.mockResolvedValue([
+      { permission: { code: 'STUDENT_APPROVE' } },
+    ]);
+
+    const tokens = await service.loginWithPassword({
+      identifier: 'master@koms.org',
+      password: 'Password123!',
+    });
+    expect(tokens.accessToken).toBe('jwt-access-token');
+    expect(tokens.session.portalRole).toBe(PortalRole.MASTER);
+    expect(tokens.session.dojoName).toBe('Chennai Honbu');
+  });
+});

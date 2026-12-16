@@ -25,11 +25,17 @@ object StorageModule {
         context,
         KomsDatabase::class.java,
         "koms.db",
-    ).build()
+    )
+        .addMigrations(KomsDatabase.MIGRATION_1_2)
+        .build()
 
     @Provides
     fun provideAppSyncMetadataDao(database: KomsDatabase): AppSyncMetadataDao =
         database.appSyncMetadataDao()
+
+    @Provides
+    fun providePublicCatalogDao(database: KomsDatabase): PublicCatalogDao =
+        database.publicCatalogDao()
 
     @Provides
     @Singleton

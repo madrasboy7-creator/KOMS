@@ -2,12 +2,112 @@ package com.koms.app.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [AppSyncMetadataEntity::class],
-    version = 1,
+    entities = [
+        AppSyncMetadataEntity::class,
+        CachedOrganisationEntity::class,
+        CachedDojoEntity::class,
+        CachedPublicEventEntity::class,
+        CachedPublicTournamentEntity::class,
+        CachedPublicAnnouncementEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 abstract class KomsDatabase : RoomDatabase() {
     abstract fun appSyncMetadataDao(): AppSyncMetadataDao
+    abstract fun publicCatalogDao(): PublicCatalogDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_organisations` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `slug` TEXT NOT NULL,
+                        `karateStylesJson` TEXT NOT NULL,
+                        `cachedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_dojos` (
+                        `id` TEXT NOT NULL,
+                        `organisationId` TEXT NOT NULL,
+                        `organisationName` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `code` TEXT NOT NULL,
+                        `address` TEXT,
+                        `city` TEXT,
+                        `state` TEXT,
+                        `country` TEXT NOT NULL,
+                        `karateStylesJson` TEXT NOT NULL,
+                        `cachedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_public_events` (
+                        `id` TEXT NOT NULL,
+                        `organisationId` TEXT NOT NULL,
+                        `dojoId` TEXT,
+                        `dojoName` TEXT,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT,
+                        `eventType` TEXT NOT NULL,
+                        `location` TEXT,
+                        `startsAtIso` TEXT NOT NULL,
+                        `endsAtIso` TEXT NOT NULL,
+                        `maxParticipants` INTEGER,
+                        `cachedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_public_tournaments` (
+                        `id` TEXT NOT NULL,
+                        `organisationId` TEXT NOT NULL,
+                        `hostDojoId` TEXT,
+                        `hostDojoName` TEXT,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT,
+                        `venue` TEXT,
+                        `tournamentDateIso` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `categoriesJson` TEXT NOT NULL,
+                        `cachedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_public_announcements` (
+                        `id` TEXT NOT NULL,
+                        `organisationId` TEXT NOT NULL,
+                        `dojoId` TEXT,
+                        `dojoName` TEXT,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `publishedAtIso` TEXT NOT NULL,
+                        `expiresAtIso` TEXT,
+                        `cachedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+    }
 }

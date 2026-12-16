@@ -5,6 +5,7 @@ import { StructuredLogger } from './common/logging/structured-logger.service';
 import { validateEnvironment } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { PublicModule } from './public/public.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { HealthModule } from './health/health.module';
     DatabaseModule,
     AuthModule,
     HealthModule,
+    PublicModule,
   ],
   providers: [StructuredLogger],
   exports: [StructuredLogger],
