@@ -1,0 +1,51 @@
+package com.koms.app.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.room.Room
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object StorageModule {
+    @Provides
+    @Singleton
+    fun provideKomsDatabase(
+        @ApplicationContext context: Context,
+    ): KomsDatabase = Room.databaseBuilder(
+        context,
+        KomsDatabase::class.java,
+        "koms.db",
+    ).build()
+
+    @Provides
+    fun provideAppSyncMetadataDao(database: KomsDatabase): AppSyncMetadataDao =
+        database.appSyncMetadataDao()
+
+    @Provides
+    @Singleton
+    fun providePreferencesDataStore(
+        @ApplicationContext context: Context,
+    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        produceFile = { context.preferencesDataStoreFile("koms_session_preferences") },
+    )
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class StorageBindingsModule {
+    @Binds
+    @Singleton
+    abstract fun bindSessionPreferencesRepository(
+        impl: SessionPreferencesDataStore,
+    ): SessionPreferencesRepository
+}

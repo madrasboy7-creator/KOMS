@@ -1,0 +1,5 @@
+{
+  "messaging": {
+    "description": "KOMS FCM configuration template - populate environment-specific identifiers outside Git."
+  }
+}

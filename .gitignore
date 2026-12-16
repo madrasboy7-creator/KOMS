@@ -72,3 +72,10 @@ service-account*.json
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Node.js / NestJS backend (backend/api)
+backend/api/node_modules/
+backend/api/dist/
+backend/api/coverage/
+backend/api/.eslintcache
+*.tsbuildinfo

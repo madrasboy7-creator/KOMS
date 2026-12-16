@@ -1,0 +1,19 @@
+# Supabase local/project configuration foundation for KOMS.
+# Do not commit project secrets or service-role keys here.
+
+project_id = "koms"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+enable_signup = true

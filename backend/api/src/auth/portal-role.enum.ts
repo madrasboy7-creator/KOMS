@@ -1,0 +1,7 @@
+export enum PortalRole {
+  GRAND_MASTER = 'GRAND_MASTER',
+  MASTER = 'MASTER',
+  SENIOR = 'SENIOR',
+  STUDENT = 'STUDENT',
+  PUBLIC = 'PUBLIC',
+}
