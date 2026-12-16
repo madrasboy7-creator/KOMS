@@ -39,6 +39,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Generate Prisma Client
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/koms
+          DIRECT_URL: postgresql://placeholder:placeholder@localhost:5432/koms
+        run: npm run prisma:generate
+
       - name: Run unit tests
         run: npm test
 

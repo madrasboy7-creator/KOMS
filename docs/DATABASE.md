@@ -1,38 +1,57 @@
-# KOMS — Database Architecture (PostgreSQL, Prisma & Supabase RLS)
+# KOMS — Database Architecture (Phase 2)
 
-## 1. Data Platform Strategy
+## 1. Technology & Standards
 
-- **Primary Database**: PostgreSQL hosted on **Supabase**.
-- **ORM & Migrations**: **Prisma ORM** managed inside `backend/api/prisma/`, paired with SQL RLS/policy migrations in `infrastructure/supabase/migrations/`.
-- **Local Mobile Cache**: **Room** (`androidx.room`) on Android for structured offline-capable projections and **DataStore** for lightweight session/UI preferences.
+- **Database Engine**: PostgreSQL 15+ (Supabase PostgreSQL)
+- **ORM**: Prisma (`6.19.3`) — `backend/api/prisma/schema.prisma`
+- **Primary Keys**: `UUID` (`gen_random_uuid()` except `profiles.id`, which matches Supabase Auth `auth.users.id`)
+- **Timestamps**: `TIMESTAMPTZ` (`@db.Timestamptz(6)`)
+- **Currency**: `INR` (`NUMERIC(12,2)` with database `CHECK` constraints) — zero payment gateway, UPI, bank, card, payment method, or transaction ID fields.
+- **Scores**: Exact decimal `NUMERIC(4,2)` (`1.00`–`10.00`) and `NUMERIC(6,2)` for final scores (`3.00`–`30.00`).
 
-## 2. Multi-Tenant & Isolation Principles
+## 2. Complete Table Catalog (42 Tables across 12 Modules)
 
-1. **Organisation Isolation (`organization_id`)**: Every core entity carries an `organization_id` foreign key or derives it deterministically from its parent dojo/organisation.
-2. **Dojo Isolation (`dojo_id`)**: All dojo-scoped tables (`students`, `registration_applications`, `senior_permissions`, `attendance_records`, `fee_records`, `events`) carry `dojo_id` and are indexed on `(organization_id, dojo_id)`.
-3. **PostgreSQL Row-Level Security (RLS)**:
-   - RLS is enabled on all application tables in Supabase PostgreSQL as a defense-in-depth enforcement layer beneath the NestJS API.
-   - Direct client access via Supabase anon/authenticated keys is restricted by default; sensitive multi-step workflows (such as Master approval converting an application into an active Student) run through validated NestJS endpoints.
-4. **No Unrestricted Grand Master Student PII Access**:
-   - Database views and API queries for the Grand Master role expose aggregate metrics, dojo/master administration tables, policies, and audit logs without unrestricted row-level student PII dumps.
+| Module | Tables |
+| :----- | :----- |
+| **Organisation** | `organisations`, `dojos`, `dojo_settings` |
+| **Identity** | `profiles`, `roles`, `permissions`, `role_permissions`, `user_role_assignments`, `senior_permission_grants` |
+| **Registration** | `student_applications`, `memberships`, `membership_history` |
+| **Karate** | `karate_styles`, `belt_ranks`, `grading_policies`, `grading_records` |
+| **Attendance** | `attendance_sessions`, `attendance_records`, `attendance_record_history` |
+| **Fees** | `fee_types`, `fee_assessments`, `fee_record_history` |
+| **Events** | `events`, `event_registrations` |
+| **Tournaments** | `tournaments`, `tournament_categories`, `tournament_participants`, `judge_assignments`, `judge_scores`, `tournament_results` |
+| **Achievements** | `achievements`, `student_achievements`, `certificates` |
+| **Communication** | `announcements`, `announcement_targets`, `notifications`, `notification_deliveries`, `notification_outbox`, `device_tokens` |
+| **Storage** | `media_objects` |
+| **Administration** | `audit_logs`, `app_settings` |
 
-## 3. Core Logical Entity Groups (Planned Schema)
+## 3. Multi-Dojo Composite Ownership & Business Invariants
 
-| Domain Group | Primary Tables (Planned) | Key Isolation Columns |
-| :----------- | :----------------------- | :-------------------- |
-| **Tenancy & Governance** | `organizations`, `dojos`, `global_policies`, `audit_logs` | `organization_id`, `dojo_id` |
-| **Identity & RBAC** | `users`, `role_assignments`, `senior_permissions` | `user_id`, `organization_id`, `dojo_id`, `role` |
-| **Onboarding** | `registration_applications` | `organization_id`, `dojo_id`, `status`, `reviewed_by_master_id` |
-| **Members** | `students`, `certificates`, `achievements` | `organization_id`, `dojo_id`, `student_id` |
-| **Dojo Operations** | `attendance_records`, `fee_records`, `events`, `announcements` | `organization_id`, `dojo_id` |
+- **Organisation & Dojo Composite Keys**: `dojos` defines `UNIQUE (organisation_id, id)`. All dojo-owned tables reference `(organisation_id, dojo_id)` via composite foreign keys, preventing any record in one organisation from referencing another organisation's dojo.
+- **Same-Dojo Operational Coupling**:
+  - `memberships` exposes `UNIQUE (organisation_id, dojo_id, id)`.
+  - `attendance_sessions` exposes `UNIQUE (organisation_id, dojo_id, id)`.
+  - `attendance_records` enforces composite FKs to both `attendance_sessions(organisation_id, dojo_id, id)` and `memberships(organisation_id, dojo_id, id)`, plus `UNIQUE (session_id, membership_id)`.
+  - `fee_assessments` enforces composite FKs to `memberships(organisation_id, dojo_id, id)` and `fee_types(organisation_id, dojo_id, id)`.
+- **Student Registration Gate**:
+  - Partial unique indexes prevent duplicate `PENDING` or `NEEDS_CORRECTION` applications per dojo by email (`LOWER(applicant_email)`) or `applicant_user_id`.
+  - Database triggers prevent creating a `memberships` row linked to an unapproved application and prevent assigning `STUDENT` role without an `ACTIVE` membership.
+- **Manual INR Fee Consistency**:
+  - `fee_assessments` enforces `currency_code = 'INR'`, non-negative amounts, `amount_received_inr <= amount_due_inr`, and strict status consistency across `PAID`, `PENDING`, `PARTIAL`, and `WAIVED`.
+  - Insert/update triggers append immutable audit entries to `fee_record_history`.
+- **5-Judge Tournament Scoring**:
+  - `judge_assignments` allows slots `1..5` (`UNIQUE (category_id, judge_slot)` and `UNIQUE (category_id, judge_user_id)`).
+  - `judge_scores` enforces `1.00 <= raw_score <= 10.00` and `UNIQUE (participant_id, judge_assignment_id)`.
+  - A PostgreSQL trigger recalculates `tournament_results` automatically when 5 scores exist: drops one lowest and one highest score, stores original scores and dropped bounds, and sums the middle 3 scores with exact `NUMERIC(6,2)`.
 
-## 4. Planned Registration Approval Lifecycle
+## 4. Indexing Strategy
 
-1. Unauthenticated visitor submits a `registration_applications` row via `PUBLIC PORTAL` targeting a valid, active `dojo_id` (status = `PENDING_MASTER_APPROVAL`).
-2. Only the assigned `MASTER` of that `dojo_id` can transition the application to `APPROVED` or `REJECTED`.
-3. Upon `APPROVED`, the backend creates/activates the `students` membership record, links `role_assignments(role = STUDENT)`, and writes an `audit_logs` entry atomically within a database transaction.
-
-## 5. Android Room Cache Strategy
-
-- Room stores read-optimized local caches scoped to the currently authenticated `user_id` and `role`.
-- On sign-out or portal/account switch, local Room tables and sensitive DataStore entries are cleared to prevent cross-account data leakage on shared devices.
+Foreign-key and high-frequency filter columns are indexed across modules:
+- `organisation_id`, `dojo_id`, `(organisation_id, dojo_id)`
+- `user_id`, `membership_id`
+- `attendance_sessions(session_date)`
+- `student_applications(status)` and partial unique indexes on `(dojo_id, LOWER(applicant_email))` / `(dojo_id, applicant_user_id)`
+- `fee_assessments(status)`
+- `notifications(recipient_user_id)` and `notification_outbox(status, next_attempt_at)`
+- `tournaments(tournament_date)`, `tournament_participants(category_id, membership_id)`, `judge_assignments(category_id, judge_user_id)`, `judge_scores(participant_id, judge_assignment_id)`

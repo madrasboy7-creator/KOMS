@@ -3,12 +3,18 @@ import { Test, TestingModule } from '@nestjs/testing';
 import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
+import { PrismaService } from '../src/database/prisma.service';
 import { configureApp } from '../src/main';
 
 describe('Health endpoints (e2e)', () => {
   let app: INestApplication;
   const mockDatabaseService = {
     checkConnectivity: jest.fn(),
+  };
+  const mockPrismaService = {
+    isConfigured: jest.fn().mockReturnValue(false),
+    onModuleInit: jest.fn().mockResolvedValue(undefined),
+    onModuleDestroy: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeEach(async () => {
@@ -17,6 +23,8 @@ describe('Health endpoints (e2e)', () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
+      .overrideProvider(PrismaService)
+      .useValue(mockPrismaService)
       .overrideProvider(DatabaseService)
       .useValue(mockDatabaseService)
       .compile();
