@@ -38,6 +38,16 @@ async function bootstrap(): Promise<void> {
 
   const configService = app.get(ConfigService);
   const nodeEnv = configService.get<NodeEnvironment>('NODE_ENV', NodeEnvironment.Development);
+  app.enableShutdownHooks();
+
+  const corsOrigin = configService.get<string>('CORS_ORIGIN');
+  if (corsOrigin) {
+    app.enableCors({
+      origin: corsOrigin.split(',').map((item) => item.trim()).filter(Boolean),
+      credentials: true,
+    });
+  }
+
   const swaggerEnabled =
     configService.get<boolean>('SWAGGER_ENABLED') ?? nodeEnv !== NodeEnvironment.Production;
 
@@ -54,8 +64,8 @@ async function bootstrap(): Promise<void> {
   }
 
   const port = configService.get<number>('PORT', 3000);
-  await app.listen(port);
-  logger.log(`KOMS API listening on port ${port} (${nodeEnv})`, 'Bootstrap');
+  await app.listen(port, '0.0.0.0');
+  logger.log(`KOMS API listening on 0.0.0.0:${port} (${nodeEnv})`, 'Bootstrap');
 }
 
 if (require.main === module) {

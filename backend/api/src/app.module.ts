@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
+import { RateLimitGuard } from './common/guards/rate-limit.guard';
 import { StructuredLogger } from './common/logging/structured-logger.service';
 import { validateEnvironment } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
@@ -22,7 +24,13 @@ import { StudentModule } from './student/student.module';
     StudentModule,
     MasterModule,
   ],
-  providers: [StructuredLogger],
+  providers: [
+    StructuredLogger,
+    {
+      provide: APP_GUARD,
+      useClass: RateLimitGuard,
+    },
+  ],
   exports: [StructuredLogger],
 })
 export class AppModule {}

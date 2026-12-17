@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -18,12 +20,66 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:3000/api/v1/\"")
+    }
+
+    val keystorePropertiesFile = rootProject.file("keystore.properties")
+    val keystoreProperties = Properties().apply {
+        if (keystorePropertiesFile.exists()) {
+            keystorePropertiesFile.inputStream().use { load(it) }
+        }
+    }
+    val hasReleaseSigning = keystorePropertiesFile.exists() &&
+        !keystoreProperties.getProperty("storeFile").isNullOrBlank()
+
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
+    flavorDimensions += "environment"
+    productFlavors {
+        create("development") {
+            dimension = "environment"
+            isDefault = true
+            val devUrl = (project.findProperty("DEV_API_BASE_URL") as? String)
+                ?.takeIf { it.isNotBlank() }
+                ?: "http://10.0.2.2:3000/api/v1/"
+            buildConfigField("String", "API_BASE_URL", "\"$devUrl\"")
+            buildConfigField("String", "APP_ENVIRONMENT", "\"development\"")
+        }
+        create("staging") {
+            dimension = "environment"
+            val stagingUrl = (project.findProperty("STAGING_API_BASE_URL") as? String)
+                ?.takeIf { it.isNotBlank() }
+                ?: System.getenv("STAGING_API_BASE_URL")?.takeIf { it.isNotBlank() }
+                ?: "https://koms-api-staging.onrender.com/api/v1/"
+            buildConfigField("String", "API_BASE_URL", "\"$stagingUrl\"")
+            buildConfigField("String", "APP_ENVIRONMENT", "\"staging\"")
+        }
+        create("production") {
+            dimension = "environment"
+            val prodUrl = (project.findProperty("PRODUCTION_API_BASE_URL") as? String)
+                ?.takeIf { it.isNotBlank() }
+                ?: System.getenv("PRODUCTION_API_BASE_URL")?.takeIf { it.isNotBlank() }
+                ?: "https://koms-api.onrender.com/api/v1/"
+            buildConfigField("String", "API_BASE_URL", "\"$prodUrl\"")
+            buildConfigField("String", "APP_ENVIRONMENT", "\"production\"")
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

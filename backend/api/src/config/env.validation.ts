@@ -85,6 +85,18 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   QR_SIGNING_SECRET?: string;
+
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value))
+  @IsString()
+  @IsOptional()
+  CORS_ORIGIN?: string;
+
+  @Transform(({ value }) => (value === undefined || value === '' ? 120 : Number(value)))
+  @IsInt()
+  @Min(10)
+  @Max(5000)
+  @IsOptional()
+  RATE_LIMIT_MAX_PER_MINUTE?: number;
 }
 
 export function validateEnvironment(config: Record<string, unknown>): EnvironmentVariables {

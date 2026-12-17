@@ -48,4 +48,4 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: ./gradlew testDevelopmentDebugUnitTest --no-daemon
