@@ -26,7 +26,11 @@ object StorageModule {
         KomsDatabase::class.java,
         "koms.db",
     )
-        .addMigrations(KomsDatabase.MIGRATION_1_2, KomsDatabase.MIGRATION_2_3)
+        .addMigrations(
+            KomsDatabase.MIGRATION_1_2,
+            KomsDatabase.MIGRATION_2_3,
+            KomsDatabase.MIGRATION_3_4,
+        )
         .build()
 
     @Provides
@@ -40,6 +44,10 @@ object StorageModule {
     @Provides
     fun provideStudentCacheDao(database: KomsDatabase): StudentCacheDao =
         database.studentCacheDao()
+
+    @Provides
+    fun provideMasterCacheDao(database: KomsDatabase): MasterCacheDao =
+        database.masterCacheDao()
 
     @Provides
     @Singleton

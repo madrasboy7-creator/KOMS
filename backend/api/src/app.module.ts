@@ -5,6 +5,7 @@ import { StructuredLogger } from './common/logging/structured-logger.service';
 import { validateEnvironment } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { MasterModule } from './master/master.module';
 import { PublicModule } from './public/public.module';
 import { StudentModule } from './student/student.module';
 
@@ -19,6 +20,7 @@ import { StudentModule } from './student/student.module';
     HealthModule,
     PublicModule,
     StudentModule,
+    MasterModule,
   ],
   providers: [StructuredLogger],
   exports: [StructuredLogger],

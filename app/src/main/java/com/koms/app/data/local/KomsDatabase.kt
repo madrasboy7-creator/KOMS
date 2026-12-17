@@ -14,14 +14,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CachedPublicTournamentEntity::class,
         CachedPublicAnnouncementEntity::class,
         CachedStudentSnapshotEntity::class,
+        CachedMasterSnapshotEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class KomsDatabase : RoomDatabase() {
     abstract fun appSyncMetadataDao(): AppSyncMetadataDao
     abstract fun publicCatalogDao(): PublicCatalogDao
     abstract fun studentCacheDao(): StudentCacheDao
+    abstract fun masterCacheDao(): MasterCacheDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -119,6 +121,23 @@ abstract class KomsDatabase : RoomDatabase() {
                     CREATE TABLE IF NOT EXISTS `cached_student_snapshots` (
                         `cacheKey` TEXT NOT NULL,
                         `userId` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `cachedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`cacheKey`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_master_snapshots` (
+                        `cacheKey` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `dojoId` TEXT NOT NULL,
                         `payloadJson` TEXT NOT NULL,
                         `cachedAtEpochMs` INTEGER NOT NULL,
                         PRIMARY KEY(`cacheKey`)

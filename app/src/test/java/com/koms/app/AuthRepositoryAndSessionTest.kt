@@ -39,6 +39,7 @@ class AuthRepositoryAndSessionTest {
     private lateinit var tokenStorage: InMemoryTokenStorage
     private lateinit var prefsRepo: InMemorySessionPreferencesRepository
     private lateinit var studentCacheDao: InMemoryStudentCacheDao
+    private lateinit var masterCacheDao: InMemoryMasterCacheDao
     private lateinit var expiryNotifier: SessionExpiryNotifier
     private lateinit var apiService: KomsApiService
 
@@ -57,6 +58,7 @@ class AuthRepositoryAndSessionTest {
         tokenStorage = InMemoryTokenStorage()
         prefsRepo = InMemorySessionPreferencesRepository()
         studentCacheDao = InMemoryStudentCacheDao()
+        masterCacheDao = InMemoryMasterCacheDao()
         expiryNotifier = SessionExpiryNotifier()
 
         val refreshDelegate = object : TokenRefreshDelegate {
@@ -89,6 +91,7 @@ class AuthRepositoryAndSessionTest {
         tokenStorage = tokenStorage,
         sessionPreferences = prefsRepo,
         studentCacheDao = studentCacheDao,
+        masterCacheDao = masterCacheDao,
         sessionExpiryNotifier = expiryNotifier,
         errorParser = ApiErrorParser(json),
         dispatchers = TestDispatcherProvider(testDispatcher),

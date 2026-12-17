@@ -6,6 +6,7 @@ import retrofit2.http.GET
 import retrofit2.http.Headers
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -191,4 +192,273 @@ interface KomsApiService {
 
     @POST("student/notifications/read-all")
     suspend fun markAllStudentNotificationsRead(): MarkAllNotificationsReadResponseDto
+
+    // --- Master Portal (Authenticated MASTER scoped to assigned dojoId) ---
+
+    @GET("dojo/{dojoId}/dashboard")
+    suspend fun getMasterDashboard(@Path("dojoId") dojoId: String): MasterDashboardDto
+
+    @GET("dojo/{dojoId}/applications")
+    suspend fun getMasterApplications(
+        @Path("dojoId") dojoId: String,
+        @Query("status") status: String? = null,
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<MasterApplicationItemDto>
+
+    @GET("dojo/{dojoId}/applications/{applicationId}")
+    suspend fun getMasterApplicationDetail(
+        @Path("dojoId") dojoId: String,
+        @Path("applicationId") applicationId: String,
+    ): MasterApplicationItemDto
+
+    @POST("dojo/{dojoId}/applications/{applicationId}/approve")
+    suspend fun approveMasterApplication(
+        @Path("dojoId") dojoId: String,
+        @Path("applicationId") applicationId: String,
+        @Body request: ReviewApplicationRequestDto,
+    ): ApproveApplicationResponseDto
+
+    @POST("dojo/{dojoId}/applications/{applicationId}/reject")
+    suspend fun rejectMasterApplication(
+        @Path("dojoId") dojoId: String,
+        @Path("applicationId") applicationId: String,
+        @Body request: RejectApplicationRequestDto,
+    ): RejectApplicationResponseDto
+
+    @GET("dojo/{dojoId}/students")
+    suspend fun getMasterStudents(
+        @Path("dojoId") dojoId: String,
+        @Query("q") query: String? = null,
+        @Query("status") status: String? = null,
+        @Query("beltRankId") beltRankId: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<MasterStudentSummaryDto>
+
+    @GET("dojo/{dojoId}/students/{membershipId}")
+    suspend fun getMasterStudentDetail(
+        @Path("dojoId") dojoId: String,
+        @Path("membershipId") membershipId: String,
+    ): MasterStudentDetailDto
+
+    @PATCH("dojo/{dojoId}/students/{membershipId}")
+    suspend fun updateMasterStudent(
+        @Path("dojoId") dojoId: String,
+        @Path("membershipId") membershipId: String,
+        @Body request: UpdateMasterStudentRequestDto,
+    ): MasterStudentDetailDto
+
+    @GET("dojo/{dojoId}/seniors")
+    suspend fun getMasterSeniors(@Path("dojoId") dojoId: String): List<MasterSeniorItemDto>
+
+    @POST("dojo/{dojoId}/seniors/assign")
+    suspend fun assignMasterSenior(
+        @Path("dojoId") dojoId: String,
+        @Body request: AssignSeniorRequestDto,
+    ): AssignSeniorResponseDto
+
+    @POST("dojo/{dojoId}/seniors/{seniorUserId}/revoke")
+    suspend fun revokeMasterSenior(
+        @Path("dojoId") dojoId: String,
+        @Path("seniorUserId") seniorUserId: String,
+    ): LogoutResponseDto
+
+    @GET("dojo/{dojoId}/permissions/catalog")
+    suspend fun getMasterPermissionCatalog(@Path("dojoId") dojoId: String): List<PermissionCatalogItemDto>
+
+    @PUT("dojo/{dojoId}/seniors/{seniorUserId}/permissions")
+    suspend fun updateMasterSeniorPermissions(
+        @Path("dojoId") dojoId: String,
+        @Path("seniorUserId") seniorUserId: String,
+        @Body request: UpdateSeniorPermissionsRequestDto,
+    ): UpdateSeniorPermissionsResponseDto
+
+    @GET("dojo/{dojoId}/attendance/sessions")
+    suspend fun getMasterAttendanceSessions(
+        @Path("dojoId") dojoId: String,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<MasterAttendanceSessionDto>
+
+    @POST("dojo/{dojoId}/attendance/sessions")
+    suspend fun createMasterAttendanceSession(
+        @Path("dojoId") dojoId: String,
+        @Body request: CreateAttendanceSessionRequestDto,
+    ): MasterAttendanceSessionDto
+
+    @GET("dojo/{dojoId}/attendance/sessions/{sessionId}")
+    suspend fun getMasterAttendanceSessionDetail(
+        @Path("dojoId") dojoId: String,
+        @Path("sessionId") sessionId: String,
+    ): AttendanceSessionDetailDto
+
+    @POST("dojo/{dojoId}/attendance/sessions/{sessionId}/mark")
+    suspend fun markMasterAttendance(
+        @Path("dojoId") dojoId: String,
+        @Path("sessionId") sessionId: String,
+        @Body request: BulkMarkAttendanceRequestDto,
+    ): AttendanceSessionDetailDto
+
+    @POST("dojo/{dojoId}/attendance/sessions/{sessionId}/qr-checkin")
+    suspend fun qrCheckInMasterAttendance(
+        @Path("dojoId") dojoId: String,
+        @Path("sessionId") sessionId: String,
+        @Body request: QrCheckInRequestDto,
+    ): QrCheckInResponseDto
+
+    @GET("dojo/{dojoId}/gradings")
+    suspend fun getMasterGradings(@Path("dojoId") dojoId: String): MasterGradingOverviewDto
+
+    @POST("dojo/{dojoId}/gradings")
+    suspend fun recordMasterGrading(
+        @Path("dojoId") dojoId: String,
+        @Body request: RecordGradingRequestDto,
+    ): LogoutResponseDto
+
+    @GET("dojo/{dojoId}/achievements")
+    suspend fun getMasterAchievements(@Path("dojoId") dojoId: String): List<MasterAchievementItemDto>
+
+    @POST("dojo/{dojoId}/achievements")
+    suspend fun awardMasterAchievement(
+        @Path("dojoId") dojoId: String,
+        @Body request: AwardAchievementRequestDto,
+    ): MasterAchievementItemDto
+
+    @GET("dojo/{dojoId}/certificates")
+    suspend fun getMasterCertificates(@Path("dojoId") dojoId: String): List<MasterCertificateItemDto>
+
+    @POST("dojo/{dojoId}/certificates")
+    suspend fun issueMasterCertificate(
+        @Path("dojoId") dojoId: String,
+        @Body request: IssueCertificateRequestDto,
+    ): MasterCertificateItemDto
+
+    @GET("dojo/{dojoId}/fees/types")
+    suspend fun getMasterFeeTypes(@Path("dojoId") dojoId: String): List<MasterFeeTypeDto>
+
+    @POST("dojo/{dojoId}/fees/types")
+    suspend fun createMasterFeeType(
+        @Path("dojoId") dojoId: String,
+        @Body request: CreateFeeTypeRequestDto,
+    ): MasterFeeTypeDto
+
+    @GET("dojo/{dojoId}/fees/assessments")
+    suspend fun getMasterFeeAssessments(
+        @Path("dojoId") dojoId: String,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): MasterFeesOverviewDto
+
+    @POST("dojo/{dojoId}/fees/assessments")
+    suspend fun createMasterFeeAssessment(
+        @Path("dojoId") dojoId: String,
+        @Body request: CreateFeeAssessmentRequestDto,
+    ): MasterFeeAssessmentItemDto
+
+    @POST("dojo/{dojoId}/fees/assessments/{assessmentId}/payments")
+    suspend fun recordMasterFeePayment(
+        @Path("dojoId") dojoId: String,
+        @Path("assessmentId") assessmentId: String,
+        @Body request: RecordManualPaymentRequestDto,
+    ): MasterFeeAssessmentItemDto
+
+    @GET("dojo/{dojoId}/fees/assessments/{assessmentId}/history")
+    suspend fun getMasterFeeHistory(
+        @Path("dojoId") dojoId: String,
+        @Path("assessmentId") assessmentId: String,
+    ): List<FeeHistoryEntryDto>
+
+    @GET("dojo/{dojoId}/events")
+    suspend fun getMasterEvents(@Path("dojoId") dojoId: String): List<MasterEventItemDto>
+
+    @POST("dojo/{dojoId}/events")
+    suspend fun createMasterEvent(
+        @Path("dojoId") dojoId: String,
+        @Body request: CreateMasterEventRequestDto,
+    ): MasterEventItemDto
+
+    @PATCH("dojo/{dojoId}/events/{eventId}")
+    suspend fun updateMasterEvent(
+        @Path("dojoId") dojoId: String,
+        @Path("eventId") eventId: String,
+        @Body request: UpdateMasterEventRequestDto,
+    ): MasterEventItemDto
+
+    @GET("dojo/{dojoId}/tournaments")
+    suspend fun getMasterTournaments(@Path("dojoId") dojoId: String): List<MasterTournamentSummaryDto>
+
+    @POST("dojo/{dojoId}/tournaments")
+    suspend fun createMasterTournament(
+        @Path("dojoId") dojoId: String,
+        @Body request: CreateMasterTournamentRequestDto,
+    ): MasterTournamentSummaryDto
+
+    @GET("dojo/{dojoId}/tournaments/{tournamentId}")
+    suspend fun getMasterTournamentDetail(
+        @Path("dojoId") dojoId: String,
+        @Path("tournamentId") tournamentId: String,
+    ): MasterTournamentDetailDto
+
+    @POST("dojo/{dojoId}/tournaments/{tournamentId}/categories")
+    suspend fun addMasterTournamentCategory(
+        @Path("dojoId") dojoId: String,
+        @Path("tournamentId") tournamentId: String,
+        @Body request: CreateTournamentCategoryRequestDto,
+    ): TournamentCategoryDetailDto
+
+    @POST("dojo/{dojoId}/tournaments/{tournamentId}/participants")
+    suspend fun registerMasterTournamentParticipant(
+        @Path("dojoId") dojoId: String,
+        @Path("tournamentId") tournamentId: String,
+        @Body request: RegisterTournamentParticipantRequestDto,
+    ): TournamentParticipantDetailDto
+
+    @POST("dojo/{dojoId}/tournaments/{tournamentId}/judges")
+    suspend fun assignMasterJudgeSlot(
+        @Path("dojoId") dojoId: String,
+        @Path("tournamentId") tournamentId: String,
+        @Body request: AssignJudgeSlotRequestDto,
+    ): TournamentJudgeDto
+
+    @POST("dojo/{dojoId}/tournaments/{tournamentId}/scores")
+    suspend fun submitMasterJudgeScore(
+        @Path("dojoId") dojoId: String,
+        @Path("tournamentId") tournamentId: String,
+        @Body request: SubmitJudgeScoreRequestDto,
+    ): SubmitJudgeScoreResponseDto
+
+    @GET("dojo/{dojoId}/reports")
+    suspend fun getMasterReports(
+        @Path("dojoId") dojoId: String,
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+    ): MasterReportsDto
+
+    @GET("dojo/{dojoId}/announcements")
+    suspend fun getMasterAnnouncements(@Path("dojoId") dojoId: String): List<MasterAnnouncementItemDto>
+
+    @POST("dojo/{dojoId}/announcements")
+    suspend fun createMasterAnnouncement(
+        @Path("dojoId") dojoId: String,
+        @Body request: CreateMasterAnnouncementRequestDto,
+    ): MasterAnnouncementItemDto
+
+    @GET("dojo/{dojoId}/settings")
+    suspend fun getMasterDojoSettings(@Path("dojoId") dojoId: String): MasterDojoSettingsDto
+
+    @PATCH("dojo/{dojoId}/settings")
+    suspend fun updateMasterDojoSettings(
+        @Path("dojoId") dojoId: String,
+        @Body request: UpdateDojoSettingsRequestDto,
+    ): MasterDojoSettingsDto
+
+    @GET("dojo/{dojoId}/audit-logs")
+    suspend fun getMasterAuditLogs(
+        @Path("dojoId") dojoId: String,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<MasterAuditLogItemDto>
 }

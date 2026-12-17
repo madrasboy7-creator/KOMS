@@ -6,18 +6,57 @@ import com.koms.app.core.security.TokenStorage
 import com.koms.app.data.local.AppSyncMetadataDao
 import com.koms.app.data.local.AppSyncMetadataEntity
 import com.koms.app.data.local.CachedDojoEntity
+import com.koms.app.data.local.CachedMasterSnapshotEntity
 import com.koms.app.data.local.CachedOrganisationEntity
 import com.koms.app.data.local.CachedPublicAnnouncementEntity
 import com.koms.app.data.local.CachedPublicEventEntity
 import com.koms.app.data.local.CachedPublicTournamentEntity
+import com.koms.app.data.local.MasterCacheDao
 import com.koms.app.data.local.PublicCatalogDao
 import com.koms.app.data.local.SessionPreferencesRepository
 import com.koms.app.data.local.StudentCacheDao
 import com.koms.app.data.local.CachedStudentSnapshotEntity
+import com.koms.app.domain.model.ApplicationDecisionResult
 import com.koms.app.domain.model.AttendanceFilterStatus
+import com.koms.app.domain.model.AttendanceRosterEntry
 import com.koms.app.domain.model.AuthenticatedSession
+import com.koms.app.domain.model.BeltDistributionItem
+import com.koms.app.domain.model.FeeHistoryEntry
+import com.koms.app.domain.model.MasterAchievement
+import com.koms.app.domain.model.MasterAnnouncement
+import com.koms.app.domain.model.MasterApplication
+import com.koms.app.domain.model.MasterAttendanceSession
+import com.koms.app.domain.model.MasterAttendanceSessionDetail
+import com.koms.app.domain.model.MasterAuditLogItem
+import com.koms.app.domain.model.MasterBeltCatalogItem
+import com.koms.app.domain.model.MasterCertificate
+import com.koms.app.domain.model.MasterDashboardData
+import com.koms.app.domain.model.MasterDashboardStats
+import com.koms.app.domain.model.MasterDataResult
+import com.koms.app.domain.model.MasterDojoSettings
+import com.koms.app.domain.model.MasterDojoSummary
+import com.koms.app.domain.model.MasterEvent
+import com.koms.app.domain.model.MasterFeeAssessment
+import com.koms.app.domain.model.MasterFeeSummary
+import com.koms.app.domain.model.MasterFeeType
+import com.koms.app.domain.model.MasterFeesOverview
+import com.koms.app.domain.model.MasterGradingOverview
+import com.koms.app.domain.model.MasterGradingRecord
+import com.koms.app.domain.model.MasterRecentActivity
+import com.koms.app.domain.model.MasterReportsData
+import com.koms.app.domain.model.MasterSenior
+import com.koms.app.domain.model.MasterStudentDetail
+import com.koms.app.domain.model.MasterStudentSummary
+import com.koms.app.domain.model.MasterTournamentDetail
+import com.koms.app.domain.model.MasterTournamentSummary
 import com.koms.app.domain.model.PaginatedList
+import com.koms.app.domain.model.PermissionCatalogItem
 import com.koms.app.domain.model.PortalRole
+import com.koms.app.domain.model.QrCheckInOutcome
+import com.koms.app.domain.model.TournamentCalculatedResult
+import com.koms.app.domain.model.TournamentCategoryDetail
+import com.koms.app.domain.model.TournamentJudgeSlot
+import com.koms.app.domain.model.TournamentParticipantDetail
 import com.koms.app.domain.model.PublicAnnouncement
 import com.koms.app.domain.model.PublicDataResult
 import com.koms.app.domain.model.PublicDojoDetail
@@ -55,6 +94,7 @@ import com.koms.app.domain.model.StudentApplicationConfirmation
 import com.koms.app.domain.model.StudentApplicationSubmission
 import com.koms.app.domain.model.TimeframeFilter
 import com.koms.app.domain.repository.AuthRepository
+import com.koms.app.domain.repository.MasterPortalRepository
 import com.koms.app.domain.repository.PublicPortalRepository
 import com.koms.app.domain.repository.StudentPortalRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -592,4 +632,322 @@ class FakeStudentPortalRepository : StudentPortalRepository {
     override suspend fun markNotificationRead(notificationId: String) = markReadResult
     override suspend fun markAllNotificationsRead() = Result.success(1)
     override suspend fun clearStudentCache() = Unit
+}
+
+class InMemoryMasterCacheDao : MasterCacheDao {
+    private val store = LinkedHashMap<String, CachedMasterSnapshotEntity>()
+
+    override suspend fun getSnapshot(
+        cacheKey: String,
+        userId: String,
+        dojoId: String,
+    ): CachedMasterSnapshotEntity? {
+        return store[cacheKey]?.takeIf { it.userId == userId && it.dojoId == dojoId }
+    }
+
+    override suspend fun upsertSnapshot(entity: CachedMasterSnapshotEntity) {
+        store[entity.cacheKey] = entity
+    }
+
+    override suspend fun clearOtherUsers(activeUserId: String) {
+        val keys = store.filterValues { it.userId != activeUserId }.keys.toList()
+        keys.forEach { store.remove(it) }
+    }
+
+    override suspend fun clearAllMasterSnapshots() {
+        store.clear()
+    }
+}
+
+class FakeMasterPortalRepository : MasterPortalRepository {
+    val sampleDojoSummary = MasterDojoSummary(
+        id = "dojo-1",
+        organisationId = "org-1",
+        organisationName = "All India Shotokan Karate Federation",
+        name = "Chennai Honbu",
+        code = "CHN-01",
+        city = "Chennai",
+        state = "Tamil Nadu",
+        country = "India",
+    )
+
+    val sampleApplication = MasterApplication(
+        id = "app-1",
+        referenceCode = "APP-2026-0001",
+        dojoId = "dojo-1",
+        applicantUserId = "user-applicant-1",
+        applicantName = "Aarav Sharma",
+        applicantEmail = "aarav@example.com",
+        applicantPhone = "+919876543210",
+        dateOfBirth = "2010-05-14",
+        guardianName = "Ramesh Sharma",
+        previousExperience = "None",
+        status = "PENDING",
+        reviewNotes = null,
+        reviewedAtIso = null,
+        submittedAtIso = "2026-12-10T09:00:00Z",
+    )
+
+    val sampleStudent = MasterStudentSummary(
+        membershipId = "mem-1",
+        userId = "user-student-1",
+        membershipNumber = "KOMS-CHN-0042",
+        status = "ACTIVE",
+        fullName = "Karthik Subramanian",
+        email = "karthik@example.com",
+        phone = "+919811122233",
+        karateStyleName = "Shotokan",
+        currentBeltName = "Yellow Belt",
+        currentBeltColorHex = "#FFD600",
+        joinedAtIso = "2025-01-10T00:00:00Z",
+    )
+
+    val sampleStudentDetail = MasterStudentDetail(
+        membershipId = "mem-1",
+        userId = "user-student-1",
+        membershipNumber = "KOMS-CHN-0042",
+        status = "ACTIVE",
+        fullName = "Karthik Subramanian",
+        email = "karthik@example.com",
+        phone = "+919811122233",
+        dateOfBirth = "2008-03-21",
+        guardianName = null,
+        previousExperience = "2 years",
+        karateStyleName = "Shotokan",
+        currentBeltName = "Yellow Belt",
+        joinedAtIso = "2025-01-10T00:00:00Z",
+        totalAttendanceSessions = 10,
+        presentAttendanceCount = 9,
+        attendancePercentage = 90.0,
+        gradings = emptyList(),
+        achievements = emptyList(),
+        certificates = emptyList(),
+        fees = emptyList(),
+    )
+
+    val sampleSenior = MasterSenior(
+        assignmentId = "assign-senior-1",
+        userId = "user-senior-1",
+        fullName = "Sempai Vikram Rao",
+        email = "vikram@example.com",
+        phone = "+919844455566",
+        assignedAtIso = "2025-06-01T00:00:00Z",
+        grantedPermissions = listOf("ATTENDANCE_VIEW", "ATTENDANCE_MARK"),
+    )
+
+    val sampleCatalog = listOf(
+        PermissionCatalogItem("perm-1", "APPLICATION_VIEW", "View Applications", "Inspect registration applications", "DOJO"),
+        PermissionCatalogItem("perm-2", "ATTENDANCE_VIEW", "View Attendance", "View attendance sessions", "DOJO"),
+        PermissionCatalogItem("perm-3", "ATTENDANCE_MARK", "Mark Attendance", "Mark student attendance", "DOJO"),
+        PermissionCatalogItem("perm-4", "TOURNAMENT_SCORE", "Submit Tournament Scores", "Submit 5-judge scores when assigned", "DOJO"),
+    )
+
+    val sampleAttendanceSession = MasterAttendanceSession(
+        id = "sess-1",
+        sessionDate = "2026-12-16",
+        sessionTitle = "Evening Kata & Kumite",
+        startTime = "18:00",
+        endTime = "19:30",
+        totalMarked = 1,
+        presentCount = 1,
+    )
+
+    val sampleAttendanceDetail = MasterAttendanceSessionDetail(
+        id = "sess-1",
+        sessionDate = "2026-12-16",
+        sessionTitle = "Evening Kata & Kumite",
+        startTime = "18:00",
+        endTime = "19:30",
+        roster = listOf(
+            AttendanceRosterEntry("mem-1", "KOMS-CHN-0042", "Karthik Subramanian", "PRESENT", null, "2026-12-16T18:05:00Z"),
+        ),
+    )
+
+    val sampleFeeType = MasterFeeType("ftype-1", "Monthly Training Fee", "MONTHLY_TRAINING", "1500.00", "MONTHLY")
+
+    val sampleFeeAssessment = MasterFeeAssessment(
+        id = "fee-1",
+        membershipId = "mem-1",
+        studentName = "Karthik Subramanian",
+        membershipNumber = "KOMS-CHN-0042",
+        feeTypeName = "Monthly Training Fee",
+        billingPeriod = "2026-12",
+        amountDueInr = "1500.00",
+        amountReceivedInr = "500.00",
+        outstandingBalanceInr = "1000.00",
+        status = "PARTIAL",
+        dueDate = "2026-12-10",
+        notes = "First installment recorded",
+    )
+
+    val sampleTournamentDetail = MasterTournamentDetail(
+        id = "tour-1",
+        title = "Chennai Open Karate & Kobudo Championship",
+        description = "Official 5-judge WKF/Kobudo tournament",
+        venue = "Chennai Honbu Arena",
+        tournamentDate = "2026-12-28",
+        isPublic = true,
+        status = "ACTIVE",
+        categories = listOf(
+            TournamentCategoryDetail(
+                id = "cat-1",
+                categoryType = "KATA",
+                kobudoEquipment = null,
+                divisionName = "Senior Male Kata",
+                ageGroup = "18+",
+                beltGroup = "Brown/Black",
+                judges = listOf(
+                    TournamentJudgeSlot("j-1", "user-master-1", "Sensei Arun", 1, true),
+                ),
+                participants = listOf(
+                    TournamentParticipantDetail(
+                        participantId = "part-1",
+                        membershipId = "mem-1",
+                        studentName = "Karthik Subramanian",
+                        membershipNumber = "KOMS-CHN-0042",
+                        scoresCount = 5,
+                        scores = listOf("user-master-1" to "8.40"),
+                        result = TournamentCalculatedResult(5, "8.10", "8.90", "25.40"),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+    var dashboardResult: Result<MasterDataResult<MasterDashboardData>> = Result.success(
+        MasterDataResult(
+            data = MasterDashboardData(
+                dojo = sampleDojoSummary,
+                statistics = MasterDashboardStats(
+                    totalStudents = 18,
+                    activeStudents = 16,
+                    pendingApplications = 3,
+                    rejectedApplications = 1,
+                    totalSeniors = 2,
+                    todayAttendanceSessions = 1,
+                    attendancePercentage = 91.5,
+                    totalGradingRecords = 24,
+                    upcomingEvents = 2,
+                    pendingFeeAssessments = 4,
+                    outstandingFeeBalanceInr = "6500.00",
+                    upcomingTournaments = 1,
+                ),
+                recentActivities = listOf(
+                    MasterRecentActivity("audit-1", "APPLICATION_SUBMITTED", "MEMBERSHIP_APPLICATION", "app-1", "2026-12-16T09:00:00Z"),
+                ),
+            ),
+            isFromCache = false,
+            lastSyncedEpochMs = 1_765_880_000_000L,
+        ),
+    )
+
+    var applicationsResult: Result<MasterDataResult<PaginatedList<MasterApplication>>> = Result.success(
+        MasterDataResult(PaginatedList(listOf(sampleApplication), 1, 20, 1, false), isFromCache = false),
+    )
+    var applicationDetailResult: Result<MasterApplication> = Result.success(sampleApplication)
+    var approveResult: Result<ApplicationDecisionResult> = Result.success(
+        ApplicationDecisionResult("app-1", "APPROVED", "mem-2", "KOMS-CHN-0043", "Application approved"),
+    )
+    var rejectResult: Result<ApplicationDecisionResult> = Result.success(
+        ApplicationDecisionResult("app-1", "REJECTED", null, null, "Application rejected"),
+    )
+    var studentsResult: Result<MasterDataResult<PaginatedList<MasterStudentSummary>>> = Result.success(
+        MasterDataResult(PaginatedList(listOf(sampleStudent), 1, 20, 1, false), isFromCache = false),
+    )
+    var studentDetailResult: Result<MasterStudentDetail> = Result.success(sampleStudentDetail)
+    var updateStudentResult: Result<MasterStudentDetail> = Result.success(sampleStudentDetail.copy(status = "SUSPENDED"))
+    var seniorsResult: Result<List<MasterSenior>> = Result.success(listOf(sampleSenior))
+    var permissionCatalogResult: Result<List<PermissionCatalogItem>> = Result.success(sampleCatalog)
+    var updatePermissionsResult: Result<List<String>> = Result.success(listOf("ATTENDANCE_VIEW", "ATTENDANCE_MARK", "APPLICATION_VIEW"))
+    var qrCheckInResult: Result<QrCheckInOutcome> = Result.success(
+        QrCheckInOutcome("rec-1", "mem-1", "KOMS-CHN-0042", "Karthik Subramanian", "PRESENT", "2026-12-16T18:10:00Z"),
+    )
+    var feesOverviewResult: Result<MasterFeesOverview> = Result.success(
+        MasterFeesOverview(
+            summary = MasterFeeSummary("INR", "1500.00", "500.00", "1000.00", 1),
+            assessments = PaginatedList(listOf(sampleFeeAssessment), 1, 20, 1, false),
+        ),
+    )
+    var submitScoreResult: Result<TournamentCalculatedResult?> = Result.success(
+        TournamentCalculatedResult(5, "8.10", "8.90", "25.40"),
+    )
+
+    override suspend fun loadDashboard(dojoId: String) = dashboardResult
+    override suspend fun loadApplications(dojoId: String, status: String?, from: String?, to: String?, page: Int, limit: Int) = applicationsResult
+    override suspend fun loadApplicationDetail(dojoId: String, applicationId: String) = applicationDetailResult
+    override suspend fun approveApplication(dojoId: String, applicationId: String, reviewNotes: String?) = approveResult
+    override suspend fun rejectApplication(dojoId: String, applicationId: String, reason: String) = rejectResult
+    override suspend fun loadStudents(dojoId: String, query: String?, status: String?, beltRankId: String?, page: Int, limit: Int) = studentsResult
+    override suspend fun loadStudentDetail(dojoId: String, membershipId: String) = studentDetailResult
+    override suspend fun updateStudentMembership(dojoId: String, membershipId: String, membershipStatus: String?, reason: String?) = updateStudentResult
+    override suspend fun loadSeniors(dojoId: String) = seniorsResult
+    override suspend fun assignSenior(dojoId: String, email: String) = Result.success(sampleSenior)
+    override suspend fun revokeSenior(dojoId: String, seniorUserId: String) = Result.success(Unit)
+    override suspend fun loadPermissionCatalog(dojoId: String) = permissionCatalogResult
+    override suspend fun updateSeniorPermissions(dojoId: String, seniorUserId: String, permissionCodes: List<String>) = updatePermissionsResult
+    override suspend fun loadAttendanceSessions(dojoId: String, page: Int, limit: Int) =
+        Result.success(MasterDataResult(PaginatedList(listOf(sampleAttendanceSession), 1, 20, 1, false), false))
+    override suspend fun createAttendanceSession(dojoId: String, sessionTitle: String, sessionDate: String, startTime: String?, endTime: String?) =
+        Result.success(sampleAttendanceSession.copy(sessionTitle = sessionTitle, sessionDate = sessionDate))
+    override suspend fun loadAttendanceSessionDetail(dojoId: String, sessionId: String) = Result.success(sampleAttendanceDetail)
+    override suspend fun markAttendance(dojoId: String, sessionId: String, entries: List<Triple<String, String, String?>>) = Result.success(sampleAttendanceDetail)
+    override suspend fun qrCheckIn(dojoId: String, sessionId: String, token: String) = qrCheckInResult
+    override suspend fun loadGradings(dojoId: String) = Result.success(
+        MasterDataResult(
+            MasterGradingOverview(
+                beltDistribution = listOf(BeltDistributionItem("Yellow Belt", 6)),
+                beltCatalog = listOf(MasterBeltCatalogItem("belt-1", "Orange Belt", 3, "#FF9800", false, "style-1", "Shotokan")),
+                history = listOf(MasterGradingRecord("grad-1", "mem-1", "Karthik Subramanian", "KOMS-CHN-0042", "White Belt", "Yellow Belt", "Shotokan", "2026-11-01", true, "Strong kihon")),
+            ),
+            isFromCache = false,
+        ),
+    )
+    override suspend fun recordGrading(dojoId: String, membershipId: String, toBeltRankId: String, gradingDate: String, passed: Boolean, remarks: String?) = Result.success(Unit)
+    override suspend fun loadAchievements(dojoId: String) = Result.success(
+        listOf(MasterAchievement("ach-1", "mem-1", "Karthik Subramanian", "KOMS-CHN-0042", "Best Kata Form", "TOURNAMENT", "Gold medal", "2026-11-15T00:00:00Z", null)),
+    )
+    override suspend fun awardAchievement(dojoId: String, membershipId: String, title: String, category: String?, description: String?, notes: String?) = Result.success(Unit)
+    override suspend fun loadCertificates(dojoId: String) = Result.success(
+        listOf(MasterCertificate("cert-1", "mem-1", "Karthik Subramanian", "KOMS-CHN-0042", "CERT-2026-0001", "Yellow Belt Promotion", "Grading", "2026-11-01")),
+    )
+    override suspend fun issueCertificate(dojoId: String, membershipId: String, title: String, issuedFor: String?, issuedDate: String) = Result.success("CERT-2026-0002")
+    override suspend fun loadFeeTypes(dojoId: String) = Result.success(listOf(sampleFeeType))
+    override suspend fun createFeeType(dojoId: String, name: String, code: String, defaultAmountInr: String, billingCycle: String) = Result.success(sampleFeeType)
+    override suspend fun loadFeeAssessments(dojoId: String, page: Int, limit: Int) = feesOverviewResult
+    override suspend fun createFeeAssessment(dojoId: String, membershipId: String, feeTypeId: String, billingPeriod: String, billingPeriodStart: String, billingPeriodEnd: String, dueDate: String, amountDueInr: String, notes: String?) = Result.success(Unit)
+    override suspend fun recordManualFeePayment(dojoId: String, assessmentId: String, amountReceivedInr: String, notes: String?, waiveRemaining: Boolean) = Result.success(Unit)
+    override suspend fun loadFeeHistory(dojoId: String, assessmentId: String) = Result.success(
+        listOf(FeeHistoryEntry("fh-1", "PENDING", "PARTIAL", "500.00", "500.00", "Cash receipt #12", "2026-12-04T10:00:00Z")),
+    )
+    override suspend fun loadEvents(dojoId: String) = Result.success(
+        listOf(MasterEvent("ev-1", "Winter Gasshuku", "Intensive training", "SEMINAR", "Chennai Honbu", "2026-12-22T09:00:00Z", "2026-12-22T17:00:00Z", true, 60, 12)),
+    )
+    override suspend fun createEvent(dojoId: String, title: String, description: String?, eventType: String, location: String?, startsAt: String, endsAt: String, isPublic: Boolean, maxParticipants: Int?) = Result.success(Unit)
+    override suspend fun toggleEventVisibility(dojoId: String, eventId: String, isPublic: Boolean) = Result.success(Unit)
+    override suspend fun loadTournaments(dojoId: String) = Result.success(
+        listOf(MasterTournamentSummary("tour-1", "Chennai Open Karate & Kobudo Championship", null, "Chennai Honbu Arena", "2026-12-28", true, "ACTIVE", 1, 1)),
+    )
+    override suspend fun createTournament(dojoId: String, title: String, description: String?, venue: String?, tournamentDate: String, isPublic: Boolean) = Result.success(Unit)
+    override suspend fun loadTournamentDetail(dojoId: String, tournamentId: String) = Result.success(sampleTournamentDetail)
+    override suspend fun addTournamentCategory(dojoId: String, tournamentId: String, categoryType: String, kobudoEquipment: String?, divisionName: String, ageGroup: String?, beltGroup: String?) = Result.success(Unit)
+    override suspend fun registerTournamentParticipant(dojoId: String, tournamentId: String, categoryId: String, membershipId: String) = Result.success(Unit)
+    override suspend fun assignJudgeSlot(dojoId: String, tournamentId: String, categoryId: String, judgeUserId: String, judgeSlot: Int) = Result.success(Unit)
+    override suspend fun submitJudgeScore(dojoId: String, tournamentId: String, categoryId: String, participantId: String, rawScore: Double) = submitScoreResult
+    override suspend fun loadReports(dojoId: String, from: String?, to: String?) = Result.success(
+        MasterReportsData(18, 16, 1, 1, 40, 36, 90.0, 24, 22, 2, "15000.00", "11500.00", "3500.00", 2, 1),
+    )
+    override suspend fun loadAnnouncements(dojoId: String) = Result.success(
+        listOf(MasterAnnouncement("ann-1", "Holiday Schedule", "Dojo closed on Jan 1", true, "2026-12-15T10:00:00Z", null)),
+    )
+    override suspend fun createAnnouncement(dojoId: String, title: String, body: String, isPublic: Boolean) = Result.success(Unit)
+    override suspend fun loadDojoSettings(dojoId: String) = Result.success(
+        MasterDojoSettings("dojo-1", "Chennai Honbu", "CHN-01", "12 Anna Salai", "Chennai", "Tamil Nadu", "India", "Asia/Kolkata", "INR", 15, true),
+    )
+    override suspend fun updateDojoSettings(dojoId: String, address: String?, city: String?, state: String?, timezone: String?, attendanceGraceMinutes: Int?, allowPublicRegistration: Boolean?) = Result.success(
+        MasterDojoSettings("dojo-1", "Chennai Honbu", "CHN-01", address, city, state, "India", timezone ?: "Asia/Kolkata", "INR", attendanceGraceMinutes ?: 15, allowPublicRegistration ?: true),
+    )
+    override suspend fun loadAuditLogs(dojoId: String, page: Int, limit: Int) = Result.success(
+        PaginatedList(listOf(MasterAuditLogItem("log-1", "user-master-1", "MASTER", "APPROVE_APPLICATION", "MEMBERSHIP_APPLICATION", "app-1", "Approved", "2026-12-16T09:30:00Z")), 1, 20, 1, false),
+    )
+    override suspend fun clearMasterCache() = Unit
 }

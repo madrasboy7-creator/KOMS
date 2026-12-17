@@ -35,6 +35,24 @@ import com.koms.app.domain.model.AuthenticatedSession
 import com.koms.app.domain.model.PortalRole
 import com.koms.app.domain.model.SessionState
 import com.koms.app.feature.auth.LoginScreen
+import com.koms.app.feature.masterportal.MasterAchievementsCertificatesScreen
+import com.koms.app.feature.masterportal.MasterAnnouncementsScreen
+import com.koms.app.feature.masterportal.MasterApplicationDetailScreen
+import com.koms.app.feature.masterportal.MasterApplicationsScreen
+import com.koms.app.feature.masterportal.MasterAttendanceScreen
+import com.koms.app.feature.masterportal.MasterAttendanceSessionDetailScreen
+import com.koms.app.feature.masterportal.MasterDashboardScreen
+import com.koms.app.feature.masterportal.MasterEventsScreen
+import com.koms.app.feature.masterportal.MasterFeesScreen
+import com.koms.app.feature.masterportal.MasterGradingsScreen
+import com.koms.app.feature.masterportal.MasterReportsScreen
+import com.koms.app.feature.masterportal.MasterSeniorPermissionsScreen
+import com.koms.app.feature.masterportal.MasterSeniorsScreen
+import com.koms.app.feature.masterportal.MasterSettingsAndAuditScreen
+import com.koms.app.feature.masterportal.MasterStudentDetailScreen
+import com.koms.app.feature.masterportal.MasterStudentsScreen
+import com.koms.app.feature.masterportal.MasterTournamentDetailScreen
+import com.koms.app.feature.masterportal.MasterTournamentsScreen
 import com.koms.app.feature.publicportal.DojoDetailsScreen
 import com.koms.app.feature.publicportal.DojoDirectoryScreen
 import com.koms.app.feature.publicportal.EventDetailsScreen
@@ -442,15 +460,219 @@ fun KomsNavHost(
         }
 
         composable<KomsRoute.MasterPortal> {
-            ProtectedPortalGate(
-                requiredRole = PortalRole.MASTER,
+            ProtectedMasterContent(
                 sessionState = uiState.sessionState,
                 navController = navController,
-                onSignOut = {
-                    viewModel.onEvent(KomsRootEvent.SignOutRequested)
-                    navigateToPublicRoot()
-                },
-            )
+            ) {
+                MasterDashboardScreen(
+                    onNavigateToApplications = { dojoId -> navController.navigate(KomsRoute.MasterApplications(dojoId)) },
+                    onNavigateToStudents = { dojoId -> navController.navigate(KomsRoute.MasterStudents(dojoId)) },
+                    onNavigateToSeniors = { dojoId -> navController.navigate(KomsRoute.MasterSeniors(dojoId)) },
+                    onNavigateToAttendance = { dojoId -> navController.navigate(KomsRoute.MasterAttendance(dojoId)) },
+                    onNavigateToGradings = { dojoId -> navController.navigate(KomsRoute.MasterGradings(dojoId)) },
+                    onNavigateToAchievementsCertificates = { dojoId ->
+                        navController.navigate(KomsRoute.MasterAchievementsCertificates(dojoId))
+                    },
+                    onNavigateToFees = { dojoId -> navController.navigate(KomsRoute.MasterFees(dojoId)) },
+                    onNavigateToEvents = { dojoId -> navController.navigate(KomsRoute.MasterEvents(dojoId)) },
+                    onNavigateToTournaments = { dojoId -> navController.navigate(KomsRoute.MasterTournaments(dojoId)) },
+                    onNavigateToReports = { dojoId -> navController.navigate(KomsRoute.MasterReports(dojoId)) },
+                    onNavigateToAnnouncements = { dojoId -> navController.navigate(KomsRoute.MasterAnnouncements(dojoId)) },
+                    onNavigateToSettingsAndAudit = { dojoId ->
+                        navController.navigate(KomsRoute.MasterSettingsAndAudit(dojoId))
+                    },
+                    onSignOut = {
+                        viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                        navigateToPublicRoot()
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterApplications> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterApplications>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterApplicationsScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenDetail = { appId -> navController.navigate(KomsRoute.MasterApplicationDetail(route.dojoId, appId)) },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterApplicationDetail> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterApplicationDetail>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterApplicationDetailScreen(
+                    dojoId = route.dojoId,
+                    applicationId = route.applicationId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterStudents> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterStudents>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterStudentsScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenStudentDetail = { memId -> navController.navigate(KomsRoute.MasterStudentDetail(route.dojoId, memId)) },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterStudentDetail> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterStudentDetail>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterStudentDetailScreen(
+                    dojoId = route.dojoId,
+                    membershipId = route.membershipId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterSeniors> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterSeniors>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterSeniorsScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenPermissions = { seniorUserId ->
+                        navController.navigate(KomsRoute.MasterSeniorPermissions(route.dojoId, seniorUserId))
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterSeniorPermissions> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterSeniorPermissions>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterSeniorPermissionsScreen(
+                    dojoId = route.dojoId,
+                    seniorUserId = route.seniorUserId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterAttendance> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterAttendance>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterAttendanceScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenSessionDetail = { sessId ->
+                        navController.navigate(KomsRoute.MasterAttendanceSessionDetail(route.dojoId, sessId))
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterAttendanceSessionDetail> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterAttendanceSessionDetail>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterAttendanceSessionDetailScreen(
+                    dojoId = route.dojoId,
+                    sessionId = route.sessionId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterGradings> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterGradings>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterGradingsScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterAchievementsCertificates> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterAchievementsCertificates>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterAchievementsCertificatesScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterFees> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterFees>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterFeesScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterEvents> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterEvents>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterEventsScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterTournaments> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterTournaments>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterTournamentsScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenTournamentDetail = { tid ->
+                        navController.navigate(KomsRoute.MasterTournamentDetail(route.dojoId, tid))
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterTournamentDetail> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterTournamentDetail>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterTournamentDetailScreen(
+                    dojoId = route.dojoId,
+                    tournamentId = route.tournamentId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterReports> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterReports>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterReportsScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterAnnouncements> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterAnnouncements>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterAnnouncementsScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.MasterSettingsAndAudit> { entry ->
+            val route = entry.toRoute<KomsRoute.MasterSettingsAndAudit>()
+            ProtectedMasterContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                MasterSettingsAndAuditScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
         }
 
         composable<KomsRoute.GrandMasterPortal> {
@@ -475,6 +697,33 @@ private fun ProtectedStudentContent(
 ) {
     if (!sessionState.isAuthorisedFor(PortalRole.STUDENT)) {
         LaunchedEffect(sessionState) {
+            navController.navigate(KomsRoute.PublicPortal) {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+        return
+    }
+    content()
+}
+
+@Composable
+private fun ProtectedMasterContent(
+    sessionState: SessionState,
+    navController: NavHostController,
+    dojoId: String? = null,
+    content: @Composable () -> Unit,
+) {
+    val authSession = sessionState as? SessionState.Authenticated
+    val hasRole = sessionState.isAuthorisedFor(PortalRole.MASTER)
+    val hasDojoAccess = dojoId == null || (
+        authSession != null && (
+            authSession.session.dojoId == dojoId ||
+                authSession.session.assignments.any { it.portalRole == PortalRole.MASTER && it.dojoId == dojoId }
+            )
+        )
+    if (!hasRole || !hasDojoAccess) {
+        LaunchedEffect(sessionState, dojoId) {
             navController.navigate(KomsRoute.PublicPortal) {
                 popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true

@@ -91,6 +91,58 @@ sealed interface KomsRoute {
 
     @Serializable
     data object StudentNotifications : KomsRoute
+
+    // Master Portal sub-destinations (Authenticated MASTER with verified dojo assignment)
+    @Serializable
+    data class MasterApplications(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterApplicationDetail(val dojoId: String, val applicationId: String) : KomsRoute
+
+    @Serializable
+    data class MasterStudents(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterStudentDetail(val dojoId: String, val membershipId: String) : KomsRoute
+
+    @Serializable
+    data class MasterSeniors(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterSeniorPermissions(val dojoId: String, val seniorUserId: String) : KomsRoute
+
+    @Serializable
+    data class MasterAttendance(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterAttendanceSessionDetail(val dojoId: String, val sessionId: String) : KomsRoute
+
+    @Serializable
+    data class MasterGradings(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterAchievementsCertificates(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterFees(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterEvents(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterTournaments(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterTournamentDetail(val dojoId: String, val tournamentId: String) : KomsRoute
+
+    @Serializable
+    data class MasterReports(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterAnnouncements(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class MasterSettingsAndAudit(val dojoId: String) : KomsRoute
 }
 
 object PortalDestinationResolver {
