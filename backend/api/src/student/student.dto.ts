@@ -1,0 +1,347 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsDateString,
+  IsEmail,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+
+export class StudentPaginationQueryDto {
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  page = 1;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 50 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  @IsOptional()
+  limit = 20;
+}
+
+export class UpdateStudentProfileDto {
+  @ApiPropertyOptional({ example: '+91 9876543210' })
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @Matches(/^[+0-9][0-9\s\-()]{6,28}$/, {
+    message: 'Please enter a valid mobile or phone number',
+  })
+  @MaxLength(30)
+  @IsOptional()
+  phone?: string;
+
+  @ApiPropertyOptional({ example: 'student@koms.org' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsEmail({}, { message: 'Please enter a valid email address' })
+  @MaxLength(255)
+  @IsOptional()
+  email?: string;
+}
+
+export class VerifyStudentQrDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty({ message: 'QR verification token is required' })
+  token!: string;
+}
+
+export class StudentAttendanceQueryDto extends StudentPaginationQueryDto {
+  @ApiPropertyOptional({ enum: ['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'] })
+  @IsIn(['PRESENT', 'ABSENT', 'LATE', 'EXCUSED'])
+  @IsOptional()
+  status?: 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
+
+  @ApiPropertyOptional({ example: '2026-12' })
+  @Matches(/^\d{4}-\d{2}$/, { message: 'month must be in YYYY-MM format' })
+  @IsOptional()
+  month?: string;
+
+  @ApiPropertyOptional({ example: '2026-01-01' })
+  @IsDateString({}, { message: 'from date must be YYYY-MM-DD' })
+  @IsOptional()
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-31' })
+  @IsDateString({}, { message: 'to date must be YYYY-MM-DD' })
+  @IsOptional()
+  to?: string;
+}
+
+export class StudentAchievementsQueryDto extends StudentPaginationQueryDto {
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(80)
+  @IsOptional()
+  category?: string;
+}
+
+export class StudentNotificationsQueryDto extends StudentPaginationQueryDto {
+  @ApiPropertyOptional({ default: false })
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  @IsOptional()
+  unreadOnly = false;
+}
+
+export interface StudentBeltRankDto {
+  id: string;
+  name: string;
+  rankOrder: number;
+  colorHex: string | null;
+  isDan: boolean;
+  karateStyleId: string;
+  karateStyleName: string;
+  karateStyleCode: string;
+}
+
+export interface StudentProfileDto {
+  userId: string;
+  membershipId: string;
+  membershipNumber: string;
+  membershipStatus: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  dateOfBirth: string | null;
+  guardianName: string | null;
+  previousExperience: string | null;
+  organisationId: string;
+  organisationName: string;
+  dojoId: string;
+  dojoName: string;
+  dojoCode: string;
+  dojoLocation: string;
+  joinedAt: string;
+  karateStyleName: string | null;
+  currentBeltRank: StudentBeltRankDto | null;
+}
+
+export interface StudentQrTokenDto {
+  token: string;
+  membershipId: string;
+  membershipNumber: string;
+  membershipStatus: string;
+  fullName: string;
+  organisationName: string;
+  dojoName: string;
+  karateStyleName: string | null;
+  currentBeltName: string | null;
+  currentBeltColorHex: string | null;
+  issuedAtEpochMs: number;
+  expiresAtEpochMs: number;
+  ttlSeconds: number;
+}
+
+export interface StudentQrVerificationDto {
+  valid: boolean;
+  reason: string;
+  membershipNumber: string | null;
+  membershipStatus: string | null;
+  dojoName: string | null;
+  expiresAtEpochMs: number | null;
+}
+
+export interface StudentMonthlyAttendanceDto {
+  month: string;
+  presentCount: number;
+  lateCount: number;
+  absentCount: number;
+  excusedCount: number;
+  totalCount: number;
+  attendancePercentage: number;
+}
+
+export interface StudentAttendanceSummaryDto {
+  totalSessions: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  excusedCount: number;
+  attendancePercentage: number;
+  latestAttendanceDate: string | null;
+  monthlyBreakdown: StudentMonthlyAttendanceDto[];
+}
+
+export interface StudentAttendanceRecordDto {
+  id: string;
+  sessionId: string;
+  sessionDate: string;
+  sessionTitle: string;
+  startTime: string | null;
+  endTime: string | null;
+  dojoName: string;
+  status: string;
+  notes: string | null;
+  recordedAt: string;
+}
+
+export interface StudentAttendanceResponseDto {
+  summary: StudentAttendanceSummaryDto;
+  items: StudentAttendanceRecordDto[];
+  page: number;
+  limit: number;
+  total: number;
+  hasMore: boolean;
+}
+
+export interface StudentGradingRecordDto {
+  id: string;
+  gradingDate: string;
+  passed: boolean;
+  remarks: string | null;
+  dojoName: string;
+  fromBeltName: string | null;
+  fromBeltColorHex: string | null;
+  toBeltName: string;
+  toBeltColorHex: string | null;
+  toBeltIsDan: boolean;
+  karateStyleName: string;
+}
+
+export interface StudentGradingResponseDto {
+  karateStyleName: string | null;
+  currentBeltRank: StudentBeltRankDto | null;
+  latestGradingDate: string | null;
+  beltCatalog: StudentBeltRankDto[];
+  history: StudentGradingRecordDto[];
+}
+
+export interface StudentAchievementItemDto {
+  id: string;
+  achievementId: string;
+  title: string;
+  description: string | null;
+  category: string | null;
+  dojoName: string;
+  awardedAt: string;
+  notes: string | null;
+}
+
+export interface StudentCertificateItemDto {
+  id: string;
+  certificateNumber: string;
+  title: string;
+  issuedFor: string | null;
+  issuedDate: string;
+  dojoName: string;
+  organisationName: string;
+  hasDownloadableFile: boolean;
+}
+
+export interface StudentCertificateFileDto {
+  certificateId: string;
+  certificateNumber: string;
+  fileName: string;
+  mimeType: string;
+  downloadUrl: string;
+  expiresInSeconds: number;
+}
+
+export interface StudentFeeSummaryDto {
+  currencyCode: 'INR';
+  totalAssessedInr: string;
+  totalPaidInr: string;
+  totalOutstandingInr: string;
+  pendingCount: number;
+  latestPaymentDate: string | null;
+}
+
+export interface StudentFeeAssessmentDto {
+  id: string;
+  feeTypeName: string;
+  feeTypeCode: string;
+  billingCycle: string;
+  billingPeriod: string;
+  billingPeriodStart: string;
+  billingPeriodEnd: string;
+  currencyCode: string;
+  amountDueInr: string;
+  amountReceivedInr: string;
+  outstandingBalanceInr: string;
+  status: string;
+  dueDate: string;
+  isOverdue: boolean;
+  notes: string | null;
+  updatedAt: string;
+}
+
+export interface StudentFeesResponseDto {
+  summary: StudentFeeSummaryDto;
+  items: StudentFeeAssessmentDto[];
+  page: number;
+  limit: number;
+  total: number;
+  hasMore: boolean;
+}
+
+export interface StudentAnnouncementItemDto {
+  id: string;
+  organisationId: string;
+  dojoId: string | null;
+  dojoName: string | null;
+  scope: 'ORGANISATION' | 'DOJO';
+  isPublic: boolean;
+  title: string;
+  body: string;
+  publishedAt: string;
+  expiresAt: string | null;
+}
+
+export interface StudentNotificationItemDto {
+  id: string;
+  organisationId: string;
+  dojoId: string | null;
+  dojoName: string | null;
+  title: string;
+  body: string;
+  notificationType: string;
+  referenceType: string | null;
+  referenceId: string | null;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface StudentNotificationsResponseDto {
+  unreadCount: number;
+  items: StudentNotificationItemDto[];
+  page: number;
+  limit: number;
+  total: number;
+  hasMore: boolean;
+}
+
+export interface StudentRecentActivityDto {
+  id: string;
+  activityType: 'ATTENDANCE' | 'GRADING' | 'CERTIFICATE' | 'FEE' | 'ANNOUNCEMENT';
+  title: string;
+  subtitle: string;
+  occurredAt: string;
+}
+
+export interface StudentDashboardDto {
+  profile: StudentProfileDto;
+  qrPreview: StudentQrTokenDto;
+  attendancePercentage: number;
+  totalAttendanceSessions: number;
+  achievementsCount: number;
+  certificatesCount: number;
+  pendingFeesCount: number;
+  totalOutstandingInr: string;
+  unreadNotificationsCount: number;
+  recentActivities: StudentRecentActivityDto[];
+}

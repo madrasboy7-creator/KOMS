@@ -6,6 +6,7 @@ import { validateEnvironment } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { PublicModule } from './public/public.module';
+import { StudentModule } from './student/student.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { PublicModule } from './public/public.module';
     AuthModule,
     HealthModule,
     PublicModule,
+    StudentModule,
   ],
   providers: [StructuredLogger],
   exports: [StructuredLogger],

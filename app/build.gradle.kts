@@ -86,6 +86,9 @@ dependencies {
     // Background Work
     implementation(libs.androidx.work.runtime.ktx)
 
+    // QR Code Matrix Generation
+    implementation(libs.zxing.core)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

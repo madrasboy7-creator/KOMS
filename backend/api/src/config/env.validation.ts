@@ -80,6 +80,11 @@ export class EnvironmentVariables {
   @IsString()
   @IsOptional()
   SUPABASE_JWT_AUDIENCE = 'authenticated';
+
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value))
+  @IsString()
+  @IsOptional()
+  QR_SIGNING_SECRET?: string;
 }
 
 export function validateEnvironment(config: Record<string, unknown>): EnvironmentVariables {

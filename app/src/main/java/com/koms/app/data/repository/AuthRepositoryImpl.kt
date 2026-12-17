@@ -12,6 +12,7 @@ import com.koms.app.core.network.SessionExpiryNotifier
 import com.koms.app.core.security.StoredAuthTokens
 import com.koms.app.core.security.TokenStorage
 import com.koms.app.data.local.SessionPreferencesRepository
+import com.koms.app.data.local.StudentCacheDao
 import com.koms.app.domain.model.AuthenticatedSession
 import com.koms.app.domain.model.PortalRole
 import com.koms.app.domain.model.RoleAssignmentSummary
@@ -32,6 +33,7 @@ class AuthRepositoryImpl @Inject constructor(
     private val apiService: KomsApiService,
     private val tokenStorage: TokenStorage,
     private val sessionPreferences: SessionPreferencesRepository,
+    private val studentCacheDao: StudentCacheDao,
     private val sessionExpiryNotifier: SessionExpiryNotifier,
     private val errorParser: ApiErrorParser,
     private val dispatchers: DispatcherProvider,
@@ -46,6 +48,7 @@ class AuthRepositoryImpl @Inject constructor(
             sessionExpiryNotifier.expiredEvents.collect { reason ->
                 tokenStorage.clearTokens()
                 sessionPreferences.clearSessionPreferences()
+                studentCacheDao.clearAllStudentSnapshots()
                 _sessionState.value = SessionState.Unauthenticated(notice = reason)
             }
         }
@@ -87,6 +90,7 @@ class AuthRepositoryImpl @Inject constructor(
         }
 
         resolvedResult.onSuccess { session ->
+            studentCacheDao.clearOtherUsers(session.userId)
             sessionPreferences.setActivePortal(session.portalRole)
             _sessionState.value = SessionState.Authenticated(session)
         }.onFailure { throwable ->
@@ -94,6 +98,7 @@ class AuthRepositoryImpl @Inject constructor(
             if (apiError.isUnauthorized || apiError.isForbidden || throwable is IllegalStateException) {
                 tokenStorage.clearTokens()
                 sessionPreferences.clearSessionPreferences()
+                studentCacheDao.clearAllStudentSnapshots()
                 _sessionState.value = SessionState.Unauthenticated(
                     notice = "Your session has expired. Please sign in again.",
                 )
@@ -129,6 +134,7 @@ class AuthRepositoryImpl @Inject constructor(
                 ),
             )
             sessionPreferences.setActivePortal(session.portalRole)
+            studentCacheDao.clearOtherUsers(session.userId)
             _sessionState.value = SessionState.Authenticated(session)
             session
         }.recoverCatching { throwable ->
@@ -151,6 +157,7 @@ class AuthRepositoryImpl @Inject constructor(
         }
         tokenStorage.clearTokens()
         sessionPreferences.clearSessionPreferences()
+        studentCacheDao.clearAllStudentSnapshots()
         _sessionState.value = SessionState.Unauthenticated()
     }
 

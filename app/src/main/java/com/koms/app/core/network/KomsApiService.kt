@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Headers
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -101,4 +102,93 @@ interface KomsApiService {
     suspend fun submitStudentApplication(
         @Body request: CreateStudentApplicationRequestDto,
     ): StudentApplicationAcknowledgementDto
+
+    // --- Student Portal (Authenticated STUDENT) ---
+
+    @GET("student/dashboard")
+    suspend fun getStudentDashboard(): StudentDashboardDto
+
+    @GET("student/profile")
+    suspend fun getStudentProfile(): StudentProfileDto
+
+    @PATCH("student/profile")
+    suspend fun updateStudentProfile(
+        @Body request: UpdateStudentProfileRequestDto,
+    ): StudentProfileDto
+
+    @GET("student/qr-id")
+    suspend fun getStudentQrId(): StudentQrTokenDto
+
+    @POST("student/qr-id/verify")
+    suspend fun verifyStudentQrId(
+        @Body request: VerifyStudentQrRequestDto,
+    ): StudentQrVerificationDto
+
+    @GET("student/attendance")
+    suspend fun getStudentAttendance(
+        @Query("status") status: String? = null,
+        @Query("month") month: String? = null,
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): StudentAttendanceResponseDto
+
+    @GET("student/gradings")
+    suspend fun getStudentGradings(): StudentGradingResponseDto
+
+    @GET("student/achievements")
+    suspend fun getStudentAchievements(
+        @Query("category") category: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<StudentAchievementItemDto>
+
+    @GET("student/certificates")
+    suspend fun getStudentCertificates(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<StudentCertificateItemDto>
+
+    @GET("student/certificates/{certificateId}")
+    suspend fun getStudentCertificateDetail(
+        @Path("certificateId") certificateId: String,
+    ): StudentCertificateItemDto
+
+    @GET("student/certificates/{certificateId}/file")
+    suspend fun getStudentCertificateFile(
+        @Path("certificateId") certificateId: String,
+    ): StudentCertificateFileDto
+
+    @GET("student/fees")
+    suspend fun getStudentFees(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): StudentFeesResponseDto
+
+    @GET("student/announcements")
+    suspend fun getStudentAnnouncements(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<StudentAnnouncementItemDto>
+
+    @GET("student/announcements/{announcementId}")
+    suspend fun getStudentAnnouncementDetail(
+        @Path("announcementId") announcementId: String,
+    ): StudentAnnouncementItemDto
+
+    @GET("student/notifications")
+    suspend fun getStudentNotifications(
+        @Query("unreadOnly") unreadOnly: Boolean = false,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): StudentNotificationsResponseDto
+
+    @PATCH("student/notifications/{notificationId}/read")
+    suspend fun markStudentNotificationRead(
+        @Path("notificationId") notificationId: String,
+    ): StudentNotificationItemDto
+
+    @POST("student/notifications/read-all")
+    suspend fun markAllStudentNotificationsRead(): MarkAllNotificationsReadResponseDto
 }

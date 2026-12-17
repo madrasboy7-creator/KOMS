@@ -60,6 +60,37 @@ sealed interface KomsRoute {
         val submittedAtIso: String,
         val message: String,
     ) : KomsRoute
+
+    // Student Portal sub-destinations (Authenticated STUDENT only)
+    @Serializable
+    data object StudentProfile : KomsRoute
+
+    @Serializable
+    data object StudentQrId : KomsRoute
+
+    @Serializable
+    data object StudentAttendance : KomsRoute
+
+    @Serializable
+    data object StudentGradings : KomsRoute
+
+    @Serializable
+    data object StudentAchievements : KomsRoute
+
+    @Serializable
+    data object StudentCertificates : KomsRoute
+
+    @Serializable
+    data class StudentCertificatePreview(val certificateId: String) : KomsRoute
+
+    @Serializable
+    data object StudentFees : KomsRoute
+
+    @Serializable
+    data object StudentAnnouncements : KomsRoute
+
+    @Serializable
+    data object StudentNotifications : KomsRoute
 }
 
 object PortalDestinationResolver {

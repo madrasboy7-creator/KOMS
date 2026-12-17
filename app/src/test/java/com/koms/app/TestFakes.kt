@@ -12,6 +12,9 @@ import com.koms.app.data.local.CachedPublicEventEntity
 import com.koms.app.data.local.CachedPublicTournamentEntity
 import com.koms.app.data.local.PublicCatalogDao
 import com.koms.app.data.local.SessionPreferencesRepository
+import com.koms.app.data.local.StudentCacheDao
+import com.koms.app.data.local.CachedStudentSnapshotEntity
+import com.koms.app.domain.model.AttendanceFilterStatus
 import com.koms.app.domain.model.AuthenticatedSession
 import com.koms.app.domain.model.PaginatedList
 import com.koms.app.domain.model.PortalRole
@@ -26,11 +29,34 @@ import com.koms.app.domain.model.PublicOrganisation
 import com.koms.app.domain.model.PublicTournament
 import com.koms.app.domain.model.PublicTournamentCategory
 import com.koms.app.domain.model.SessionState
+import com.koms.app.domain.model.StudentAchievement
+import com.koms.app.domain.model.StudentAnnouncement
+import com.koms.app.domain.model.StudentAttendanceData
+import com.koms.app.domain.model.StudentAttendanceRecord
+import com.koms.app.domain.model.StudentAttendanceSummary
+import com.koms.app.domain.model.StudentBeltRank
+import com.koms.app.domain.model.StudentCertificate
+import com.koms.app.domain.model.StudentCertificateFile
+import com.koms.app.domain.model.StudentDashboardData
+import com.koms.app.domain.model.StudentDataResult
+import com.koms.app.domain.model.StudentFeeAssessment
+import com.koms.app.domain.model.StudentFeeSummary
+import com.koms.app.domain.model.StudentFeesData
+import com.koms.app.domain.model.StudentGradingData
+import com.koms.app.domain.model.StudentGradingRecord
+import com.koms.app.domain.model.StudentMonthlyAttendance
+import com.koms.app.domain.model.StudentNotification
+import com.koms.app.domain.model.StudentNotificationsData
+import com.koms.app.domain.model.StudentProfile
+import com.koms.app.domain.model.StudentQrToken
+import com.koms.app.domain.model.StudentQrVerificationResult
+import com.koms.app.domain.model.StudentRecentActivity
 import com.koms.app.domain.model.StudentApplicationConfirmation
 import com.koms.app.domain.model.StudentApplicationSubmission
 import com.koms.app.domain.model.TimeframeFilter
 import com.koms.app.domain.repository.AuthRepository
 import com.koms.app.domain.repository.PublicPortalRepository
+import com.koms.app.domain.repository.StudentPortalRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -309,4 +335,261 @@ class InMemoryPublicCatalogDao : PublicCatalogDao {
         items.forEach { announcements[it.id] = it }
     }
     override suspend fun clearAnnouncements() = announcements.clear()
+}
+
+class InMemoryStudentCacheDao : StudentCacheDao {
+    private val map = linkedMapOf<String, CachedStudentSnapshotEntity>()
+
+    override suspend fun getSnapshot(cacheKey: String, userId: String): CachedStudentSnapshotEntity? =
+        map[cacheKey]?.takeIf { it.userId == userId }
+
+    override suspend fun upsertSnapshot(entity: CachedStudentSnapshotEntity) {
+        map[entity.cacheKey] = entity
+    }
+
+    override suspend fun clearOtherUsers(activeUserId: String) {
+        val toRemove = map.filterValues { it.userId != activeUserId }.keys.toList()
+        toRemove.forEach { map.remove(it) }
+    }
+
+    override suspend fun clearAllStudentSnapshots() {
+        map.clear()
+    }
+
+    fun snapshotCount(): Int = map.size
+}
+
+class FakeStudentPortalRepository : StudentPortalRepository {
+    val sampleBelt = StudentBeltRank("b-1", "Blue Belt", 5, "#1565C0", false, "s-1", "Shotokan", "SHOTO")
+    val sampleProfile = StudentProfile(
+        userId = "stu-1",
+        membershipId = "mem-1",
+        membershipNumber = "KOMS-CHN-0042",
+        membershipStatus = "ACTIVE",
+        fullName = "Meera Nair",
+        email = "meera@koms.org",
+        phone = "+919876543210",
+        dateOfBirth = "2004-05-14",
+        guardianName = null,
+        previousExperience = "2 years basics",
+        organisationId = "org-1",
+        organisationName = "KOMS India",
+        dojoId = "dojo-1",
+        dojoName = "Chennai Honbu",
+        dojoCode = "CHN-01",
+        dojoLocation = "Chennai, India",
+        joinedAtIso = "2026-01-10T00:00:00Z",
+        karateStyleName = "Shotokan",
+        currentBeltRank = sampleBelt,
+    )
+    val sampleQr = StudentQrToken(
+        token = "encodedPayload.signedHex",
+        membershipId = "mem-1",
+        membershipNumber = "KOMS-CHN-0042",
+        membershipStatus = "ACTIVE",
+        fullName = "Meera Nair",
+        organisationName = "KOMS India",
+        dojoName = "Chennai Honbu",
+        karateStyleName = "Shotokan",
+        currentBeltName = "Blue Belt",
+        currentBeltColorHex = "#1565C0",
+        issuedAtEpochMs = 1000L,
+        expiresAtEpochMs = 901_000L,
+        ttlSeconds = 900,
+    )
+    val sampleAttendanceRecord = StudentAttendanceRecord(
+        id = "att-1",
+        sessionId = "ses-1",
+        sessionDate = "2026-12-10",
+        sessionTitle = "Morning Kata",
+        startTime = "06:30",
+        endTime = "07:30",
+        dojoName = "Chennai Honbu",
+        status = "PRESENT",
+        notes = null,
+        recordedAtIso = "2026-12-10T07:00:00Z",
+    )
+    val sampleGradingRecord = StudentGradingRecord(
+        id = "grd-1",
+        gradingDate = "2026-11-01",
+        passed = true,
+        remarks = "Strong form",
+        dojoName = "Chennai Honbu",
+        fromBeltName = "Green Belt",
+        fromBeltColorHex = "#2E7D32",
+        toBeltName = "Blue Belt",
+        toBeltColorHex = "#1565C0",
+        toBeltIsDan = false,
+        karateStyleName = "Shotokan",
+    )
+    val sampleAchievement = StudentAchievement(
+        id = "ach-1",
+        achievementId = "a-1",
+        title = "Best Kata Performer",
+        description = "Awarded at annual camp",
+        category = "KATA",
+        dojoName = "Chennai Honbu",
+        awardedAtIso = "2026-11-20T10:00:00Z",
+        notes = null,
+    )
+    val sampleCertificate = StudentCertificate(
+        id = "cert-1",
+        certificateNumber = "CERT-2026-042",
+        title = "5th Kyu Blue Belt Certificate",
+        issuedFor = "Belt Grading Examination",
+        issuedDate = "2026-11-02",
+        dojoName = "Chennai Honbu",
+        organisationName = "KOMS India",
+        hasDownloadableFile = false,
+    )
+    val sampleFee = StudentFeeAssessment(
+        id = "fee-1",
+        feeTypeName = "Monthly Tuition",
+        feeTypeCode = "TUITION",
+        billingCycle = "MONTHLY",
+        billingPeriod = "2026-12",
+        billingPeriodStart = "2026-12-01",
+        billingPeriodEnd = "2026-12-31",
+        currencyCode = "INR",
+        amountDueInr = "1500.00",
+        amountReceivedInr = "500.00",
+        outstandingBalanceInr = "1000.00",
+        status = "PARTIAL",
+        dueDate = "2026-12-05",
+        isOverdue = true,
+        notes = "Cash receipt #12",
+        updatedAtIso = "2026-12-04T10:00:00Z",
+    )
+    val sampleAnnouncement = StudentAnnouncement(
+        id = "ann-1",
+        organisationId = "org-1",
+        dojoId = "dojo-1",
+        dojoName = "Chennai Honbu",
+        scope = "DOJO",
+        isPublic = false,
+        title = "Winter Grading Schedule",
+        body = "Grading exam starts 7 AM sharp.",
+        publishedAtIso = "2026-12-10T09:00:00Z",
+        expiresAtIso = null,
+    )
+    val sampleNotification = StudentNotification(
+        id = "not-1",
+        organisationId = "org-1",
+        dojoId = "dojo-1",
+        dojoName = "Chennai Honbu",
+        title = "Fee Assessment Issued",
+        body = "December monthly tuition has been recorded.",
+        notificationType = "FEE",
+        referenceType = "FEE",
+        referenceId = "fee-1",
+        isRead = false,
+        readAtIso = null,
+        createdAtIso = "2026-12-01T08:00:00Z",
+    )
+
+    var dashboardResult: Result<StudentDataResult<StudentDashboardData>> = Result.success(
+        StudentDataResult(
+            StudentDashboardData(
+                profile = sampleProfile,
+                qrPreview = sampleQr,
+                attendancePercentage = 90.0,
+                totalAttendanceSessions = 10,
+                achievementsCount = 1,
+                certificatesCount = 1,
+                pendingFeesCount = 1,
+                totalOutstandingInr = "1000.00",
+                unreadNotificationsCount = 1,
+                recentActivities = listOf(
+                    StudentRecentActivity("act-1", "ATTENDANCE", "PRESENT — Morning Kata", "2026-12-10", "2026-12-10T07:00:00Z"),
+                ),
+            ),
+            isFromCache = false,
+        ),
+    )
+    var profileResult: Result<StudentDataResult<StudentProfile>> = Result.success(
+        StudentDataResult(sampleProfile, isFromCache = false),
+    )
+    var updateProfileResult: Result<StudentProfile> = Result.success(
+        sampleProfile.copy(phone = "+919999988888"),
+    )
+    var qrResult: Result<StudentQrToken> = Result.success(sampleQr)
+    var verifyQrResult: Result<StudentQrVerificationResult> = Result.success(
+        StudentQrVerificationResult(true, "Active KOMS membership verified", "KOMS-CHN-0042", "ACTIVE", "Chennai Honbu", 901_000L),
+    )
+    var attendanceResult: Result<StudentDataResult<StudentAttendanceData>> = Result.success(
+        StudentDataResult(
+            StudentAttendanceData(
+                summary = StudentAttendanceSummary(
+                    totalSessions = 1,
+                    presentCount = 1,
+                    absentCount = 0,
+                    lateCount = 0,
+                    excusedCount = 0,
+                    attendancePercentage = 100.0,
+                    latestAttendanceDate = "2026-12-10",
+                    monthlyBreakdown = listOf(StudentMonthlyAttendance("2026-12", 1, 0, 0, 0, 1, 100.0)),
+                ),
+                records = PaginatedList(listOf(sampleAttendanceRecord), 1, 20, 1, false),
+            ),
+            isFromCache = false,
+        ),
+    )
+    var gradingsResult: Result<StudentDataResult<StudentGradingData>> = Result.success(
+        StudentDataResult(
+            StudentGradingData("Shotokan", sampleBelt, "2026-11-01", listOf(sampleBelt), listOf(sampleGradingRecord)),
+            isFromCache = false,
+        ),
+    )
+    var achievementsResult: Result<StudentDataResult<PaginatedList<StudentAchievement>>> = Result.success(
+        StudentDataResult(PaginatedList(listOf(sampleAchievement), 1, 50, 1, false), isFromCache = false),
+    )
+    var certificatesResult: Result<StudentDataResult<PaginatedList<StudentCertificate>>> = Result.success(
+        StudentDataResult(PaginatedList(listOf(sampleCertificate), 1, 50, 1, false), isFromCache = false),
+    )
+    var certificateDetailResult: Result<StudentDataResult<StudentCertificate>> = Result.success(
+        StudentDataResult(sampleCertificate, isFromCache = false),
+    )
+    var certificateFileResult: Result<StudentCertificateFile> = Result.failure(
+        IllegalStateException("No downloadable document file is attached to this certificate"),
+    )
+    var feesResult: Result<StudentDataResult<StudentFeesData>> = Result.success(
+        StudentDataResult(
+            StudentFeesData(
+                summary = StudentFeeSummary("INR", "1500.00", "500.00", "1000.00", 1, "2026-12-04T10:00:00Z"),
+                assessments = PaginatedList(listOf(sampleFee), 1, 50, 1, false),
+            ),
+            isFromCache = false,
+        ),
+    )
+    var announcementsResult: Result<StudentDataResult<PaginatedList<StudentAnnouncement>>> = Result.success(
+        StudentDataResult(PaginatedList(listOf(sampleAnnouncement), 1, 20, 1, false), isFromCache = false),
+    )
+    var notificationsResult: Result<StudentDataResult<StudentNotificationsData>> = Result.success(
+        StudentDataResult(
+            StudentNotificationsData(1, PaginatedList(listOf(sampleNotification), 1, 50, 1, false)),
+            isFromCache = false,
+        ),
+    )
+    var markReadResult: Result<StudentNotification> = Result.success(
+        sampleNotification.copy(isRead = true, readAtIso = "2026-12-16T10:00:00Z"),
+    )
+
+    override suspend fun loadDashboard() = dashboardResult
+    override suspend fun loadProfile() = profileResult
+    override suspend fun updateProfile(phone: String?, email: String?) = updateProfileResult
+    override suspend fun fetchQrId() = qrResult
+    override suspend fun verifyQrId(token: String) = verifyQrResult
+    override suspend fun loadAttendance(status: AttendanceFilterStatus, month: String?, from: String?, to: String?, page: Int, limit: Int) = attendanceResult
+    override suspend fun loadGradings() = gradingsResult
+    override suspend fun loadAchievements(category: String?, page: Int, limit: Int) = achievementsResult
+    override suspend fun loadCertificates(page: Int, limit: Int) = certificatesResult
+    override suspend fun loadCertificateDetail(certificateId: String) = certificateDetailResult
+    override suspend fun fetchCertificateFile(certificateId: String) = certificateFileResult
+    override suspend fun loadFees(page: Int, limit: Int) = feesResult
+    override suspend fun loadAnnouncements(page: Int, limit: Int) = announcementsResult
+    override suspend fun loadAnnouncementDetail(announcementId: String) = Result.success(StudentDataResult(sampleAnnouncement, false))
+    override suspend fun loadNotifications(unreadOnly: Boolean, page: Int, limit: Int) = notificationsResult
+    override suspend fun markNotificationRead(notificationId: String) = markReadResult
+    override suspend fun markAllNotificationsRead() = Result.success(1)
+    override suspend fun clearStudentCache() = Unit
 }

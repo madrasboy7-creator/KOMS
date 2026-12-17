@@ -13,13 +13,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CachedPublicEventEntity::class,
         CachedPublicTournamentEntity::class,
         CachedPublicAnnouncementEntity::class,
+        CachedStudentSnapshotEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class KomsDatabase : RoomDatabase() {
     abstract fun appSyncMetadataDao(): AppSyncMetadataDao
     abstract fun publicCatalogDao(): PublicCatalogDao
+    abstract fun studentCacheDao(): StudentCacheDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -104,6 +106,22 @@ abstract class KomsDatabase : RoomDatabase() {
                         `expiresAtIso` TEXT,
                         `cachedAtEpochMs` INTEGER NOT NULL,
                         PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_student_snapshots` (
+                        `cacheKey` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `payloadJson` TEXT NOT NULL,
+                        `cachedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`cacheKey`)
                     )
                     """.trimIndent(),
                 )

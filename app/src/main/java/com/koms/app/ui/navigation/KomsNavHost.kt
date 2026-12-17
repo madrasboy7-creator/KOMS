@@ -44,6 +44,17 @@ import com.koms.app.feature.publicportal.PublicTournamentsScreen
 import com.koms.app.feature.publicportal.RegistrationConfirmationScreen
 import com.koms.app.feature.publicportal.StudentRegistrationScreen
 import com.koms.app.feature.publicportal.TournamentDetailsScreen
+import com.koms.app.feature.studentportal.CertificatePreviewScreen
+import com.koms.app.feature.studentportal.StudentAchievementsScreen
+import com.koms.app.feature.studentportal.StudentAnnouncementsScreen
+import com.koms.app.feature.studentportal.StudentAttendanceScreen
+import com.koms.app.feature.studentportal.StudentCertificatesScreen
+import com.koms.app.feature.studentportal.StudentDashboardScreen
+import com.koms.app.feature.studentportal.StudentFeesScreen
+import com.koms.app.feature.studentportal.StudentGradingsScreen
+import com.koms.app.feature.studentportal.StudentNotificationsScreen
+import com.koms.app.feature.studentportal.StudentProfileScreen
+import com.koms.app.feature.studentportal.StudentQrIdScreen
 import com.koms.app.ui.components.KomsLoadingState
 import com.koms.app.ui.components.KomsPrimaryButton
 import com.koms.app.ui.components.KomsTopBar
@@ -262,15 +273,160 @@ fun KomsNavHost(
         }
 
         composable<KomsRoute.StudentPortal> {
-            ProtectedPortalGate(
-                requiredRole = PortalRole.STUDENT,
+            ProtectedStudentContent(
                 sessionState = uiState.sessionState,
                 navController = navController,
-                onSignOut = {
-                    viewModel.onEvent(KomsRootEvent.SignOutRequested)
-                    navigateToPublicRoot()
-                },
-            )
+            ) {
+                StudentDashboardScreen(
+                    onNavigateToProfile = { navController.navigate(KomsRoute.StudentProfile) },
+                    onNavigateToQrId = { navController.navigate(KomsRoute.StudentQrId) },
+                    onNavigateToAttendance = { navController.navigate(KomsRoute.StudentAttendance) },
+                    onNavigateToGradings = { navController.navigate(KomsRoute.StudentGradings) },
+                    onNavigateToAchievements = { navController.navigate(KomsRoute.StudentAchievements) },
+                    onNavigateToCertificates = { navController.navigate(KomsRoute.StudentCertificates) },
+                    onNavigateToFees = { navController.navigate(KomsRoute.StudentFees) },
+                    onNavigateToAnnouncements = { navController.navigate(KomsRoute.StudentAnnouncements) },
+                    onNavigateToNotifications = { navController.navigate(KomsRoute.StudentNotifications) },
+                    onSignOut = {
+                        viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                        navigateToPublicRoot()
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentProfile> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentProfileScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onSignOut = {
+                        viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                        navigateToPublicRoot()
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentQrId> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentQrIdScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentAttendance> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentAttendanceScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentGradings> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentGradingsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentAchievements> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentAchievementsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentCertificates> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentCertificatesScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onCertificateSelected = { certId ->
+                        navController.navigate(KomsRoute.StudentCertificatePreview(certId))
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentCertificatePreview> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                CertificatePreviewScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentFees> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentFeesScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentAnnouncements> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentAnnouncementsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentNotifications> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentNotificationsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToReference = { refType, refId ->
+                        when (refType?.uppercase()) {
+                            "ATTENDANCE" -> navController.navigate(KomsRoute.StudentAttendance)
+                            "GRADING" -> navController.navigate(KomsRoute.StudentGradings)
+                            "ACHIEVEMENT" -> navController.navigate(KomsRoute.StudentAchievements)
+                            "CERTIFICATE" -> {
+                                if (!refId.isNullOrBlank()) {
+                                    navController.navigate(KomsRoute.StudentCertificatePreview(refId))
+                                } else {
+                                    navController.navigate(KomsRoute.StudentCertificates)
+                                }
+                            }
+                            "FEE", "FEE_ASSESSMENT" -> navController.navigate(KomsRoute.StudentFees)
+                            "ANNOUNCEMENT" -> navController.navigate(KomsRoute.StudentAnnouncements)
+                            else -> navController.navigate(KomsRoute.StudentPortal)
+                        }
+                    },
+                )
+            }
         }
 
         composable<KomsRoute.SeniorPortal> {
@@ -309,6 +465,24 @@ fun KomsNavHost(
             )
         }
     }
+}
+
+@Composable
+private fun ProtectedStudentContent(
+    sessionState: SessionState,
+    navController: NavHostController,
+    content: @Composable () -> Unit,
+) {
+    if (!sessionState.isAuthorisedFor(PortalRole.STUDENT)) {
+        LaunchedEffect(sessionState) {
+            navController.navigate(KomsRoute.PublicPortal) {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+        return
+    }
+    content()
 }
 
 @Composable
