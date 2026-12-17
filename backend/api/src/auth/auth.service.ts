@@ -261,6 +261,7 @@ export class AuthService {
       const verified = await this.verifyAsymmetricJwt(
         signingInput,
         encodedSignature,
+        header.alg,
         header.kid,
       );
       if (!verified) {
@@ -442,16 +443,25 @@ export class AuthService {
   private async verifyAsymmetricJwt(
     signingInput: string,
     encodedSignature: string,
+    alg: 'RS256' | 'ES256',
     kid?: string,
   ): Promise<boolean> {
-    const keys = await this.getJwksKeys();
+    let keys = await this.getJwksKeys();
+    if (kid && !keys.some((key) => key.kid === kid)) {
+      keys = await this.getJwksKeys(true);
+    }
     const matchingKeys = kid ? keys.filter((key) => key.kid === kid) : keys;
     const signature = Buffer.from(encodedSignature, 'base64url');
+    const data = Buffer.from(signingInput);
 
     for (const jwk of matchingKeys) {
       try {
         const publicKey = createPublicKey({ key: jwk, format: 'jwk' });
-        if (verify('sha256', Buffer.from(signingInput), publicKey, signature)) {
+        const verifyKey =
+          alg === 'ES256'
+            ? { key: publicKey, dsaEncoding: 'ieee-p1363' as const }
+            : publicKey;
+        if (verify('sha256', data, verifyKey, signature)) {
           return true;
         }
       } catch {
@@ -462,8 +472,10 @@ export class AuthService {
     return false;
   }
 
-  private async getJwksKeys(): Promise<Array<NodeJsonWebKey & { kid?: string; alg?: string }>> {
-    if (this.jwksCache && Date.now() - this.jwksCache.fetchedAtMs < JWKS_CACHE_TTL_MS) {
+  private async getJwksKeys(
+    forceRefresh = false,
+  ): Promise<Array<NodeJsonWebKey & { kid?: string; alg?: string }>> {
+    if (!forceRefresh && this.jwksCache && Date.now() - this.jwksCache.fetchedAtMs < JWKS_CACHE_TTL_MS) {
       return this.jwksCache.keys;
     }
 

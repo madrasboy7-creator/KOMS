@@ -1,6 +1,6 @@
 import { ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac } from 'node:crypto';
+import { createHmac, generateKeyPairSync, sign } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { AuthService } from './auth.service';
 import { PortalRole } from './portal-role.enum';
@@ -190,5 +190,34 @@ describe('AuthService', () => {
     expect(tokens.accessToken).toBe('jwt-access-token');
     expect(tokens.session.portalRole).toBe(PortalRole.MASTER);
     expect(tokens.session.dojoName).toBe('Chennai Honbu');
+  });
+
+  it('verifies ECC P-256 (ES256) JWKS tokens using IEEE P1363 signature encoding', async () => {
+    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const jwk = publicKey.export({ format: 'jwk' }) as Record<string, unknown>;
+    const kid = 'test-ecc-kid-1';
+
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        keys: [{ ...jwk, kid, alg: 'ES256', use: 'sig' }],
+      }),
+    } as Response);
+
+    const header = Buffer.from(JSON.stringify({ alg: 'ES256', kid, typ: 'JWT' })).toString('base64url');
+    const body = Buffer.from(
+      JSON.stringify({
+        sub: '55555555-5555-4555-8555-555555555555',
+        aud: 'authenticated',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      }),
+    ).toString('base64url');
+    const sig = sign('sha256', Buffer.from(`${header}.${body}`), {
+      key: privateKey,
+      dsaEncoding: 'ieee-p1363',
+    }).toString('base64url');
+
+    const verified = await service.verifyAccessToken(`${header}.${body}.${sig}`);
+    expect(verified.userId).toBe('55555555-5555-4555-8555-555555555555');
   });
 });
