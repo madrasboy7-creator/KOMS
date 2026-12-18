@@ -1,0 +1,42 @@
+# KOMS — Completed Features Inventory
+
+Only features verified directly in code, build outputs, test runs, or live HTTP probes are listed as completed.
+
+---
+
+## 1. Phase 1 — Android & Backend Foundation
+- **Android Single-Activity & Theme**: [MainActivity.kt](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/app/src/main/java/com/koms/app/MainActivity.kt), Material 3 theme (`ui/theme/Color.kt`, `Theme.kt`, `Type.kt`), `KomsApplication.kt`.
+- **Hilt DI, Coroutines & Networking**: `CoreModule.kt`, `NetworkModule.kt` (60s Render cold-start timeouts), `AuthInterceptor.kt` (auto token refresh + 401 expiry flow), `ApiErrorParser.kt`, `KomsApiService.kt`.
+- **Local Persistence & Background Sync**:
+  - `KomsDatabase.kt` (Room `v4`, schemas `1.json`–`4.json` exported, non-destructive `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`).
+  - `SessionPreferencesDataStore.kt` (non-authoritative portal hint preference).
+  - `KeystoreTokenStorage` in [TokenStorage.kt](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/app/src/main/java/com/koms/app/core/security/TokenStorage.kt) (Android Keystore AES-256-GCM encryption).
+  - `SyncHealthWorker.kt` & `WorkScheduler.kt` (Hilt WorkManager periodic liveness + offline public catalog sync).
+- **Build Variants & Transport Security**:
+  - [app/build.gradle.kts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/app/build.gradle.kts): `development`, `staging`, `production` (`https://koms.onrender.com/api/v1/`) flavors, R8 rules (`proguard-rules.pro`), conditional `keystore.properties` release signing.
+  - Strict HTTPS `network_security_config.xml` (`cleartextTrafficPermitted="false"` on staging/production).
+- **NestJS Backend Core**:
+  - [main.ts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/src/main.ts), [app.module.ts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/src/app.module.ts), URI versioning (`/api/v1/*`), Swagger docs toggle, `GlobalHttpExceptionFilter`, `StructuredLogger`, `RequestLoggingInterceptor`, `RateLimitGuard`, `env.validation.ts`.
+  - [health.controller.ts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/src/health/health.controller.ts): `GET /api/v1/health/live` & `GET /api/v1/health/ready` (`SELECT 1` connectivity check).
+- **Database Schema & Migrations**:
+  - All 42 PostgreSQL models in [schema.prisma](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/prisma/schema.prisma), 3 Prisma migrations + [0000_foundation_rls_helpers.sql](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/infrastructure/supabase/migrations/0000_foundation_rls_helpers.sql), triggers, RLS policies, roles, and 13 seeded `permissions`.
+- **Git & CI Workflows**:
+  - `.agents/hooks.json` (`guard-git-safety.ps1`, `verify-git-sync.ps1`), `.gitignore`, GitHub Actions (`android-build.yml`, `android-test.yml`, `backend-build.yml`, `backend-test.yml`), `render.yaml`, `backend/api/Dockerfile`.
+
+## 2. Phase 2 — Authentication & Public Portal
+- **Backend Auth & Public APIs**: `/api/v1/auth/*` (`login`, `refresh`, `logout`, `me`, `forgot-password`, HS256 + `ECC P-256` `ES256` IEEE-P1363 JWKS verification) and `/api/v1/public/*` (`home`, `dojos`, `dojos/:id`, `events`, `events/:id`, `tournaments`, `tournaments/:id`, `applications`).
+- **Android Auth & Public UI**:
+  - `LoginScreen.kt` / `LoginViewModel.kt`, `KomsRootViewModel.kt`, `PortalDestinationResolver` (`KomsRoute.kt`).
+  - `PublicHomeScreen`, `DojoDirectoryScreen`, `DojoDetailsScreen`, `PublicEventsScreen`, `EventDetailsScreen`, `PublicTournamentsScreen`, `TournamentDetailsScreen`, `StudentRegistrationScreen` (creates pending application only, zero auto-STUDENT promotion), `RegistrationConfirmationScreen`.
+
+## 3. Phase 3 — Student Portal
+- **Backend Student APIs**: `/api/v1/student/*` (`dashboard`, `profile` read & permitted email/phone patch, `qr-id`, `qr-id/verify`, `attendance`, `gradings`, `achievements`, `certificates`, `fees`, `announcements`, `notifications`).
+- **Android Student UI & Caching**:
+  - `StudentDashboardScreen`, `StudentProfileScreen`, `StudentQrIdScreen` (HMAC token + ZXing `QrCodeImage`), `StudentAttendanceScreen`, `StudentGradingsScreen`, `StudentAchievementsScreen`, `StudentCertificatesScreen` & `CertificatePreviewScreen`, `StudentFeesScreen` (manual INR display, no payment gateway), `StudentAnnouncementsScreen`, `StudentNotificationsScreen`.
+  - Room `v3` user-partitioned cache (`StudentCacheDao`) cleared on logout/expiry/account switch.
+
+## 4. Phase 4 — Master Portal
+- **Backend Master APIs (`/api/v1/dojo/:dojoId/*`)**: Strict `MASTER` + active `dojoId` verification via `withMasterDojoContext` + `AuditLog` entries across dashboard, registration approve/reject (`KOMS-<DOJO>-<SEQ>`), students, Senior assignment & 13-permission toggles (zero automatic inheritance), attendance + QR check-in, gradings, achievements/certificates (`CERT-<YEAR>-<SEQ>`), manual INR fee accounting (exact paise math), events visibility, 5-judge tournaments (Kata/Kumite/Kobudo, slots `1..5`, drop lowest+highest & sum middle 3), reports, announcements, settings, and read-only audit logs.
+- **Android Master UI & Caching**:
+  - `MasterDashboardScreen` (multi-dojo `DojoSelector`), `MasterApplicationsScreen` + Detail, `MasterStudentsScreen` + Detail, `MasterSeniorsScreen` + `MasterSeniorPermissionsScreen`, `MasterAttendanceScreen` + Session Detail (`CameraQrScannerView` CameraX+ZXing live scanner), `MasterGradingsScreen`, `MasterAchievementsCertificatesScreen`, `MasterFeesScreen`, `MasterEventsScreen`, `MasterTournamentsScreen` + Detail, `MasterReportsScreen`, `MasterAnnouncementsScreen`, `MasterSettingsAndAuditScreen`.
+  - Room `v4` `(userId, dojoId)`-partitioned cache (`MasterCacheDao`, `MIGRATION_3_4`).
