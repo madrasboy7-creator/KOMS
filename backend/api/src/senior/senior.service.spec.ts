@@ -1,9 +1,10 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHmac } from 'node:crypto';
 import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
+import { SENIOR_PERMISSIONS } from './senior.permissions';
 import { SeniorService } from './senior.service';
 
 describe('SeniorService', () => {
@@ -40,7 +41,7 @@ describe('SeniorService', () => {
 
   beforeEach(() => {
     mockTx = {
-      userRoleAssignment: { findFirst: jest.fn().mockResolvedValue({ id: 'assign-s1' }) },
+      userRoleAssignment: { findFirst: jest.fn().mockResolvedValue({ id: 'assign-s1' }), create: jest.fn() },
       seniorPermissionGrant: { findMany: jest.fn().mockResolvedValue([]) },
       auditLog: { create: jest.fn() },
       dojo: {
@@ -57,16 +58,24 @@ describe('SeniorService', () => {
           settings: null,
         }),
       },
-      studentApplication: { count: jest.fn().mockResolvedValue(2), findFirst: jest.fn(), update: jest.fn() },
-      membership: { count: jest.fn().mockResolvedValue(15), findFirst: jest.fn(), create: jest.fn() },
-      attendanceSession: { count: jest.fn().mockResolvedValue(1), findFirst: jest.fn() },
-      attendanceRecord: { findUnique: jest.fn(), create: jest.fn() },
-      feeAssessment: { count: jest.fn().mockResolvedValue(4), findFirst: jest.fn(), update: jest.fn() },
+      studentApplication: { count: jest.fn().mockResolvedValue(2), findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), update: jest.fn() },
+      membership: { count: jest.fn().mockResolvedValue(15), findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn(), update: jest.fn() },
+      attendanceSession: { count: jest.fn().mockResolvedValue(1), findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
+      attendanceRecord: { findUnique: jest.fn(), create: jest.fn(), upsert: jest.fn() },
+      feeType: { findMany: jest.fn().mockResolvedValue([]) },
+      feeAssessment: { count: jest.fn().mockResolvedValue(4), findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), update: jest.fn() },
       feeRecordHistory: { create: jest.fn() },
+      beltRank: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      gradingRecord: { findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
+      event: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+      eventRegistration: { findMany: jest.fn().mockResolvedValue([]) },
+      tournament: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
       judgeAssignment: { findFirst: jest.fn() },
       tournamentParticipant: { findFirst: jest.fn() },
-      judgeScore: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
+      judgeScore: { findUnique: jest.fn(), create: jest.fn() },
       tournamentResult: { findUnique: jest.fn() },
+      announcement: { findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
+      announcementTarget: { create: jest.fn() },
       role: { findUnique: jest.fn() },
       notification: { create: jest.fn() },
     };
@@ -85,21 +94,41 @@ describe('SeniorService', () => {
     service = new SeniorService(mockPrismaService as unknown as PrismaService, mockConfigService);
   });
 
-  it('enforces zero automatic privileges on dashboard and rejects ungranted modules immediately', async () => {
+  it('enforces zero automatic privileges across ALL 13 permissions until explicitly granted', async () => {
     const dashboard = await service.getDashboard(seniorSession);
     expect(dashboard.grantedPermissions).toEqual([]);
 
-    await expect(service.listStudents(seniorSession, { page: 1, limit: 20 })).rejects.toThrow(ForbiddenException);
     await expect(service.listApplications(seniorSession, { page: 1, limit: 20 })).rejects.toThrow(ForbiddenException);
+    await expect(service.approveApplication(seniorSession, 'app-1', {})).rejects.toThrow(ForbiddenException);
+    await expect(service.listStudents(seniorSession, { page: 1, limit: 20 })).rejects.toThrow(ForbiddenException);
+    await expect(service.listAttendanceSessions(seniorSession, { page: 1, limit: 20 })).rejects.toThrow(ForbiddenException);
+    await expect(service.createAttendanceSession(seniorSession, { sessionTitle: 'Kata', sessionDate: '2026-12-18' })).rejects.toThrow(ForbiddenException);
     await expect(service.listFeeAssessments(seniorSession, { page: 1, limit: 20 })).rejects.toThrow(ForbiddenException);
+    await expect(service.recordManualFeePayment(seniorSession, 'fee-1', { amountReceivedInr: '100.00' })).rejects.toThrow(ForbiddenException);
+    await expect(service.listGradings(seniorSession)).rejects.toThrow(ForbiddenException);
+    await expect(service.recordGrading(seniorSession, { membershipId: 'm1', toBeltRankId: 'b1', gradingDate: '2026-12-18', passed: true })).rejects.toThrow(ForbiddenException);
+    await expect(service.listEvents(seniorSession)).rejects.toThrow(ForbiddenException);
+    await expect(service.listTournaments(seniorSession)).rejects.toThrow(ForbiddenException);
+    await expect(service.listAnnouncements(seniorSession)).rejects.toThrow(ForbiddenException);
+    await expect(service.getDojoSettings(seniorSession)).rejects.toThrow(ForbiddenException);
   });
 
   it('rejects access to an unassigned dojo even if requested via dojoId scope', async () => {
     await expect(service.getDashboard(seniorSession, dojoBId)).rejects.toThrow(ForbiddenException);
   });
 
+  it('reflects immediate permission revocation on subsequent requests without restart', async () => {
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([{ permission: { code: SENIOR_PERMISSIONS.STUDENT_VIEW } }]);
+    const allowed = await service.listStudents(seniorSession, { page: 1, limit: 20 });
+    expect(allowed.items).toEqual([]);
+
+    // Master revokes STUDENT_VIEW
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([]);
+    await expect(service.listStudents(seniorSession, { page: 1, limit: 20 })).rejects.toThrow(ForbiddenException);
+  });
+
   it('allows QR check-in only when ATTENDANCE_MARK is explicitly granted and blocks cross-dojo tokens', async () => {
-    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([{ permission: { code: 'ATTENDANCE_MARK' } }]);
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([{ permission: { code: SENIOR_PERMISSIONS.ATTENDANCE_MARK } }]);
     mockTx.attendanceSession.findFirst.mockResolvedValue({ id: 'ses-1', dojoId: dojoAId });
     mockTx.membership.findFirst.mockResolvedValue({
       id: 'mem-1',
@@ -156,8 +185,61 @@ describe('SeniorService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('requires BOTH TOURNAMENT_SCORE permission and explicit judge assignment slot to submit a score', async () => {
-    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([{ permission: { code: 'TOURNAMENT_SCORE' } }]);
+  it('supports STUDENT_APPROVE rejection and blocks double-approval/rejection conflicts', async () => {
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([{ permission: { code: SENIOR_PERMISSIONS.STUDENT_APPROVE } }]);
+    mockTx.studentApplication.findFirst.mockResolvedValue({
+      id: 'app-1',
+      dojoId: dojoAId,
+      applicantUserId: 'stu-pending-1',
+      status: 'PENDING',
+    });
+
+    const rejected = await service.rejectApplication(seniorSession, 'app-1', { reason: 'Incomplete medical release' });
+    expect(rejected.status).toBe('REJECTED');
+    expect(mockTx.notification.create).toHaveBeenCalled();
+    expect(mockTx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ actorRole: 'SENIOR', action: 'SENIOR_APPLICATION_REJECTED' }),
+      }),
+    );
+
+    mockTx.studentApplication.findFirst.mockResolvedValue({ id: 'app-1', dojoId: dojoAId, status: 'APPROVED', membership: { id: 'm1' } });
+    await expect(service.approveApplication(seniorSession, 'app-1', {})).rejects.toThrow(ConflictException);
+  });
+
+  it('supports EVENT_MANAGE event creation and visibility updates with audit logs', async () => {
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([{ permission: { code: SENIOR_PERMISSIONS.EVENT_MANAGE } }]);
+    mockTx.event.create.mockResolvedValue({
+      id: 'ev-1',
+      title: 'Kata Clinic',
+      description: null,
+      eventType: 'SEMINAR',
+      location: 'Honbu Mat A',
+      startsAt: new Date('2026-12-25T09:00:00Z'),
+      endsAt: new Date('2026-12-25T12:00:00Z'),
+      isPublic: true,
+      maxParticipants: 40,
+    });
+
+    const created = await service.createEvent(seniorSession, {
+      title: 'Kata Clinic',
+      eventType: 'SEMINAR',
+      location: 'Honbu Mat A',
+      startsAt: '2026-12-25T09:00:00Z',
+      endsAt: '2026-12-25T12:00:00Z',
+      isPublic: true,
+      maxParticipants: 40,
+    });
+    expect(created.id).toBe('ev-1');
+    expect(mockTx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ actorRole: 'SENIOR', action: 'SENIOR_EVENT_CREATED' }),
+      }),
+    );
+  });
+
+  it('enforces TOURNAMENT_SCORE + explicit judge slot + rejects duplicate judge submissions', async () => {
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([{ permission: { code: SENIOR_PERMISSIONS.TOURNAMENT_SCORE } }]);
     mockTx.judgeAssignment.findFirst.mockResolvedValue(null);
 
     await expect(
@@ -180,10 +262,50 @@ describe('SeniorService', () => {
       rawScore: 9.2,
     });
     expect(scored.rawScore).toBe('9.20');
+
+    // Duplicate score by same assigned judge rejected with 409 Conflict
+    mockTx.judgeScore.findUnique.mockResolvedValue({ id: 'js-1' });
+    await expect(
+      service.submitJudgeScore(seniorSession, 'tourn-1', {
+        categoryId: 'cat-1',
+        participantId: 'part-1',
+        rawScore: 9.4,
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('allows GRADING_VIEW, GRADING_RECORD, ANNOUNCEMENT_PUBLISH, and DOJO_SETTINGS_VIEW when granted', async () => {
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([
+      { permission: { code: SENIOR_PERMISSIONS.GRADING_VIEW } },
+      { permission: { code: SENIOR_PERMISSIONS.GRADING_RECORD } },
+      { permission: { code: SENIOR_PERMISSIONS.ANNOUNCEMENT_PUBLISH } },
+      { permission: { code: SENIOR_PERMISSIONS.DOJO_SETTINGS_VIEW } },
+    ]);
+
+    const gradings = await service.listGradings(seniorSession);
+    expect(gradings.history).toEqual([]);
+
+    mockTx.membership.findFirst.mockResolvedValue({ id: 'm1', currentBeltRankId: 'b0' });
+    mockTx.beltRank.findFirst.mockResolvedValue({ id: 'b1' });
+    mockTx.gradingRecord.create.mockResolvedValue({ id: 'g1', passed: true });
+    const recorded = await service.recordGrading(seniorSession, {
+      membershipId: 'm1',
+      toBeltRankId: 'b1',
+      gradingDate: '2026-12-18',
+      passed: true,
+    });
+    expect(recorded.passed).toBe(true);
+
+    mockTx.announcement.create.mockResolvedValue({ id: 'ann-1', title: 'Exam Schedule' });
+    const ann = await service.createAnnouncement(seniorSession, { title: 'Exam Schedule', body: 'Sunday 8 AM', isPublic: false, targetRole: 'STUDENT' });
+    expect(ann.id).toBe('ann-1');
+
+    const settings = await service.getDojoSettings(seniorSession);
+    expect(settings.currencyCode).toBe('INR');
   });
 
   it('records manual INR payment cleanly when FEE_RECORD permission is granted and logs SENIOR audit', async () => {
-    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([{ permission: { code: 'FEE_RECORD' } }]);
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([{ permission: { code: SENIOR_PERMISSIONS.FEE_RECORD } }]);
     mockTx.feeAssessment.findFirst.mockResolvedValue({
       id: 'fee-1',
       dojoId: dojoAId,

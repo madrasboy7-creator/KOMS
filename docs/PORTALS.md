@@ -40,9 +40,9 @@ Unauthenticated External Boundary:
 ### 2.3 Senior Portal (Delegated Dojo Operations)
 - **Scope**: Strictly bound to the assigned dojo (`dojo_id`) **and** the explicit permission set granted to that Senior account.
 - **Core Responsibilities**:
-  - Executes delegated dojo operational tasks (for example: marking attendance, assisting event check-ins, or reviewing permitted operational lists) **only** when individually granted by the assigned Master.
+  - Executes delegated dojo operational tasks (for example: viewing/approving/rejecting applications when explicitly permitted, reading student rosters, marking/QR checking attendance, manual INR fee records, belt gradings, dojo event management, 5-judge assigned scoring, dojo announcements, and read-only dojo settings) **only** when individually granted by the assigned Master via `senior_permission_grants`.
 - **Explicit Access Restriction**:
-  - **No automatic inheritance of Master permissions**. A Senior starts with zero administrative privileges and receives only fine-grained capabilities explicitly assigned by their Master.
+  - **No automatic inheritance of Master permissions**. A Senior starts with zero administrative privileges and receives only fine-grained capabilities explicitly assigned by their Master; revoking a permission takes effect immediately (`HTTP 403` + dashboard refresh on resume).
 
 ### 2.4 Student Portal (Registered Member)
 - **Scope**: Self-service scope strictly bound to the authenticated student's own record (`student_id`, `dojo_id`).

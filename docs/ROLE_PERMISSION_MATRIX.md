@@ -12,7 +12,7 @@ Public Portal: Unauthenticated outside administrative hierarchy
 | Code | Scope | Purpose |
 | :--- | :---- | :------ |
 | `APPLICATION_VIEW` | Dojo | View dojo student registration applications |
-| `STUDENT_APPROVE` | Dojo | Approve or request corrections on student applications |
+| `STUDENT_APPROVE` | Dojo | Approve, reject, or request corrections on student applications |
 | `STUDENT_VIEW` | Dojo | View permitted dojo student memberships and profiles |
 | `ATTENDANCE_VIEW` | Dojo | View dojo attendance sessions, records, and history |
 | `ATTENDANCE_MARK` | Dojo | Create sessions and mark/update dojo attendance |

@@ -105,4 +105,29 @@ class SeniorPortalViewModelsTest {
         assertNull(vm.uiState.value.errorMessage)
         assertTrue(vm.uiState.value.actionMessage.orEmpty().contains("25.40"))
     }
+
+    @Test
+    fun `SeniorOperationsViewModel validates rejection reason and dojo event creation`() = runTest {
+        val seniorRepo = FakeSeniorPortalRepository()
+        val vm = SeniorOperationsViewModel(seniorRepo)
+
+        vm.rejectApplication("dojo-1", "app-1", "  ")
+        assertNotNull(vm.uiState.value.errorMessage)
+
+        vm.clearFeedback()
+        vm.rejectApplication("dojo-1", "app-1", "Incomplete medical form")
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals("Application rejected.", vm.uiState.value.actionMessage)
+
+        vm.clearFeedback()
+        vm.createEvent("dojo-1", "", "SEMINAR", "Honbu", "2026-12-26T09:00:00Z", "2026-12-26T12:00:00Z", true)
+        assertNotNull(vm.uiState.value.errorMessage)
+
+        vm.clearFeedback()
+        vm.createEvent("dojo-1", "Winter Clinic", "SEMINAR", "Honbu", "2026-12-26T09:00:00Z", "2026-12-26T12:00:00Z", true)
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.errorMessage)
+        assertEquals("Dojo event created.", vm.uiState.value.actionMessage)
+    }
 }

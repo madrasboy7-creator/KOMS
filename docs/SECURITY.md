@@ -15,7 +15,8 @@ KOMS enforces **defense-in-depth** across three independent layers:
   - Role-based navigation on Android never grants access on its own. Every API endpoint enforces role and scope guards server-side.
 - **No Automatic Inheritance of Master Permissions by Seniors**:
   - Holding the `SENIOR` role grants zero operational permissions by default.
-  - Each capability (e.g., marking attendance, viewing permitted dojo rosters, event check-in) must exist as an explicit, active grant in `senior_permissions` issued by the assigned Dojo Master.
+  - Each capability (e.g., marking attendance, viewing permitted dojo rosters, manual INR fee records, event management, assigned 5-judge scoring) must exist as an explicit, active grant in `senior_permission_grants` issued by the assigned Dojo Master (`backend/api/src/senior/senior.permissions.ts`).
+  - Immediate revocation is enforced server-side (`403 Forbidden`) on the next request and reflected on Android `SeniorDashboardScreen` resume/refresh without restarting the app.
 - **No Unrestricted Individual Student-Record Access for Grand Master**:
   - Grand Master authority covers organisation administration, dojo management, Master assignments, global policies, aggregate reports, and audit oversight.
   - Endpoints serving Grand Master must not expose unrestricted row-level student PII dumps.

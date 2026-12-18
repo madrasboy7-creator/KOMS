@@ -68,6 +68,7 @@ class SeniorPortalUiTest {
         }
 
         composeRule.onNodeWithText("Zero Automatic Privileges Active").assertIsDisplayed()
+        composeRule.onNodeWithText("Your Master has not assigned any operational permissions yet.").assertIsDisplayed()
         composeRule.onNodeWithText("Manual Fee Management (INR)").assertDoesNotExist()
     }
 

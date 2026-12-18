@@ -1047,6 +1047,10 @@ class FakeSeniorPortalRepository : SeniorPortalRepository {
         ApplicationDecisionResult(applicationId, "NEEDS_CORRECTION", message = "Correction requested from applicant."),
     )
 
+    override suspend fun rejectApplication(dojoId: String?, applicationId: String, reason: String) = Result.success(
+        ApplicationDecisionResult(applicationId, "REJECTED", message = "Application rejected."),
+    )
+
     override suspend fun loadStudents(dojoId: String?, query: String?, status: String?, page: Int, limit: Int) = studentsResult
 
     override suspend fun loadStudentDetail(dojoId: String?, membershipId: String) = Result.success(
@@ -1121,6 +1125,14 @@ class FakeSeniorPortalRepository : SeniorPortalRepository {
 
     override suspend fun loadEvents(dojoId: String?) = Result.success(
         listOf(MasterEvent("ev-1", "Winter Gasshuku", "Intensive training", "SEMINAR", "Chennai Honbu", "2026-12-22T09:00:00Z", "2026-12-22T17:00:00Z", true, 60, 12)),
+    )
+
+    override suspend fun createEvent(dojoId: String?, title: String, description: String?, eventType: String, location: String?, startsAt: String, endsAt: String, isPublic: Boolean, maxParticipants: Int?) = Result.success(
+        MasterEvent("ev-new", title, description, eventType, location, startsAt, endsAt, isPublic, maxParticipants, 0),
+    )
+
+    override suspend fun toggleEventVisibility(dojoId: String?, eventId: String, isPublic: Boolean) = Result.success(
+        MasterEvent(eventId, "Winter Gasshuku", "Intensive training", "SEMINAR", "Chennai Honbu", "2026-12-22T09:00:00Z", "2026-12-22T17:00:00Z", isPublic, 60, 12),
     )
 
     override suspend fun loadEventRegistrations(dojoId: String?, eventId: String) = Result.success(

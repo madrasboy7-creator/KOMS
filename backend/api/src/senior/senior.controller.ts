@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -18,16 +19,19 @@ import {
   CreateAttendanceSessionDto,
   CreateFeeAssessmentDto,
   CreateMasterAnnouncementDto,
+  CreateMasterEventDto,
   MasterApplicationQueryDto,
   MasterPaginationQueryDto,
   MasterStudentQueryDto,
   QrCheckInDto,
   RecordGradingDto,
   RecordManualFeePaymentDto,
+  RejectApplicationDto,
   RequestCorrectionDto,
   ReviewApplicationDto,
   SeniorDojoScopeQueryDto,
   SubmitJudgeScoreDto,
+  UpdateMasterEventDto,
 } from './senior.dto';
 import { SeniorService } from './senior.service';
 
@@ -76,6 +80,17 @@ export class SeniorController {
     @Query() scope: SeniorDojoScopeQueryDto,
   ) {
     return this.seniorService.requestCorrection(user, applicationId, dto, scope.dojoId);
+  }
+
+  @Post('applications/:applicationId/reject')
+  @HttpCode(HttpStatus.OK)
+  rejectApplication(
+    @CurrentUser() user: AuthUserSession,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: RejectApplicationDto,
+    @Query() scope: SeniorDojoScopeQueryDto,
+  ) {
+    return this.seniorService.rejectApplication(user, applicationId, dto, scope.dojoId);
   }
 
   @Get('students')
@@ -197,6 +212,25 @@ export class SeniorController {
     @Query() scope: SeniorDojoScopeQueryDto,
   ) {
     return this.seniorService.listEvents(user, scope.dojoId);
+  }
+
+  @Post('events')
+  createEvent(
+    @CurrentUser() user: AuthUserSession,
+    @Body() dto: CreateMasterEventDto,
+    @Query() scope: SeniorDojoScopeQueryDto,
+  ) {
+    return this.seniorService.createEvent(user, dto, scope.dojoId);
+  }
+
+  @Patch('events/:eventId')
+  updateEvent(
+    @CurrentUser() user: AuthUserSession,
+    @Param('eventId', ParseUUIDPipe) eventId: string,
+    @Body() dto: UpdateMasterEventDto,
+    @Query() scope: SeniorDojoScopeQueryDto,
+  ) {
+    return this.seniorService.updateEvent(user, eventId, dto, scope.dojoId);
   }
 
   @Get('events/:eventId/registrations')

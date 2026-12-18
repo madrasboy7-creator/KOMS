@@ -98,6 +98,8 @@ fun SeniorApplicationsScreen(
     var selectedApp by remember { mutableStateOf<MasterApplication?>(null) }
     var correctionApp by remember { mutableStateOf<MasterApplication?>(null) }
     var correctionNotes by remember { mutableStateOf("") }
+    var rejectApp by remember { mutableStateOf<MasterApplication?>(null) }
+    var rejectReason by remember { mutableStateOf("") }
 
     LaunchedEffect(dojoId) { viewModel.loadApplications(dojoId, "PENDING") }
     SeniorFeedbackHost(uiState, snackbarHostState, viewModel::clearFeedback)
@@ -189,6 +191,13 @@ fun SeniorApplicationsScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                        TextButton(
+                            onClick = {
+                                rejectApp = app
+                                rejectReason = ""
+                                selectedApp = null
+                            },
+                        ) { Text("Reject Application", color = MaterialTheme.colorScheme.error) }
                     }
                 }
             },
@@ -221,6 +230,33 @@ fun SeniorApplicationsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { correctionApp = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    rejectApp?.let { app ->
+        AlertDialog(
+            onDismissRequest = { rejectApp = null },
+            title = { Text("Reject Application") },
+            text = {
+                KomsTextField(
+                    value = rejectReason,
+                    onValueChange = { rejectReason = it },
+                    label = "Rejection reason",
+                    singleLine = false,
+                    minLines = 2,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.rejectApplication(dojoId, app.id, rejectReason)
+                        rejectApp = null
+                    },
+                ) { Text("Reject") }
+            },
+            dismissButton = {
+                TextButton(onClick = { rejectApp = null }) { Text("Cancel") }
             },
         )
     }
@@ -881,12 +917,24 @@ fun SeniorEventsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showCreate by remember { mutableStateOf(false) }
+    var title by remember { mutableStateOf("") }
+    var eventType by remember { mutableStateOf("SEMINAR") }
+    var location by remember { mutableStateOf("") }
+    var startsAt by remember { mutableStateOf("2026-12-26T09:00:00Z") }
+    var endsAt by remember { mutableStateOf("2026-12-26T17:00:00Z") }
+    var isPublic by remember { mutableStateOf(true) }
 
     LaunchedEffect(dojoId) { viewModel.loadEvents(dojoId) }
     SeniorFeedbackHost(uiState, snackbarHostState, viewModel::clearFeedback)
 
     Scaffold(
-        topBar = { KomsTopBar(title = "Dojo Events", subtitle = "EVENT_MANAGE roster inspection", onNavigateBack = onNavigateBack) },
+        topBar = { KomsTopBar(title = "Dojo Events", subtitle = "EVENT_MANAGE scheduling & participants", onNavigateBack = onNavigateBack) },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { showCreate = true }) {
+                Icon(Icons.Default.Add, contentDescription = "Create dojo event")
+            }
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         when (val res = uiState.events) {
@@ -898,7 +946,7 @@ fun SeniorEventsScreen(
             )
             is AsyncResource.Success -> {
                 if (res.data.isEmpty()) {
-                    KomsEmptyState("No Events", "No events scheduled for this dojo.", Modifier.padding(padding))
+                    KomsEmptyState("No Events", "Tap + to create a dojo event.", Modifier.padding(padding))
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(padding),
@@ -913,11 +961,20 @@ fun SeniorEventsScreen(
                                         MasterStatusBadge(status = ev.eventType)
                                     }
                                     ev.location?.let { Text("Venue: $it", style = MaterialTheme.typography.bodySmall) }
-                                    Text("Registrations: ${ev.registrationCount}", style = MaterialTheme.typography.labelLarge)
-                                    KomsSecondaryButton(
-                                        text = "View Participants (${ev.registrationCount})",
-                                        onClick = { viewModel.loadEventRegistrations(dojoId, ev.id, ev.title) },
-                                    )
+                                    Text("Registrations: ${ev.registrationCount} • ${if (ev.isPublic) "Public" else "Dojo-only"}", style = MaterialTheme.typography.labelLarge)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        KomsSecondaryButton(
+                                            text = "Participants (${ev.registrationCount})",
+                                            onClick = { viewModel.loadEventRegistrations(dojoId, ev.id, ev.title) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        OutlinedButton(
+                                            onClick = { viewModel.toggleEventVisibility(dojoId, ev.id, !ev.isPublic) },
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text(if (ev.isPublic) "Make Internal" else "Publish Public")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -925,6 +982,36 @@ fun SeniorEventsScreen(
                 }
             }
         }
+    }
+
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("Create Dojo Event") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KomsTextField(value = title, onValueChange = { title = it }, label = "Event Title")
+                    KomsTextField(value = eventType, onValueChange = { eventType = it }, label = "Type (SEMINAR/WORKSHOP/CAMP/OTHER)")
+                    KomsTextField(value = location, onValueChange = { location = it }, label = "Venue / Location")
+                    KomsTextField(value = startsAt, onValueChange = { startsAt = it }, label = "Starts At (ISO UTC)")
+                    KomsTextField(value = endsAt, onValueChange = { endsAt = it }, label = "Ends At (ISO UTC)")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(checked = isPublic, onCheckedChange = { isPublic = it })
+                        Text("Visible on Public Portal", modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.createEvent(dojoId, title, eventType, location, startsAt, endsAt, isPublic)
+                        title = ""
+                        showCreate = false
+                    },
+                ) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } },
+        )
     }
 
     uiState.selectedEventTitle?.let { evTitle ->

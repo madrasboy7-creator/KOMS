@@ -5,15 +5,18 @@ import {
   CreateAttendanceSessionDto,
   CreateFeeAssessmentDto,
   CreateMasterAnnouncementDto,
+  CreateMasterEventDto,
   MasterApplicationQueryDto,
   MasterPaginationQueryDto,
   MasterStudentQueryDto,
   QrCheckInDto,
   RecordGradingDto,
   RecordManualFeePaymentDto,
+  RejectApplicationDto,
   RequestCorrectionDto,
   ReviewApplicationDto,
   SubmitJudgeScoreDto,
+  UpdateMasterEventDto,
 } from '../master/master.dto';
 
 export {
@@ -21,15 +24,18 @@ export {
   CreateAttendanceSessionDto,
   CreateFeeAssessmentDto,
   CreateMasterAnnouncementDto,
+  CreateMasterEventDto,
   MasterApplicationQueryDto,
   MasterPaginationQueryDto,
   MasterStudentQueryDto,
   QrCheckInDto,
   RecordGradingDto,
   RecordManualFeePaymentDto,
+  RejectApplicationDto,
   RequestCorrectionDto,
   ReviewApplicationDto,
   SubmitJudgeScoreDto,
+  UpdateMasterEventDto,
 };
 
 export class SeniorDojoScopeQueryDto {

@@ -21,8 +21,9 @@
 ## 2. Backend Implementation (`backend/api/src/senior/`)
 
 ### Modules & Files
+- [senior.permissions.ts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/src/senior/senior.permissions.ts) — Typed `SENIOR_PERMISSIONS` 13-permission catalogue constants.
 - [senior.dto.ts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/src/senior/senior.dto.ts) — `SeniorDojoScopeQueryDto` + validated DTOs reused from `master.dto.ts`.
-- [senior.service.ts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/src/senior/senior.service.ts) — `withSeniorContext(...)` enforcement, AuditLog (`actorRole = 'SENIOR'`), HMAC Student QR ID verification, paise-exact manual INR fee tracking, 5-judge scoring gated by BOTH `TOURNAMENT_SCORE` and explicit `JudgeAssignment` slot `1..5`, and read-only student/settings inspection.
+- [senior.service.ts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/src/senior/senior.service.ts) — `withSeniorContext(...)` enforcement, AuditLog (`actorRole = 'SENIOR'`), HMAC Student QR ID verification, paise-exact manual INR fee tracking, duplicate-rejection 5-judge scoring gated by BOTH `TOURNAMENT_SCORE` and explicit `JudgeAssignment` slot `1..5`, and read-only student/settings inspection.
 - [senior.controller.ts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/src/senior/senior.controller.ts) — `@Portals(PortalRole.SENIOR)` REST controller at `/api/v1/senior/*`.
 - [senior.module.ts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/src/senior/senior.module.ts) & [app.module.ts](file:///C:/Users/tecdo/AndroidStudioProjects/KOMS/backend/api/src/app.module.ts).
 
@@ -31,8 +32,7 @@
 | :--- | :--- | :--- |
 | `GET /senior/dashboard` | Active `SENIOR` assignment | Returns dojo summary, verified `grantedPermissions`, and permission-scoped statistics |
 | `GET /senior/applications` | `APPLICATION_VIEW` | Lists dojo student registration applications |
-| `POST /senior/applications/:id/approve` | `STUDENT_APPROVE` | Atomically activates membership & Student role (identical guardrails to Master approval) |
-| `POST /senior/applications/:id/request-correction` | `STUDENT_APPROVE` | Marks `NEEDS_CORRECTION`, notifies applicant, records audit log |
+| `POST /senior/applications/:id/approve`, `/request-correction`, `/reject` | `STUDENT_APPROVE` | Atomically approves/activates Student role, requests `NEEDS_CORRECTION`, or rejects with reason & notification |
 | `GET /senior/students`, `GET /senior/students/:id` | `STUDENT_VIEW` | Strictly read-only student directory & attendance summary |
 | `GET /senior/attendance/sessions`, `/:sessionId` | `ATTENDANCE_VIEW` | Lists sessions & student rosters |
 | `POST /senior/attendance/sessions`, `/:sessionId/mark`, `/:sessionId/qr-checkin` | `ATTENDANCE_MARK` | Creates sessions, marks statuses, and verifies same-dojo HMAC QR ID check-ins |
@@ -40,9 +40,9 @@
 | `POST /senior/fees/assessments`, `/:id/payments` | `FEE_RECORD` | Creates INR assessments & records manual payments/waivers with paise arithmetic & `FeeRecordHistory` |
 | `GET /senior/gradings` | `GRADING_VIEW` | Lists organisation belt catalog & dojo grading history |
 | `POST /senior/gradings` | `GRADING_RECORD` | Records student belt exam results |
-| `GET /senior/events`, `/:id/registrations` | `EVENT_MANAGE` | Lists dojo events & participant registrations |
+| `GET`, `POST /senior/events`, `PATCH /senior/events/:id`, `GET /:id/registrations` | `EVENT_MANAGE` | Lists, creates, updates dojo-scoped events & inspects participant registrations |
 | `GET /senior/tournaments`, `/:id` | `TOURNAMENT_SCORE` | Lists dojo tournaments & 5-judge category panels |
-| `POST /senior/tournaments/:id/scores` | `TOURNAMENT_SCORE` + explicit `JudgeAssignment` | Submits 1.0–10.0 score for the Senior's assigned judge slot; auto-computes middle-3 total when 5 slots complete |
+| `POST /senior/tournaments/:id/scores` | `TOURNAMENT_SCORE` + explicit `JudgeAssignment` | Submits 1.0–10.0 score for the Senior's assigned judge slot; rejects duplicates (`409`); auto-computes middle-3 total when 5 slots complete |
 | `GET /senior/announcements`, `POST /senior/announcements` | `ANNOUNCEMENT_PUBLISH` | Lists & publishes targeted dojo announcements (`STUDENT`, `SENIOR`, or All Dojo) |
 | `GET /senior/settings` | `DOJO_SETTINGS_VIEW` | Strictly read-only dojo settings |
 

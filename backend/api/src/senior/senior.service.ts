@@ -17,16 +17,20 @@ import {
   CreateAttendanceSessionDto,
   CreateFeeAssessmentDto,
   CreateMasterAnnouncementDto,
+  CreateMasterEventDto,
   MasterApplicationQueryDto,
   MasterPaginationQueryDto,
   MasterStudentQueryDto,
   QrCheckInDto,
   RecordGradingDto,
   RecordManualFeePaymentDto,
+  RejectApplicationDto,
   RequestCorrectionDto,
   ReviewApplicationDto,
   SubmitJudgeScoreDto,
+  UpdateMasterEventDto,
 } from './senior.dto';
+import { SENIOR_PERMISSIONS } from './senior.permissions';
 
 interface QrTokenPayload {
   typ: string;
@@ -276,7 +280,7 @@ export class SeniorService {
     dto: ReviewApplicationDto,
     requestedDojoId?: string,
   ) {
-    return this.withSeniorContext(session, 'STUDENT_APPROVE', requestedDojoId, async (tx, orgId, dojoId) => {
+    return this.withSeniorContext(session, SENIOR_PERMISSIONS.STUDENT_APPROVE, requestedDojoId, async (tx, orgId, dojoId) => {
       const app = await tx.studentApplication.findFirst({
         where: { id: applicationId, dojoId },
         include: { dojo: { select: { code: true } }, membership: true },
@@ -439,6 +443,70 @@ export class SeniorService {
         applicationId: app.id,
         status: 'NEEDS_CORRECTION',
         message: 'Correction requested from applicant.',
+      };
+    });
+  }
+
+  async rejectApplication(
+    session: AuthUserSession,
+    applicationId: string,
+    dto: RejectApplicationDto,
+    requestedDojoId?: string,
+  ) {
+    return this.withSeniorContext(session, SENIOR_PERMISSIONS.STUDENT_APPROVE, requestedDojoId, async (tx, orgId, dojoId) => {
+      const app = await tx.studentApplication.findFirst({
+        where: { id: applicationId, dojoId },
+      });
+      if (!app) {
+        throw new NotFoundException('Application not found in your assigned dojo');
+      }
+      if (app.status === 'APPROVED') {
+        throw new ConflictException('Approved applications cannot be rejected');
+      }
+      if (app.status === 'REJECTED') {
+        throw new ConflictException('Application has already been rejected');
+      }
+
+      await tx.studentApplication.update({
+        where: { id: app.id },
+        data: {
+          status: 'REJECTED',
+          reviewNotes: dto.reason,
+          reviewedByMasterId: session.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      if (app.applicantUserId) {
+        await tx.notification.create({
+          data: {
+            organisationId: orgId,
+            dojoId,
+            recipientUserId: app.applicantUserId,
+            title: 'Registration Application Update',
+            body: dto.reason,
+            notificationType: 'MEMBERSHIP',
+            referenceType: 'MEMBERSHIP_APPLICATION',
+            referenceId: app.id,
+          },
+        });
+      }
+
+      await this.recordAudit(
+        tx,
+        session,
+        orgId,
+        dojoId,
+        'SENIOR_APPLICATION_REJECTED',
+        'student_applications',
+        app.id,
+        { reason: dto.reason },
+      );
+
+      return {
+        applicationId: app.id,
+        status: 'REJECTED',
+        message: 'Application rejected.',
       };
     });
   }
@@ -1122,6 +1190,96 @@ export class SeniorService {
     });
   }
 
+  async createEvent(
+    session: AuthUserSession,
+    dto: CreateMasterEventDto,
+    requestedDojoId?: string,
+  ) {
+    return this.withSeniorContext(session, SENIOR_PERMISSIONS.EVENT_MANAGE, requestedDojoId, async (tx, orgId, dojoId) => {
+      const startsAt = new Date(dto.startsAt);
+      const endsAt = new Date(dto.endsAt);
+      if (endsAt < startsAt) {
+        throw new BadRequestException('Event end time cannot precede start time');
+      }
+
+      const created = await tx.event.create({
+        data: {
+          organisationId: orgId,
+          dojoId,
+          title: dto.title,
+          description: dto.description ?? null,
+          eventType: dto.eventType,
+          location: dto.location ?? null,
+          startsAt,
+          endsAt,
+          isPublic: dto.isPublic ?? false,
+          maxParticipants: dto.maxParticipants ?? null,
+          createdByUserId: session.userId,
+        },
+      });
+
+      await this.recordAudit(tx, session, orgId, dojoId, 'SENIOR_EVENT_CREATED', 'events', created.id, {
+        title: created.title,
+        isPublic: created.isPublic,
+      });
+
+      return {
+        id: created.id,
+        title: created.title,
+        description: created.description,
+        eventType: created.eventType,
+        location: created.location,
+        startsAt: created.startsAt.toISOString(),
+        endsAt: created.endsAt.toISOString(),
+        isPublic: created.isPublic,
+        maxParticipants: created.maxParticipants,
+        registrationCount: 0,
+      };
+    });
+  }
+
+  async updateEvent(
+    session: AuthUserSession,
+    eventId: string,
+    dto: UpdateMasterEventDto,
+    requestedDojoId?: string,
+  ) {
+    return this.withSeniorContext(session, SENIOR_PERMISSIONS.EVENT_MANAGE, requestedDojoId, async (tx, orgId, dojoId) => {
+      const existing = await tx.event.findFirst({ where: { id: eventId, dojoId } });
+      if (!existing) {
+        throw new NotFoundException('Event not found in your assigned dojo');
+      }
+
+      const updated = await tx.event.update({
+        where: { id: existing.id },
+        data: {
+          ...(dto.title !== undefined ? { title: dto.title } : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.location !== undefined ? { location: dto.location } : {}),
+          ...(dto.isPublic !== undefined ? { isPublic: dto.isPublic } : {}),
+        },
+        include: { registrations: { select: { id: true } } },
+      });
+
+      await this.recordAudit(tx, session, orgId, dojoId, 'SENIOR_EVENT_UPDATED', 'events', updated.id, {
+        isPublic: updated.isPublic,
+      });
+
+      return {
+        id: updated.id,
+        title: updated.title,
+        description: updated.description,
+        eventType: updated.eventType,
+        location: updated.location,
+        startsAt: updated.startsAt.toISOString(),
+        endsAt: updated.endsAt.toISOString(),
+        isPublic: updated.isPublic,
+        maxParticipants: updated.maxParticipants,
+        registrationCount: updated.registrations.length,
+      };
+    });
+  }
+
   // --- TOURNAMENTS & 5-JUDGE SCORING (TOURNAMENT_SCORE + Explicit JudgeAssignment) ---
 
   async listTournaments(session: AuthUserSession, requestedDojoId?: string) {
@@ -1254,18 +1412,19 @@ export class SeniorService {
           },
         },
       });
+      if (existing) {
+        throw new ConflictException('Duplicate score rejected: you have already scored this participant');
+      }
 
-      const saved = existing
-        ? await tx.judgeScore.update({ where: { id: existing.id }, data: { rawScore: scoreDecimal } })
-        : await tx.judgeScore.create({
-            data: {
-              organisationId: orgId,
-              categoryId: dto.categoryId,
-              participantId: participant.id,
-              judgeAssignmentId: assignment.id,
-              rawScore: scoreDecimal,
-            },
-          });
+      const saved = await tx.judgeScore.create({
+        data: {
+          organisationId: orgId,
+          categoryId: dto.categoryId,
+          participantId: participant.id,
+          judgeAssignmentId: assignment.id,
+          rawScore: scoreDecimal,
+        },
+      });
 
       await this.recordAudit(tx, session, orgId, dojoId, 'SENIOR_TOURNAMENT_SCORE_SUBMITTED', 'judge_scores', saved.id, {
         categoryId: dto.categoryId,

@@ -41,6 +41,12 @@ interface SeniorPortalRepository {
         notes: String,
     ): Result<ApplicationDecisionResult>
 
+    suspend fun rejectApplication(
+        dojoId: String? = null,
+        applicationId: String,
+        reason: String,
+    ): Result<ApplicationDecisionResult>
+
     suspend fun loadStudents(
         dojoId: String? = null,
         query: String? = null,
@@ -123,6 +129,24 @@ interface SeniorPortalRepository {
     ): Result<Boolean>
 
     suspend fun loadEvents(dojoId: String? = null): Result<List<MasterEvent>>
+
+    suspend fun createEvent(
+        dojoId: String? = null,
+        title: String,
+        description: String?,
+        eventType: String,
+        location: String?,
+        startsAt: String,
+        endsAt: String,
+        isPublic: Boolean,
+        maxParticipants: Int?,
+    ): Result<MasterEvent>
+
+    suspend fun toggleEventVisibility(
+        dojoId: String? = null,
+        eventId: String,
+        isPublic: Boolean,
+    ): Result<MasterEvent>
 
     suspend fun loadEventRegistrations(
         dojoId: String? = null,

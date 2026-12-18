@@ -124,6 +124,25 @@ class SeniorOperationsViewModel @Inject constructor(
         }
     }
 
+    fun rejectApplication(dojoId: String, applicationId: String, reason: String) {
+        if (reason.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "A rejection reason is required.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionInFlight = true, errorMessage = null) }
+            seniorRepository.rejectApplication(dojoId, applicationId, reason.trim()).fold(
+                onSuccess = { res ->
+                    _uiState.update { it.copy(actionInFlight = false, actionMessage = res.message) }
+                    loadApplications(dojoId)
+                },
+                onFailure = { e ->
+                    _uiState.update { it.copy(actionInFlight = false, errorMessage = handleError(e, "Unable to reject application")) }
+                },
+            )
+        }
+    }
+
     // --- STUDENTS (READ-ONLY) ---
 
     fun updateStudentQuery(query: String) {
@@ -336,6 +355,54 @@ class SeniorOperationsViewModel @Inject constructor(
             seniorRepository.loadEventRegistrations(dojoId, eventId).fold(
                 onSuccess = { regs -> _uiState.update { it.copy(actionInFlight = false, selectedEventTitle = eventTitle, eventRegistrations = regs) } },
                 onFailure = { e -> _uiState.update { it.copy(actionInFlight = false, errorMessage = handleError(e, "Unable to load participants")) } },
+            )
+        }
+    }
+
+    fun createEvent(
+        dojoId: String,
+        title: String,
+        eventType: String,
+        location: String?,
+        startsAt: String,
+        endsAt: String,
+        isPublic: Boolean,
+    ) {
+        if (title.isBlank() || startsAt.isBlank() || endsAt.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "Event title, start date/time, and end date/time are required.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionInFlight = true, errorMessage = null) }
+            seniorRepository.createEvent(
+                dojoId = dojoId,
+                title = title.trim(),
+                description = null,
+                eventType = eventType,
+                location = location?.takeIf { it.isNotBlank() },
+                startsAt = startsAt.trim(),
+                endsAt = endsAt.trim(),
+                isPublic = isPublic,
+                maxParticipants = null,
+            ).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(actionInFlight = false, actionMessage = "Dojo event created.") }
+                    loadEvents(dojoId)
+                },
+                onFailure = { e -> _uiState.update { it.copy(actionInFlight = false, errorMessage = handleError(e, "Unable to create event")) } },
+            )
+        }
+    }
+
+    fun toggleEventVisibility(dojoId: String, eventId: String, isPublic: Boolean) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionInFlight = true, errorMessage = null) }
+            seniorRepository.toggleEventVisibility(dojoId, eventId, isPublic).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(actionInFlight = false, actionMessage = if (isPublic) "Event published to Public Portal" else "Event set to dojo-only") }
+                    loadEvents(dojoId)
+                },
+                onFailure = { e -> _uiState.update { it.copy(actionInFlight = false, errorMessage = handleError(e, "Unable to update event")) } },
             )
         }
     }

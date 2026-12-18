@@ -31,6 +31,8 @@ describe('Phase 5 Senior Portal & Master Enhancements API (e2e)', () => {
   const mockSeniorService = {
     getDashboard: jest.fn(),
     listStudents: jest.fn(),
+    rejectApplication: jest.fn(),
+    createEvent: jest.fn(),
   };
 
   const mockPrismaService = {
@@ -159,6 +161,62 @@ describe('Phase 5 Senior Portal & Master Enhancements API (e2e)', () => {
       .get('/api/v1/senior/students')
       .set('Authorization', 'Bearer sen-jwt')
       .expect(403);
+  });
+
+  it('blocks Senior from granting permissions or assigning another Senior via Master routes (403)', async () => {
+    mockAuthService.verifyAccessToken.mockResolvedValue({ userId: 'sen-1' });
+    mockAuthService.resolveAuthoritativeSession.mockResolvedValue(seniorSession);
+
+    await request(app.getHttpServer())
+      .put(`/api/v1/dojo/${dojoAId}/seniors/22222222-1111-4111-8111-111111111111/permissions`)
+      .set('Authorization', 'Bearer sen-jwt')
+      .send({ permissionCodes: ['STUDENT_VIEW'] })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/dojo/${dojoAId}/seniors/assign`)
+      .set('Authorization', 'Bearer sen-jwt')
+      .send({ email: 'another@koms.org' })
+      .expect(403);
+  });
+
+  it('supports Senior rejectApplication and createEvent endpoints', async () => {
+    mockAuthService.verifyAccessToken.mockResolvedValue({ userId: 'sen-1' });
+    mockAuthService.resolveAuthoritativeSession.mockResolvedValue(seniorSession);
+    mockSeniorService.rejectApplication.mockResolvedValue({
+      applicationId: '44444444-4444-4444-8444-444444444444',
+      status: 'REJECTED',
+      message: 'Application rejected.',
+    });
+    mockSeniorService.createEvent.mockResolvedValue({
+      id: 'evt-new',
+      title: 'Kumite Workshop',
+      eventType: 'WORKSHOP',
+      startsAt: '2026-12-26T09:00:00.000Z',
+      endsAt: '2026-12-26T12:00:00.000Z',
+      isPublic: true,
+      registrationCount: 0,
+    });
+
+    const rej = await request(app.getHttpServer())
+      .post('/api/v1/senior/applications/44444444-4444-4444-8444-444444444444/reject')
+      .set('Authorization', 'Bearer sen-jwt')
+      .send({ reason: 'Missing parent ID' })
+      .expect(200);
+    expect(rej.body.status).toBe('REJECTED');
+
+    const ev = await request(app.getHttpServer())
+      .post('/api/v1/senior/events')
+      .set('Authorization', 'Bearer sen-jwt')
+      .send({
+        title: 'Kumite Workshop',
+        eventType: 'WORKSHOP',
+        startsAt: '2026-12-26T09:00:00.000Z',
+        endsAt: '2026-12-26T12:00:00.000Z',
+        isPublic: true,
+      })
+      .expect(201);
+    expect(ev.body.id).toBe('evt-new');
   });
 
   it('supports Master request-correction and event participant viewer endpoints', async () => {

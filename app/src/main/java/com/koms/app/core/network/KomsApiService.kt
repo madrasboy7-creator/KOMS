@@ -502,6 +502,13 @@ interface KomsApiService {
         @Query("dojoId") dojoId: String? = null,
     ): RejectApplicationResponseDto
 
+    @POST("senior/applications/{applicationId}/reject")
+    suspend fun rejectSeniorApplication(
+        @Path("applicationId") applicationId: String,
+        @Body request: RejectApplicationRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): RejectApplicationResponseDto
+
     @GET("senior/students")
     suspend fun getSeniorStudents(
         @Query("dojoId") dojoId: String? = null,
@@ -581,6 +588,19 @@ interface KomsApiService {
 
     @GET("senior/events")
     suspend fun getSeniorEvents(@Query("dojoId") dojoId: String? = null): List<MasterEventItemDto>
+
+    @POST("senior/events")
+    suspend fun createSeniorEvent(
+        @Body request: CreateMasterEventRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): MasterEventItemDto
+
+    @PATCH("senior/events/{eventId}")
+    suspend fun updateSeniorEvent(
+        @Path("eventId") eventId: String,
+        @Body request: UpdateMasterEventRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): MasterEventItemDto
 
     @GET("senior/events/{eventId}/registrations")
     suspend fun getSeniorEventRegistrations(

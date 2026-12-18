@@ -8,6 +8,7 @@ import com.koms.app.core.network.BulkMarkAttendanceRequestDto
 import com.koms.app.core.network.CreateAttendanceSessionRequestDto
 import com.koms.app.core.network.CreateFeeAssessmentRequestDto
 import com.koms.app.core.network.CreateMasterAnnouncementRequestDto
+import com.koms.app.core.network.CreateMasterEventRequestDto
 import com.koms.app.core.network.KomsApiService
 import com.koms.app.core.network.MarkAttendanceEntryRequestDto
 import com.koms.app.core.network.MasterApplicationItemDto
@@ -16,9 +17,11 @@ import com.koms.app.core.network.MasterStudentSummaryDto
 import com.koms.app.core.network.QrCheckInRequestDto
 import com.koms.app.core.network.RecordGradingRequestDto
 import com.koms.app.core.network.RecordManualPaymentRequestDto
+import com.koms.app.core.network.RejectApplicationRequestDto
 import com.koms.app.core.network.RequestCorrectionRequestDto
 import com.koms.app.core.network.ReviewApplicationRequestDto
 import com.koms.app.core.network.SubmitJudgeScoreRequestDto
+import com.koms.app.core.network.UpdateMasterEventRequestDto
 import com.koms.app.domain.model.ApplicationDecisionResult
 import com.koms.app.domain.model.AttendanceRosterEntry
 import com.koms.app.domain.model.MasterAnnouncement
@@ -149,6 +152,18 @@ class SeniorPortalRepositoryImpl @Inject constructor(
         runCatching {
             requireSeniorDojoScope(dojoId)
             val res = apiService.requestCorrectionSeniorApplication(applicationId, RequestCorrectionRequestDto(notes), dojoId)
+            ApplicationDecisionResult(res.applicationId, res.status, message = res.message)
+        }.recoverCatching { throw wrapError(it) }
+    }
+
+    override suspend fun rejectApplication(
+        dojoId: String?,
+        applicationId: String,
+        reason: String,
+    ): Result<ApplicationDecisionResult> = withContext(dispatchers.io) {
+        runCatching {
+            requireSeniorDojoScope(dojoId)
+            val res = apiService.rejectSeniorApplication(applicationId, RejectApplicationRequestDto(reason), dojoId)
             ApplicationDecisionResult(res.applicationId, res.status, message = res.message)
         }.recoverCatching { throw wrapError(it) }
     }
@@ -463,6 +478,39 @@ class SeniorPortalRepositoryImpl @Inject constructor(
                     it.registeredAt,
                 )
             }
+        }.recoverCatching { throw wrapError(it) }
+    }
+
+    override suspend fun createEvent(
+        dojoId: String?,
+        title: String,
+        description: String?,
+        eventType: String,
+        location: String?,
+        startsAt: String,
+        endsAt: String,
+        isPublic: Boolean,
+        maxParticipants: Int?,
+    ): Result<MasterEvent> = withContext(dispatchers.io) {
+        runCatching {
+            requireSeniorDojoScope(dojoId)
+            val dto = apiService.createSeniorEvent(
+                CreateMasterEventRequestDto(title, description, eventType, location, startsAt, endsAt, isPublic, maxParticipants),
+                dojoId,
+            )
+            MasterEvent(dto.id, dto.title, dto.description, dto.eventType, dto.location, dto.startsAt, dto.endsAt, dto.isPublic, dto.maxParticipants, dto.registrationCount)
+        }.recoverCatching { throw wrapError(it) }
+    }
+
+    override suspend fun toggleEventVisibility(
+        dojoId: String?,
+        eventId: String,
+        isPublic: Boolean,
+    ): Result<MasterEvent> = withContext(dispatchers.io) {
+        runCatching {
+            requireSeniorDojoScope(dojoId)
+            val dto = apiService.updateSeniorEvent(eventId, UpdateMasterEventRequestDto(isPublic = isPublic), dojoId)
+            MasterEvent(dto.id, dto.title, dto.description, dto.eventType, dto.location, dto.startsAt, dto.endsAt, dto.isPublic, dto.maxParticipants, dto.registrationCount)
         }.recoverCatching { throw wrapError(it) }
     }
 
