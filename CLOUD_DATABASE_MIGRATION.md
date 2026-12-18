@@ -14,6 +14,7 @@ No destructive migrations exist or were added. Android never connects directly t
 
 - `npm --prefix backend/api run prisma:validate` passed cleanly against `backend/api/prisma/schema.prisma`.
 - Prisma client generation verified across CI (`backend-test.yml`, `backend-build.yml`) and local build.
+- **Production Migration Deployed via Render Startup**: `npm run prisma:migrate:deploy` ran against Supabase (`kunyrivlavezsqacdpjj`) during Render boot, and `GET https://koms.onrender.com/api/v1/health/ready` confirmed `connected: true` (`SELECT 1` + Public queries against `organisations`, `dojos`, `events`, `tournaments` all succeeded with HTTP 200).
 
 ## 3. Configured but not verified
 

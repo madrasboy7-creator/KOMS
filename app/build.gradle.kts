@@ -67,7 +67,7 @@ android {
             val prodUrl = (project.findProperty("PRODUCTION_API_BASE_URL") as? String)
                 ?.takeIf { it.isNotBlank() }
                 ?: System.getenv("PRODUCTION_API_BASE_URL")?.takeIf { it.isNotBlank() }
-                ?: "https://koms-api.onrender.com/api/v1/"
+                ?: "https://koms.onrender.com/api/v1/"
             buildConfigField("String", "API_BASE_URL", "\"$prodUrl\"")
             buildConfigField("String", "APP_ENVIRONMENT", "\"production\"")
         }

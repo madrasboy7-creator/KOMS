@@ -21,16 +21,21 @@
 ## 2. Tested successfully
 
 - `npm --prefix backend/api run build` succeeded cleanly.
-- `npm --prefix backend/api test` -> **7/7 suites, 34/34 tests passed**.
-- `npm --prefix backend/api run test:e2e -- test/health.e2e-spec.ts test/phase2-api.e2e-spec.ts test/phase3-student.e2e-spec.ts test/phase4-master.e2e-spec.ts` -> **4/4 suites, 15/15 tests passed** (verifying `/api/v1/health/live`, `/api/v1/health/ready` 200 & 503 degradation, and all portal routes).
+- `npm --prefix backend/api test` -> **7/7 suites, 35/35 tests passed** (including ECC P-256 / ES256 JWKS verification).
+- `npm --prefix backend/api run test:e2e -- test/health.e2e-spec.ts test/phase2-api.e2e-spec.ts test/phase3-student.e2e-spec.ts test/phase4-master.e2e-spec.ts` -> **4/4 suites, 15/15 tests passed**.
+- **Live Cloud Verification (`https://koms.onrender.com`)**:
+  - `GET https://koms.onrender.com/api/v1/health/live` -> **HTTP 200** (`status: ok`)
+  - `GET https://koms.onrender.com/api/v1/health/ready` -> **HTTP 200** (`status: ready`, `checks.database.connected: true`, `status: up`)
+  - Unauthenticated calls to `/api/v1/auth/me`, `/api/v1/student/dashboard`, `/api/v1/dojo/:dojoId/dashboard` -> **HTTP 401**
 
 ## 3. Configured but not verified
 
-- Live Render HTTPS service startup, container health probe checks after cold start, and live PostgreSQL readiness on Render have not been executed against a remote host yet.
+- Live authenticated Student / Master requests after seeding initial Organisation, Dojo, and Master records in Supabase.
 
 ## 4. Requires owner action
 
-- Connect `madrasboy7-creator/KOMS` in the Render Dashboard (`Blueprint` or Web Service using `render.yaml`), configure the secret env vars (after Supabase project setup), deploy staging/production, and share the assigned `https://*.onrender.com` service URLs.
+- Seed an initial Organisation, Dojo, Karate Style/Belts, and Master user in Supabase SQL Editor / Authentication.
+- Rotate the exposed Supabase `sb_secret_` key, DB password, and `QR_SIGNING_SECRET` on Render/Supabase after testing.
 
 ## 5. Blocked
 
