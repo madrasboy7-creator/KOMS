@@ -48,7 +48,7 @@ import com.koms.app.ui.components.StudentDirectoryItem
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsSuccessContainer
 
-private val studentStatusFilters = listOf("ALL", "ACTIVE", "SUSPENDED", "INACTIVE")
+private val studentStatusFilters = listOf("ALL", "ACTIVE", "SUSPENDED", "TRANSFERRED", "INACTIVE")
 
 @Composable
 fun MasterStudentsScreen(
@@ -144,6 +144,8 @@ fun MasterStudentDetailScreen(
 
     var showStatusDialog by remember { mutableStateOf(false) }
     var selectedStatus by remember { mutableStateOf("ACTIVE") }
+    var editPhone by remember { mutableStateOf("") }
+    var editEmail by remember { mutableStateOf("") }
     var statusReason by remember { mutableStateOf("") }
 
     Scaffold(
@@ -229,9 +231,11 @@ fun MasterStudentDetailScreen(
 
                     item {
                         KomsSecondaryButton(
-                            text = "Change Membership Status",
+                            text = "Manage Membership & Contact",
                             onClick = {
                                 selectedStatus = student.status
+                                editPhone = student.phone.orEmpty()
+                                editEmail = student.email
                                 showStatusDialog = true
                             },
                         )
@@ -292,7 +296,7 @@ fun MasterStudentDetailScreen(
             title = { Text("Update Membership Status") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("ACTIVE", "SUSPENDED", "INACTIVE").forEach { statusOption ->
+                    listOf("ACTIVE", "SUSPENDED", "TRANSFERRED", "INACTIVE").forEach { statusOption ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(
                                 selected = selectedStatus == statusOption,
@@ -301,6 +305,16 @@ fun MasterStudentDetailScreen(
                             Text(statusOption)
                         }
                     }
+                    KomsTextField(
+                        value = editPhone,
+                        onValueChange = { editPhone = it },
+                        label = "Permitted Phone",
+                    )
+                    KomsTextField(
+                        value = editEmail,
+                        onValueChange = { editEmail = it },
+                        label = "Permitted Email",
+                    )
                     KomsTextField(
                         value = statusReason,
                         onValueChange = { statusReason = it },
@@ -312,7 +326,14 @@ fun MasterStudentDetailScreen(
                 TextButton(
                     onClick = {
                         showStatusDialog = false
-                        viewModel.updateMembershipStatus(dojoId, membershipId, selectedStatus, statusReason)
+                        viewModel.updateMembershipStatus(
+                            dojoId = dojoId,
+                            membershipId = membershipId,
+                            newStatus = selectedStatus,
+                            reason = statusReason,
+                            phone = editPhone,
+                            email = editEmail,
+                        )
                     },
                 ) { Text("Update") }
             },

@@ -129,4 +129,24 @@ class MasterPortalViewModelsTest {
         assertNull(vm.uiState.value.actionError)
         assertTrue(vm.uiState.value.actionMessage.orEmpty().contains("Final: 25.40"))
     }
+
+    @Test
+    fun `MasterApplicationsViewModel requests correction cleanly and MasterEvents loads participants`() = runTest {
+        val masterRepo = FakeMasterPortalRepository()
+        val appVm = MasterApplicationsViewModel(masterRepo)
+
+        appVm.requestCorrection("dojo-1", "app-1", "   ")
+        assertNotNull(appVm.uiState.value.decisionError)
+
+        appVm.requestCorrection("dojo-1", "app-1", "Attach clearer ID proof")
+        advanceUntilIdle()
+        assertNull(appVm.uiState.value.decisionError)
+        assertEquals("NEEDS_CORRECTION", appVm.uiState.value.decisionBanner?.status)
+
+        val eventVm = MasterEventsTournamentsViewModel(masterRepo)
+        eventVm.loadEventRegistrations("dojo-1", "ev-1")
+        advanceUntilIdle()
+        assertEquals(1, eventVm.uiState.value.eventRegistrations.size)
+        assertEquals("Karthik Subramanian", eventVm.uiState.value.eventRegistrations.first().studentName)
+    }
 }

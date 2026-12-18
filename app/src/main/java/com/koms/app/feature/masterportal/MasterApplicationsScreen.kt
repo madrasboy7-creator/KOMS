@@ -46,7 +46,7 @@ import com.koms.app.ui.components.PendingApplicationCard
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsSuccessContainer
 
-private val applicationFilters = listOf("ALL", "PENDING", "UNDER_REVIEW", "APPROVED", "REJECTED")
+private val applicationFilters = listOf("ALL", "PENDING", "NEEDS_CORRECTION", "APPROVED", "REJECTED")
 
 @Composable
 fun MasterApplicationsScreen(
@@ -147,8 +147,10 @@ fun MasterApplicationDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     var showApproveDialog by remember { mutableStateOf(false) }
+    var showCorrectionDialog by remember { mutableStateOf(false) }
     var showRejectDialog by remember { mutableStateOf(false) }
     var approveNotes by remember { mutableStateOf("") }
+    var correctionNotes by remember { mutableStateOf("") }
     var rejectReason by remember { mutableStateOf("") }
 
     Scaffold(
@@ -170,7 +172,7 @@ fun MasterApplicationDetailScreen(
                 )
             is AsyncResource.Success -> {
                 val app = detail.data
-                val canReview = app.status == "PENDING" || app.status == "UNDER_REVIEW"
+                val canReview = app.status == "PENDING" || app.status == "NEEDS_CORRECTION" || app.status == "UNDER_REVIEW"
 
                 LazyColumn(
                     modifier = Modifier
@@ -269,6 +271,11 @@ fun MasterApplicationDetailScreen(
                                     isLoading = state.isSubmittingDecision,
                                 )
                                 KomsSecondaryButton(
+                                    text = "Request Correction",
+                                    onClick = { showCorrectionDialog = true },
+                                    enabled = !state.isSubmittingDecision,
+                                )
+                                KomsSecondaryButton(
                                     text = "Reject Application",
                                     onClick = { showRejectDialog = true },
                                     enabled = !state.isSubmittingDecision,
@@ -337,6 +344,36 @@ fun MasterApplicationDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showRejectDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showCorrectionDialog) {
+        AlertDialog(
+            onDismissRequest = { showCorrectionDialog = false },
+            title = { Text("Request Application Correction") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Describe what the applicant must correct before approval.")
+                    KomsTextField(
+                        value = correctionNotes,
+                        onValueChange = { correctionNotes = it },
+                        label = "Correction Instructions *",
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showCorrectionDialog = false
+                        viewModel.requestCorrection(dojoId, applicationId, correctionNotes)
+                    },
+                ) {
+                    Text("Send Request")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCorrectionDialog = false }) { Text("Cancel") }
             },
         )
     }

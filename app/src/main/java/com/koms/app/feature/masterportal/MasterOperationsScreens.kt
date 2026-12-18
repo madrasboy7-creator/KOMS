@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -188,6 +189,7 @@ fun MasterAnnouncementsScreen(
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var isPublic by remember { mutableStateOf(false) }
+    var targetAudience by remember { mutableStateOf("ALL") }
 
     Scaffold(
         topBar = {
@@ -251,7 +253,9 @@ fun MasterAnnouncementsScreen(
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text(ann.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                            MasterStatusBadge(if (ann.isPublic) "PUBLIC" else "DOJO")
+                                            MasterStatusBadge(
+                                                if (ann.isPublic) "PUBLIC" else ann.targetRole ?: "DOJO",
+                                            )
                                         }
                                         Text(ann.body, style = MaterialTheme.typography.bodyMedium)
                                         Text(
@@ -277,6 +281,15 @@ fun MasterAnnouncementsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     KomsTextField(title, { title = it }, "Title *")
                     KomsTextField(body, { body = it }, "Message *", singleLine = false, minLines = 3)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("ALL" to "All Dojo", "STUDENT" to "Students", "SENIOR" to "Seniors").forEach { (code, label) ->
+                            FilterChip(
+                                selected = targetAudience == code,
+                                onClick = { targetAudience = code },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = isPublic, onCheckedChange = { isPublic = it })
                         Text("Visible on Public Portal too")
@@ -287,7 +300,13 @@ fun MasterAnnouncementsScreen(
                 TextButton(
                     onClick = {
                         showCreateDialog = false
-                        viewModel.createAnnouncement(dojoId, title, body, isPublic)
+                        viewModel.createAnnouncement(
+                            dojoId = dojoId,
+                            title = title,
+                            body = body,
+                            isPublic = isPublic,
+                            targetRole = targetAudience.takeIf { it != "ALL" },
+                        )
                     },
                 ) { Text("Publish") }
             },

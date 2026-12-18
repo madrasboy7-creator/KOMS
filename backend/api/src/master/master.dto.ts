@@ -71,6 +71,15 @@ export class RejectApplicationDto {
   reason!: string;
 }
 
+export class RequestCorrectionDto {
+  @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty({ message: 'Correction details are required' })
+  @MaxLength(1000)
+  notes!: string;
+}
+
 export class MasterStudentQueryDto extends MasterPaginationQueryDto {
   @ApiPropertyOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
@@ -91,10 +100,10 @@ export class MasterStudentQueryDto extends MasterPaginationQueryDto {
 }
 
 export class UpdateMasterStudentDto {
-  @ApiPropertyOptional({ enum: ['ACTIVE', 'SUSPENDED', 'INACTIVE'] })
-  @IsIn(['ACTIVE', 'SUSPENDED', 'INACTIVE'])
+  @ApiPropertyOptional({ enum: ['ACTIVE', 'SUSPENDED', 'TRANSFERRED', 'INACTIVE'] })
+  @IsIn(['ACTIVE', 'SUSPENDED', 'TRANSFERRED', 'INACTIVE'])
   @IsOptional()
-  membershipStatus?: 'ACTIVE' | 'SUSPENDED' | 'INACTIVE';
+  membershipStatus?: 'ACTIVE' | 'SUSPENDED' | 'TRANSFERRED' | 'INACTIVE';
 
   @ApiPropertyOptional()
   @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
@@ -400,6 +409,11 @@ export class CreateMasterEventDto {
   @IsOptional()
   isPublic = false;
 
+  @ApiPropertyOptional({ enum: ['STUDENT', 'SENIOR'] })
+  @IsIn(['STUDENT', 'SENIOR'])
+  @IsOptional()
+  targetRole?: 'STUDENT' | 'SENIOR';
+
   @ApiPropertyOptional()
   @Type(() => Number)
   @IsInt()
@@ -558,6 +572,11 @@ export class CreateMasterAnnouncementDto {
   @IsBoolean()
   @IsOptional()
   isPublic = false;
+
+  @ApiPropertyOptional({ enum: ['STUDENT', 'SENIOR'] })
+  @IsIn(['STUDENT', 'SENIOR'])
+  @IsOptional()
+  targetRole?: 'STUDENT' | 'SENIOR';
 
   @ApiPropertyOptional()
   @IsDateString()

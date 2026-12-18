@@ -60,6 +60,12 @@ describe('MasterService', () => {
       tournamentParticipant: { findFirst: jest.fn() },
       judgeScore: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
       tournamentResult: { findUnique: jest.fn() },
+      membershipHistory: { create: jest.fn() },
+      profile: { update: jest.fn() },
+      event: { findFirst: jest.fn() },
+      eventRegistration: { findMany: jest.fn() },
+      announcement: { create: jest.fn() },
+      announcementTarget: { create: jest.fn() },
     };
 
     mockTx.userRoleAssignment.findFirst.mockResolvedValue({ id: 'assign-m1' });
@@ -227,5 +233,122 @@ describe('MasterService', () => {
         rawScore: 8.5,
       }),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('requests application correction with NEEDS_CORRECTION status, notifies applicant, and logs audit', async () => {
+    mockTx.studentApplication.findFirst.mockResolvedValue({
+      id: 'app-corr-1',
+      dojoId: dojoAId,
+      applicantUserId: '55555555-5555-4555-8555-555555555555',
+      status: 'PENDING',
+    });
+
+    const result = await service.requestCorrection(masterSession, dojoAId, 'app-corr-1', {
+      notes: 'Upload clearer guardian consent form',
+    });
+
+    expect(result.status).toBe('NEEDS_CORRECTION');
+    expect(mockTx.studentApplication.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'NEEDS_CORRECTION', reviewNotes: 'Upload clearer guardian consent form' }),
+      }),
+    );
+    expect(mockTx.notification.create).toHaveBeenCalled();
+    expect(mockTx.auditLog.create).toHaveBeenCalled();
+  });
+
+  it('transfers student membership preserving history and updating permitted phone/email', async () => {
+    mockTx.membership.findFirst
+      .mockResolvedValueOnce({
+        id: 'mem-1',
+        userId: 'stu-user-1',
+        dojoId: dojoAId,
+        status: 'ACTIVE',
+      })
+      .mockResolvedValueOnce({
+        id: 'mem-1',
+        userId: 'stu-user-1',
+        membershipNumber: 'KOMS-CHN-001',
+        status: 'TRANSFERRED',
+        joinedAt: new Date('2026-01-01T00:00:00Z'),
+        user: {
+          fullName: 'Aarav',
+          email: 'updated.student@koms.org',
+          phone: '+919999988888',
+          dateOfBirth: null,
+          guardianName: null,
+          previousExperience: null,
+        },
+        currentBeltRank: null,
+        attendanceRecords: [],
+        gradingRecords: [],
+        studentAchievements: [],
+        certificates: [],
+        feeAssessments: [],
+      });
+
+    await service.updateStudentMembership(masterSession, dojoAId, 'mem-1', {
+      membershipStatus: 'TRANSFERRED',
+      phone: '+919999988888',
+      email: 'updated.student@koms.org',
+      reason: 'Relocated to Coimbatore branch',
+    });
+
+    expect(mockTx.membershipHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          previousStatus: 'ACTIVE',
+          newStatus: 'TRANSFERRED',
+          reason: 'Relocated to Coimbatore branch',
+        }),
+      }),
+    );
+    expect(mockTx.profile.update).toHaveBeenCalledWith({
+      where: { id: 'stu-user-1' },
+      data: { phone: '+919999988888', email: 'updated.student@koms.org' },
+    });
+  });
+
+  it('lists dojo event registrations for Master event participant viewer', async () => {
+    mockTx.event.findFirst.mockResolvedValue({ id: 'evt-1', dojoId: dojoAId });
+    mockTx.eventRegistration.findMany.mockResolvedValue([
+      {
+        id: 'reg-1',
+        membershipId: 'mem-1',
+        status: 'REGISTERED',
+        registeredAt: new Date('2026-12-17T05:00:00Z'),
+        membership: {
+          id: 'mem-1',
+          membershipNumber: 'KOMS-CHN-001',
+          user: { fullName: 'Aarav' },
+        },
+      },
+    ]);
+
+    const regs = await service.listEventRegistrations(masterSession, dojoAId, 'evt-1');
+    expect(regs).toHaveLength(1);
+    expect(regs[0].studentName).toBe('Aarav');
+  });
+
+  it('creates targeted announcement with AnnouncementTarget when targetRole is provided', async () => {
+    mockTx.announcement.create.mockResolvedValue({ id: 'ann-1', title: 'Senior Briefing' });
+
+    const created = await service.createAnnouncement(masterSession, dojoAId, {
+      title: 'Senior Briefing',
+      body: 'Instructor calibration at 6 PM',
+      isPublic: false,
+      targetRole: 'SENIOR',
+    });
+
+    expect(created.id).toBe('ann-1');
+    expect(mockTx.announcementTarget.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          announcementId: 'ann-1',
+          targetDojoId: dojoAId,
+          targetRole: 'SENIOR',
+        }),
+      }),
+    );
   });
 });

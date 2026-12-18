@@ -84,6 +84,11 @@ data class RejectApplicationRequestDto(
 )
 
 @Serializable
+data class RequestCorrectionRequestDto(
+    val notes: String,
+)
+
+@Serializable
 data class ApproveApplicationResponseDto(
     val applicationId: String,
     val status: String,
@@ -184,6 +189,8 @@ data class MasterStudentDetailDto(
 @Serializable
 data class UpdateMasterStudentRequestDto(
     val membershipStatus: String? = null,
+    val phone: String? = null,
+    val email: String? = null,
     val reason: String? = null,
 )
 
@@ -505,6 +512,16 @@ data class UpdateMasterEventRequestDto(
 )
 
 @Serializable
+data class MasterEventRegistrationItemDto(
+    val registrationId: String,
+    val membershipId: String,
+    val membershipNumber: String,
+    val studentName: String,
+    val status: String,
+    val registeredAt: String,
+)
+
+@Serializable
 data class MasterTournamentSummaryDto(
     val id: String,
     val title: String,
@@ -671,6 +688,7 @@ data class MasterAnnouncementItemDto(
     val title: String,
     val body: String,
     val isPublic: Boolean = false,
+    val targetRole: String? = null,
     val publishedAt: String,
     val expiresAt: String? = null,
 )
@@ -680,6 +698,7 @@ data class CreateMasterAnnouncementRequestDto(
     val title: String,
     val body: String,
     val isPublic: Boolean = false,
+    val targetRole: String? = null,
     val expiresAt: String? = null,
 )
 

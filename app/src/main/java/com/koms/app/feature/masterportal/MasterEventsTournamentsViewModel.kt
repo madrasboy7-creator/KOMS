@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.koms.app.core.common.AsyncResource
 import com.koms.app.core.common.UiState
 import com.koms.app.domain.model.MasterEvent
+import com.koms.app.domain.model.MasterEventRegistration
 import com.koms.app.domain.model.MasterSenior
 import com.koms.app.domain.model.MasterStudentSummary
 import com.koms.app.domain.model.MasterTournamentDetail
@@ -22,6 +23,7 @@ import javax.inject.Inject
 data class MasterEventsTournamentsUiState(
     val dojoId: String = "",
     val eventsResource: AsyncResource<List<MasterEvent>> = AsyncResource.Loading,
+    val eventRegistrations: List<MasterEventRegistration> = emptyList(),
     val tournamentsResource: AsyncResource<List<MasterTournamentSummary>> = AsyncResource.Loading,
     val tournamentDetailResource: AsyncResource<MasterTournamentDetail> = AsyncResource.Idle,
     val students: List<MasterStudentSummary> = emptyList(),
@@ -105,6 +107,16 @@ class MasterEventsTournamentsViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     _uiState.update { it.copy(actionError = error.toMasterMessage("Unable to update visibility")) }
+                }
+        }
+    }
+
+    fun loadEventRegistrations(dojoId: String, eventId: String) {
+        viewModelScope.launch {
+            repository.loadEventRegistrations(dojoId, eventId)
+                .onSuccess { list -> _uiState.update { it.copy(eventRegistrations = list) } }
+                .onFailure { error ->
+                    _uiState.update { it.copy(actionError = error.toMasterMessage("Unable to load event participants")) }
                 }
         }
     }

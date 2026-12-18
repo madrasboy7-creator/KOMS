@@ -13,6 +13,7 @@ import com.koms.app.domain.model.MasterDashboardData
 import com.koms.app.domain.model.MasterDataResult
 import com.koms.app.domain.model.MasterDojoSettings
 import com.koms.app.domain.model.MasterEvent
+import com.koms.app.domain.model.MasterEventRegistration
 import com.koms.app.domain.model.MasterFeeType
 import com.koms.app.domain.model.MasterFeesOverview
 import com.koms.app.domain.model.MasterGradingOverview
@@ -43,6 +44,7 @@ interface MasterPortalRepository {
     suspend fun loadApplicationDetail(dojoId: String, applicationId: String): Result<MasterApplication>
     suspend fun approveApplication(dojoId: String, applicationId: String, reviewNotes: String?): Result<ApplicationDecisionResult>
     suspend fun rejectApplication(dojoId: String, applicationId: String, reason: String): Result<ApplicationDecisionResult>
+    suspend fun requestCorrection(dojoId: String, applicationId: String, notes: String): Result<ApplicationDecisionResult>
 
     // Students
     suspend fun loadStudents(
@@ -60,6 +62,8 @@ interface MasterPortalRepository {
         membershipId: String,
         membershipStatus: String?,
         reason: String?,
+        phone: String? = null,
+        email: String? = null,
     ): Result<MasterStudentDetail>
 
     // Seniors & Permissions
@@ -189,6 +193,7 @@ interface MasterPortalRepository {
     ): Result<Unit>
 
     suspend fun toggleEventVisibility(dojoId: String, eventId: String, isPublic: Boolean): Result<Unit>
+    suspend fun loadEventRegistrations(dojoId: String, eventId: String): Result<List<MasterEventRegistration>>
 
     suspend fun loadTournaments(dojoId: String): Result<List<MasterTournamentSummary>>
     suspend fun createTournament(
@@ -242,6 +247,7 @@ interface MasterPortalRepository {
         title: String,
         body: String,
         isPublic: Boolean,
+        targetRole: String? = null,
     ): Result<Unit>
 
     suspend fun loadDojoSettings(dojoId: String): Result<MasterDojoSettings>

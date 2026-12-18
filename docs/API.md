@@ -48,12 +48,13 @@ All unhandled and HTTP exceptions are normalized by `GlobalHttpExceptionFilter` 
 - Returns `200 OK` when the database connection check succeeds.
 - Returns `503 Service Unavailable` when the database is not yet configured or fails connectivity verification, preventing traffic from routing to an unready instance.
 
-## 4. Planned Endpoint Groups (Subsequent Phases)
+## 4. Implemented & Planned Portal Endpoint Groups
 
-| Prefix | Primary Portal(s) | Responsibility |
-| :----- | :---------------- | :------------- |
-| `/api/v1/public/*` | Public | Public dojos, public events/tournaments, registration application submission |
-| `/api/v1/auth/*` | Authenticated | Session profile, active role & scoped permissions resolution |
-| `/api/v1/org/*` | Grand Master | Organisation policies, dojo provisioning, Master assignments, aggregate reports, audit logs |
-| `/api/v1/dojo/*` | Master, Senior (scoped) | Student approvals, student records, Senior permission grants, attendance, fees, branch events/reports |
-| `/api/v1/student/*` | Student | Self-service profile, attendance, fees, certificates, achievements, QR ID, announcements |
+| Prefix | Primary Portal(s) | Status | Responsibility |
+| :----- | :---------------- | :----- | :------------- |
+| `/api/v1/public/*` | Public | Implemented (Phase 2) | Public dojos, public events/tournaments, registration application submission |
+| `/api/v1/auth/*` | Authenticated | Implemented (Phase 2) | Supabase Auth login/refresh/logout, session profile, active role & scoped permissions resolution |
+| `/api/v1/student/*` | Student | Implemented (Phase 3) | Self-service profile, attendance, manual INR fees, certificates, achievements, HMAC QR ID, announcements, notifications |
+| `/api/v1/dojo/:dojoId/*` | Master | Implemented (Phase 4 + Polish) | Application approve/reject/`request-correction`, students (`TRANSFERRED`/contact edit), Senior permission grants, attendance + QR check-in, manual INR fees, gradings, achievements/certificates, events & participant rosters, 5-judge tournaments, reports, targeted announcements, settings, audit logs |
+| `/api/v1/senior/*` | Senior (Zero Auto Privileges) | Implemented (Phase 5) | Strictly permission-gated delegated operations (`APPLICATION_VIEW`..`DOJO_SETTINGS_VIEW`), immediate `403` on missing/revoked permission, read-only students/settings, QR check-in, manual INR fees, 5-judge assigned scoring |
+| `/api/v1/org/*` | Grand Master | Planned (Phase 6) | Organisation policies, dojo provisioning, Master assignments, aggregate reports, org audit logs |

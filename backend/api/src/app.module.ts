@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { MasterModule } from './master/master.module';
 import { PublicModule } from './public/public.module';
+import { SeniorModule } from './senior/senior.module';
 import { StudentModule } from './student/student.module';
 
 @Module({
@@ -22,6 +23,7 @@ import { StudentModule } from './student/student.module';
     HealthModule,
     PublicModule,
     StudentModule,
+    SeniorModule,
     MasterModule,
   ],
   providers: [

@@ -37,6 +37,7 @@ import {
   RecordManualFeePaymentDto,
   RegisterTournamentParticipantDto,
   RejectApplicationDto,
+  RequestCorrectionDto,
   ReviewApplicationDto,
   SubmitJudgeScoreDto,
   UpdateDojoSettingsDto,
@@ -102,6 +103,17 @@ export class MasterController {
     @Body() dto: RejectApplicationDto,
   ) {
     return this.masterService.rejectApplication(user, dojoId, applicationId, dto);
+  }
+
+  @Post('applications/:applicationId/request-correction')
+  @HttpCode(HttpStatus.OK)
+  requestCorrection(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: RequestCorrectionDto,
+  ) {
+    return this.masterService.requestCorrection(user, dojoId, applicationId, dto);
   }
 
   // --- Students ---
@@ -371,6 +383,15 @@ export class MasterController {
     @Body() dto: UpdateMasterEventDto,
   ) {
     return this.masterService.updateEvent(user, dojoId, eventId, dto);
+  }
+
+  @Get('events/:eventId/registrations')
+  listEventRegistrations(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Param('eventId', ParseUUIDPipe) eventId: string,
+  ) {
+    return this.masterService.listEventRegistrations(user, dojoId, eventId);
   }
 
   // --- Tournaments & 5-Judge Scoring ---

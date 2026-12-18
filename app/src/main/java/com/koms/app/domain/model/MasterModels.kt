@@ -320,6 +320,15 @@ data class MasterEvent(
     val registrationCount: Int,
 )
 
+data class MasterEventRegistration(
+    val registrationId: String,
+    val membershipId: String,
+    val membershipNumber: String,
+    val studentName: String,
+    val status: String,
+    val registeredAtIso: String,
+)
+
 data class MasterTournamentSummary(
     val id: String,
     val title: String,
@@ -404,6 +413,7 @@ data class MasterAnnouncement(
     val isPublic: Boolean,
     val publishedAtIso: String,
     val expiresAtIso: String?,
+    val targetRole: String? = null,
 )
 
 data class MasterDojoSettings(

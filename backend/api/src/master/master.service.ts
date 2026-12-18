@@ -34,6 +34,7 @@ import {
   RecordManualFeePaymentDto,
   RegisterTournamentParticipantDto,
   RejectApplicationDto,
+  RequestCorrectionDto,
   ReviewApplicationDto,
   SubmitJudgeScoreDto,
   UpdateDojoSettingsDto,
@@ -497,6 +498,67 @@ export class MasterService {
     });
   }
 
+  async requestCorrection(
+    session: AuthUserSession,
+    dojoId: string,
+    applicationId: string,
+    dto: RequestCorrectionDto,
+  ) {
+    return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
+      const app = await tx.studentApplication.findFirst({
+        where: { id: applicationId, dojoId },
+      });
+      if (!app) {
+        throw new NotFoundException('Application not found in this dojo');
+      }
+      if (app.status === 'APPROVED' || app.status === 'REJECTED') {
+        throw new ConflictException(`Cannot request correction for ${app.status.toLowerCase()} application`);
+      }
+
+      await tx.studentApplication.update({
+        where: { id: app.id },
+        data: {
+          status: 'NEEDS_CORRECTION',
+          reviewNotes: dto.notes,
+          reviewedByMasterId: session.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      if (app.applicantUserId) {
+        await tx.notification.create({
+          data: {
+            organisationId: orgId,
+            dojoId,
+            recipientUserId: app.applicantUserId,
+            title: 'Application Correction Requested',
+            body: dto.notes,
+            notificationType: 'MEMBERSHIP',
+            referenceType: 'MEMBERSHIP_APPLICATION',
+            referenceId: app.id,
+          },
+        });
+      }
+
+      await this.recordAudit(
+        tx,
+        session,
+        orgId,
+        dojoId,
+        'APPLICATION_CORRECTION_REQUESTED',
+        'student_applications',
+        app.id,
+        { notes: dto.notes },
+      );
+
+      return {
+        applicationId: app.id,
+        status: 'NEEDS_CORRECTION',
+        message: 'Correction requested from applicant.',
+      };
+    });
+  }
+
   // --- STUDENTS ---
 
   async listStudents(session: AuthUserSession, dojoId: string, query: MasterStudentQueryDto) {
@@ -662,7 +724,31 @@ export class MasterService {
           where: { id: m.id },
           data: {
             status: dto.membershipStatus,
-            endedAt: dto.membershipStatus === 'INACTIVE' ? new Date() : null,
+            endedAt:
+              dto.membershipStatus === 'INACTIVE' || dto.membershipStatus === 'TRANSFERRED'
+                ? new Date()
+                : null,
+          },
+        });
+        await tx.membershipHistory.create({
+          data: {
+            organisationId: orgId,
+            dojoId,
+            membershipId: m.id,
+            previousStatus: m.status,
+            newStatus: dto.membershipStatus,
+            reason: dto.reason ?? null,
+            changedByUserId: session.userId,
+          },
+        });
+      }
+
+      if (dto.phone !== undefined || dto.email !== undefined) {
+        await tx.profile.update({
+          where: { id: m.userId },
+          data: {
+            ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+            ...(dto.email !== undefined ? { email: dto.email } : {}),
           },
         });
       }
@@ -670,6 +756,8 @@ export class MasterService {
       await this.recordAudit(tx, session, orgId, dojoId, 'STUDENT_MEMBERSHIP_UPDATED', 'memberships', m.id, {
         previousStatus: m.status,
         newStatus: dto.membershipStatus ?? m.status,
+        phoneUpdated: dto.phone !== undefined,
+        emailUpdated: dto.email !== undefined,
         reason: dto.reason ?? null,
       });
 
@@ -1746,6 +1834,37 @@ export class MasterService {
     });
   }
 
+  async listEventRegistrations(session: AuthUserSession, dojoId: string, eventId: string) {
+    return this.withMasterDojoContext(session, dojoId, async (tx) => {
+      const event = await tx.event.findFirst({
+        where: { id: eventId, dojoId },
+        select: { id: true },
+      });
+      if (!event) {
+        throw new NotFoundException('Event not found in this dojo');
+      }
+
+      const rows = await tx.eventRegistration.findMany({
+        where: { eventId, dojoId },
+        include: {
+          membership: {
+            include: { user: { select: { fullName: true } } },
+          },
+        },
+        orderBy: { registeredAt: 'asc' },
+      });
+
+      return rows.map((r) => ({
+        registrationId: r.id,
+        membershipId: r.membershipId,
+        membershipNumber: r.membership.membershipNumber,
+        studentName: r.membership.user.fullName,
+        status: r.status,
+        registeredAt: r.registeredAt.toISOString(),
+      }));
+    });
+  }
+
   // --- TOURNAMENTS & 5-JUDGE SCORING ---
 
   async listTournaments(session: AuthUserSession, dojoId: string) {
@@ -2175,6 +2294,7 @@ export class MasterService {
     return this.withMasterDojoContext(session, dojoId, async (tx) => {
       const rows = await tx.announcement.findMany({
         where: { dojoId },
+        include: { targets: { select: { targetRole: true } } },
         orderBy: { publishedAt: 'desc' },
         take: 50,
       });
@@ -2183,6 +2303,7 @@ export class MasterService {
         title: a.title,
         body: a.body,
         isPublic: a.isPublic,
+        targetRole: a.targets[0]?.targetRole ?? null,
         publishedAt: a.publishedAt.toISOString(),
         expiresAt: a.expiresAt ? a.expiresAt.toISOString() : null,
       }));
@@ -2207,9 +2328,21 @@ export class MasterService {
         },
       });
 
+      if (dto.targetRole) {
+        await tx.announcementTarget.create({
+          data: {
+            organisationId: orgId,
+            announcementId: created.id,
+            targetDojoId: dojoId,
+            targetRole: dto.targetRole,
+          },
+        });
+      }
+
       await this.recordAudit(tx, session, orgId, dojoId, 'ANNOUNCEMENT_PUBLISHED', 'announcements', created.id, {
         title: created.title,
         isPublic: created.isPublic,
+        targetRole: dto.targetRole ?? null,
       });
 
       return { id: created.id, title: created.title };

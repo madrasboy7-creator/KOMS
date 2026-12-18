@@ -78,14 +78,20 @@ class MasterOperationsViewModel @Inject constructor(
         }
     }
 
-    fun createAnnouncement(dojoId: String, title: String, body: String, isPublic: Boolean) {
+    fun createAnnouncement(
+        dojoId: String,
+        title: String,
+        body: String,
+        isPublic: Boolean,
+        targetRole: String? = null,
+    ) {
         if (title.isBlank() || body.isBlank()) {
             _uiState.update { it.copy(actionError = "Announcement title and body are required.") }
             return
         }
         _uiState.update { it.copy(isSubmitting = true, actionError = null, actionMessage = null) }
         viewModelScope.launch {
-            repository.createAnnouncement(dojoId, title.trim(), body.trim(), isPublic)
+            repository.createAnnouncement(dojoId, title.trim(), body.trim(), isPublic, targetRole)
                 .onSuccess {
                     _uiState.update {
                         it.copy(

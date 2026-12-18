@@ -88,7 +88,14 @@ class MasterStudentsViewModel @Inject constructor(
         }
     }
 
-    fun updateMembershipStatus(dojoId: String, membershipId: String, newStatus: String, reason: String) {
+    fun updateMembershipStatus(
+        dojoId: String,
+        membershipId: String,
+        newStatus: String,
+        reason: String,
+        phone: String? = null,
+        email: String? = null,
+    ) {
         _uiState.update { it.copy(isUpdatingMembership = true, updateMessage = null, updateError = null) }
         viewModelScope.launch {
             repository.updateStudentMembership(
@@ -96,6 +103,8 @@ class MasterStudentsViewModel @Inject constructor(
                 membershipId = membershipId,
                 membershipStatus = newStatus,
                 reason = reason.trim().ifBlank { null },
+                phone = phone,
+                email = email,
             )
                 .onSuccess { updated ->
                     _uiState.update {

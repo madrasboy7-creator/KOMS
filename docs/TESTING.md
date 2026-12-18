@@ -13,9 +13,10 @@
 | **Local Persistence & Worker Tests** | Room DAO queries & WorkManager sync workers (in-memory DB / `TestListenableWorkerBuilder`) | AndroidX Test / JUnit |
 | **UI Tests** | Jetpack Compose screen rendering & user intent wiring | Compose UI Test (`app/src/androidTest/`) |
 
-**Command**:
+**Commands** *(use flavor-qualified unit tasks because `development`, `staging`, and `production` flavors exist)*:
 ```powershell
-.\gradlew.bat assembleDebug testDebugUnitTest
+.\gradlew.bat assembleDevelopmentDebug assembleProductionDebug testDevelopmentDebugUnitTest testProductionDebugUnitTest --no-daemon
+.\gradlew.bat connectedDevelopmentDebugAndroidTest --no-daemon
 ```
 
 ## 3. Backend Testing (`backend/api/`)

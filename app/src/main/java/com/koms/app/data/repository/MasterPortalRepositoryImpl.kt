@@ -29,6 +29,7 @@ import com.koms.app.core.network.RecordGradingRequestDto
 import com.koms.app.core.network.RecordManualPaymentRequestDto
 import com.koms.app.core.network.RegisterTournamentParticipantRequestDto
 import com.koms.app.core.network.RejectApplicationRequestDto
+import com.koms.app.core.network.RequestCorrectionRequestDto
 import com.koms.app.core.network.ReviewApplicationRequestDto
 import com.koms.app.core.network.SubmitJudgeScoreRequestDto
 import com.koms.app.core.network.UpdateDojoSettingsRequestDto
@@ -56,6 +57,7 @@ import com.koms.app.domain.model.MasterDataResult
 import com.koms.app.domain.model.MasterDojoSettings
 import com.koms.app.domain.model.MasterDojoSummary
 import com.koms.app.domain.model.MasterEvent
+import com.koms.app.domain.model.MasterEventRegistration
 import com.koms.app.domain.model.MasterFeeAssessment
 import com.koms.app.domain.model.MasterFeeSummary
 import com.koms.app.domain.model.MasterFeeType
@@ -208,6 +210,22 @@ class MasterPortalRepositoryImpl @Inject constructor(
         }.recoverCatching { throw wrapError(it) }
     }
 
+    override suspend fun requestCorrection(
+        dojoId: String,
+        applicationId: String,
+        notes: String,
+    ): Result<ApplicationDecisionResult> = withContext(dispatchers.io) {
+        runCatching {
+            requireAuthorisedMasterUserId(dojoId)
+            val dto = apiService.requestCorrectionMasterApplication(
+                dojoId,
+                applicationId,
+                RequestCorrectionRequestDto(notes = notes),
+            )
+            ApplicationDecisionResult(dto.applicationId, dto.status, message = dto.message)
+        }.recoverCatching { throw wrapError(it) }
+    }
+
     override suspend fun loadStudents(
         dojoId: String,
         query: String?,
@@ -261,6 +279,8 @@ class MasterPortalRepositoryImpl @Inject constructor(
         membershipId: String,
         membershipStatus: String?,
         reason: String?,
+        phone: String?,
+        email: String?,
     ): Result<MasterStudentDetail> = withContext(dispatchers.io) {
         runCatching {
             requireAuthorisedMasterUserId(dojoId)
@@ -268,7 +288,12 @@ class MasterPortalRepositoryImpl @Inject constructor(
                 apiService.updateMasterStudent(
                     dojoId,
                     membershipId,
-                    UpdateMasterStudentRequestDto(membershipStatus = membershipStatus, reason = reason),
+                    UpdateMasterStudentRequestDto(
+                        membershipStatus = membershipStatus,
+                        phone = phone?.trim()?.ifBlank { null },
+                        email = email?.trim()?.lowercase()?.ifBlank { null },
+                        reason = reason,
+                    ),
                 ),
             )
         }.recoverCatching { throw wrapError(it) }
@@ -673,6 +698,18 @@ class MasterPortalRepositoryImpl @Inject constructor(
             }.recoverCatching { throw wrapError(it) }
         }
 
+    override suspend fun loadEventRegistrations(
+        dojoId: String,
+        eventId: String,
+    ): Result<List<MasterEventRegistration>> = withContext(dispatchers.io) {
+        runCatching {
+            requireAuthorisedMasterUserId(dojoId)
+            apiService.getMasterEventRegistrations(dojoId, eventId).map {
+                MasterEventRegistration(it.registrationId, it.membershipId, it.membershipNumber, it.studentName, it.status, it.registeredAt)
+            }
+        }.recoverCatching { throw wrapError(it) }
+    }
+
     override suspend fun loadTournaments(dojoId: String): Result<List<MasterTournamentSummary>> =
         withContext(dispatchers.io) {
             runCatching {
@@ -849,7 +886,7 @@ class MasterPortalRepositoryImpl @Inject constructor(
             runCatching {
                 requireAuthorisedMasterUserId(dojoId)
                 apiService.getMasterAnnouncements(dojoId).map {
-                    MasterAnnouncement(it.id, it.title, it.body, it.isPublic, it.publishedAt, it.expiresAt)
+                    MasterAnnouncement(it.id, it.title, it.body, it.isPublic, it.publishedAt, it.expiresAt, it.targetRole)
                 }
             }.recoverCatching { throw wrapError(it) }
         }
@@ -859,10 +896,14 @@ class MasterPortalRepositoryImpl @Inject constructor(
         title: String,
         body: String,
         isPublic: Boolean,
+        targetRole: String?,
     ): Result<Unit> = withContext(dispatchers.io) {
         runCatching {
             requireAuthorisedMasterUserId(dojoId)
-            apiService.createMasterAnnouncement(dojoId, CreateMasterAnnouncementRequestDto(title, body, isPublic))
+            apiService.createMasterAnnouncement(
+                dojoId,
+                CreateMasterAnnouncementRequestDto(title = title, body = body, isPublic = isPublic, targetRole = targetRole),
+            )
             Unit
         }.recoverCatching { throw wrapError(it) }
     }

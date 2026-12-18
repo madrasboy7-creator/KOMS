@@ -143,6 +143,39 @@ sealed interface KomsRoute {
 
     @Serializable
     data class MasterSettingsAndAudit(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class SeniorApplications(val dojoId: String, val canApprove: Boolean) : KomsRoute
+
+    @Serializable
+    data class SeniorStudents(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class SeniorAttendance(val dojoId: String, val canMark: Boolean) : KomsRoute
+
+    @Serializable
+    data class SeniorAttendanceSessionDetail(val dojoId: String, val sessionId: String, val canMark: Boolean) : KomsRoute
+
+    @Serializable
+    data class SeniorFees(val dojoId: String, val canRecord: Boolean) : KomsRoute
+
+    @Serializable
+    data class SeniorGradings(val dojoId: String, val canRecord: Boolean) : KomsRoute
+
+    @Serializable
+    data class SeniorEvents(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class SeniorTournaments(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class SeniorTournamentDetail(val dojoId: String, val tournamentId: String) : KomsRoute
+
+    @Serializable
+    data class SeniorAnnouncements(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data class SeniorSettings(val dojoId: String) : KomsRoute
 }
 
 object PortalDestinationResolver {

@@ -128,4 +128,29 @@ class MasterApplicationsViewModel @Inject constructor(
                 }
         }
     }
+
+    fun requestCorrection(dojoId: String, applicationId: String, notes: String) {
+        val trimmed = notes.trim()
+        if (trimmed.isBlank()) {
+            _uiState.update { it.copy(decisionError = "Correction details are required.") }
+            return
+        }
+        _uiState.update { it.copy(isSubmittingDecision = true, decisionError = null) }
+        viewModelScope.launch {
+            repository.requestCorrection(dojoId, applicationId, trimmed)
+                .onSuccess { result ->
+                    _uiState.update { it.copy(isSubmittingDecision = false, decisionBanner = result) }
+                    loadApplicationDetail(dojoId, applicationId, preserveDecisionFeedback = true)
+                    loadApplications(dojoId)
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isSubmittingDecision = false,
+                            decisionError = error.toMasterMessage("Failed to request correction"),
+                        )
+                    }
+                }
+        }
+    }
 }

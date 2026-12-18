@@ -58,6 +58,7 @@ fun MasterEventsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var participantsEventTitle by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
     var eventType by remember { mutableStateOf("SEMINAR") }
     var location by remember { mutableStateOf("") }
@@ -151,6 +152,14 @@ fun MasterEventsScreen(
                                                 onCheckedChange = { pub -> viewModel.toggleEventVisibility(dojoId, ev.id, pub) },
                                             )
                                         }
+                                        TextButton(
+                                            onClick = {
+                                                participantsEventTitle = ev.title
+                                                viewModel.loadEventRegistrations(dojoId, ev.id)
+                                            },
+                                        ) {
+                                            Text("View Participants (${ev.registrationCount})")
+                                        }
                                     }
                                 }
                             }
@@ -197,6 +206,30 @@ fun MasterEventsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    participantsEventTitle?.let { eventName ->
+        AlertDialog(
+            onDismissRequest = { participantsEventTitle = null },
+            title = { Text("Participants: $eventName") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (state.eventRegistrations.isEmpty()) {
+                        Text("No participants registered for this event yet.")
+                    } else {
+                        state.eventRegistrations.forEach { reg ->
+                            Text(
+                                "${reg.studentName} (${reg.membershipNumber}) • ${reg.status}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { participantsEventTitle = null }) { Text("Close") }
             },
         )
     }

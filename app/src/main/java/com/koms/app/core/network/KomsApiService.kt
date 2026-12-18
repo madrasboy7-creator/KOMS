@@ -228,6 +228,13 @@ interface KomsApiService {
         @Body request: RejectApplicationRequestDto,
     ): RejectApplicationResponseDto
 
+    @POST("dojo/{dojoId}/applications/{applicationId}/request-correction")
+    suspend fun requestCorrectionMasterApplication(
+        @Path("dojoId") dojoId: String,
+        @Path("applicationId") applicationId: String,
+        @Body request: RequestCorrectionRequestDto,
+    ): RejectApplicationResponseDto
+
     @GET("dojo/{dojoId}/students")
     suspend fun getMasterStudents(
         @Path("dojoId") dojoId: String,
@@ -387,6 +394,12 @@ interface KomsApiService {
         @Body request: UpdateMasterEventRequestDto,
     ): MasterEventItemDto
 
+    @GET("dojo/{dojoId}/events/{eventId}/registrations")
+    suspend fun getMasterEventRegistrations(
+        @Path("dojoId") dojoId: String,
+        @Path("eventId") eventId: String,
+    ): List<MasterEventRegistrationItemDto>
+
     @GET("dojo/{dojoId}/tournaments")
     suspend fun getMasterTournaments(@Path("dojoId") dojoId: String): List<MasterTournamentSummaryDto>
 
@@ -461,4 +474,145 @@ interface KomsApiService {
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20,
     ): PaginatedResponseDto<MasterAuditLogItemDto>
+
+    // --- SENIOR INSTRUCTOR PORTAL (Phase 5 — Zero Automatic Privileges) ---
+
+    @GET("senior/dashboard")
+    suspend fun getSeniorDashboard(@Query("dojoId") dojoId: String? = null): SeniorDashboardDto
+
+    @GET("senior/applications")
+    suspend fun getSeniorApplications(
+        @Query("dojoId") dojoId: String? = null,
+        @Query("status") status: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<MasterApplicationItemDto>
+
+    @POST("senior/applications/{applicationId}/approve")
+    suspend fun approveSeniorApplication(
+        @Path("applicationId") applicationId: String,
+        @Body request: ReviewApplicationRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): ApproveApplicationResponseDto
+
+    @POST("senior/applications/{applicationId}/request-correction")
+    suspend fun requestCorrectionSeniorApplication(
+        @Path("applicationId") applicationId: String,
+        @Body request: RequestCorrectionRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): RejectApplicationResponseDto
+
+    @GET("senior/students")
+    suspend fun getSeniorStudents(
+        @Query("dojoId") dojoId: String? = null,
+        @Query("q") query: String? = null,
+        @Query("status") status: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<MasterStudentSummaryDto>
+
+    @GET("senior/students/{membershipId}")
+    suspend fun getSeniorStudentDetail(
+        @Path("membershipId") membershipId: String,
+        @Query("dojoId") dojoId: String? = null,
+    ): SeniorStudentDetailDto
+
+    @GET("senior/attendance/sessions")
+    suspend fun getSeniorAttendanceSessions(
+        @Query("dojoId") dojoId: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<MasterAttendanceSessionDto>
+
+    @POST("senior/attendance/sessions")
+    suspend fun createSeniorAttendanceSession(
+        @Body request: CreateAttendanceSessionRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): MasterAttendanceSessionDto
+
+    @GET("senior/attendance/sessions/{sessionId}")
+    suspend fun getSeniorAttendanceSessionDetail(
+        @Path("sessionId") sessionId: String,
+        @Query("dojoId") dojoId: String? = null,
+    ): AttendanceSessionDetailDto
+
+    @POST("senior/attendance/sessions/{sessionId}/mark")
+    suspend fun markSeniorAttendance(
+        @Path("sessionId") sessionId: String,
+        @Body request: BulkMarkAttendanceRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): SeniorMarkAttendanceResponseDto
+
+    @POST("senior/attendance/sessions/{sessionId}/qr-checkin")
+    suspend fun seniorQrCheckIn(
+        @Path("sessionId") sessionId: String,
+        @Body request: QrCheckInRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): QrCheckInResponseDto
+
+    @GET("senior/fees/assessments")
+    suspend fun getSeniorFeeAssessments(
+        @Query("dojoId") dojoId: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): SeniorFeesOverviewDto
+
+    @POST("senior/fees/assessments")
+    suspend fun createSeniorFeeAssessment(
+        @Body request: CreateFeeAssessmentRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): SeniorFeeAssessmentCreatedDto
+
+    @POST("senior/fees/assessments/{assessmentId}/payments")
+    suspend fun recordSeniorFeePayment(
+        @Path("assessmentId") assessmentId: String,
+        @Body request: RecordManualPaymentRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): SeniorFeePaymentUpdatedDto
+
+    @GET("senior/gradings")
+    suspend fun getSeniorGradings(@Query("dojoId") dojoId: String? = null): SeniorGradingsOverviewDto
+
+    @POST("senior/gradings")
+    suspend fun recordSeniorGrading(
+        @Body request: RecordGradingRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): SeniorGradingRecordedDto
+
+    @GET("senior/events")
+    suspend fun getSeniorEvents(@Query("dojoId") dojoId: String? = null): List<MasterEventItemDto>
+
+    @GET("senior/events/{eventId}/registrations")
+    suspend fun getSeniorEventRegistrations(
+        @Path("eventId") eventId: String,
+        @Query("dojoId") dojoId: String? = null,
+    ): List<MasterEventRegistrationItemDto>
+
+    @GET("senior/tournaments")
+    suspend fun getSeniorTournaments(@Query("dojoId") dojoId: String? = null): List<MasterTournamentSummaryDto>
+
+    @GET("senior/tournaments/{tournamentId}")
+    suspend fun getSeniorTournamentDetail(
+        @Path("tournamentId") tournamentId: String,
+        @Query("dojoId") dojoId: String? = null,
+    ): MasterTournamentDetailDto
+
+    @POST("senior/tournaments/{tournamentId}/scores")
+    suspend fun submitSeniorJudgeScore(
+        @Path("tournamentId") tournamentId: String,
+        @Body request: SubmitJudgeScoreRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): SubmitJudgeScoreResponseDto
+
+    @GET("senior/announcements")
+    suspend fun getSeniorAnnouncements(@Query("dojoId") dojoId: String? = null): List<MasterAnnouncementItemDto>
+
+    @POST("senior/announcements")
+    suspend fun createSeniorAnnouncement(
+        @Body request: CreateMasterAnnouncementRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): SeniorAnnouncementCreatedDto
+
+    @GET("senior/settings")
+    suspend fun getSeniorDojoSettings(@Query("dojoId") dojoId: String? = null): MasterDojoSettingsDto
 }

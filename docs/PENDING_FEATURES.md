@@ -4,14 +4,7 @@
 
 ## 1. Incomplete Portals (Not Started)
 
-1. **Phase 5 — Senior Instructor Portal (`PortalRole.SENIOR`)**
-   - Current state: `KomsNavHost.kt` routes `SeniorPortal` to `ProtectedPortalGate` (`AuthenticatedPortalPlaceholder`).
-   - Missing:
-     - Backend `/api/v1/senior/*` (or permission-scoped delegated endpoints) enforcing explicit `senior_permission_grants` from `PORTALS.md` & `ROLE_PERMISSION_MATRIX.md` (`APPLICATION_VIEW`, `STUDENT_APPROVE`, `STUDENT_VIEW`, `ATTENDANCE_VIEW`, `ATTENDANCE_MARK`, `FEE_VIEW`, `FEE_RECORD`, `GRADING_VIEW`, `GRADING_RECORD`, `EVENT_MANAGE`, `TOURNAMENT_SCORE`, `ANNOUNCEMENT_PUBLISH`, `DOJO_SETTINGS_VIEW`).
-     - Immediate permission revocation checks on active sessions/UI.
-     - Android Senior Dashboard & dynamically permission-gated screens (attendance marking / QR check-in, fee recording if granted, grading if granted, judge scoring if assigned & granted `TOURNAMENT_SCORE`, etc.).
-
-2. **Phase 6 — Grand Master Portal (`PortalRole.GRAND_MASTER`)**
+1. **Phase 6 — Grand Master Portal (`PortalRole.GRAND_MASTER`)**
    - Current state: `KomsNavHost.kt` routes `GrandMasterPortal` to `ProtectedPortalGate` (`AuthenticatedPortalPlaceholder`).
    - Missing:
      - Organisation-wide dashboard, multi-dojo creation/activation, Master assignment & revocation endpoints/UI, cross-dojo analytics & reports, organisation karate style/grading policy administration, and organisation-wide audit log management.
