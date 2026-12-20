@@ -115,6 +115,54 @@ describe('AuthService', () => {
     expect(session.portalRole).toBe(PortalRole.SENIOR);
     expect(session.dojoId).toBe('dojo-1');
     expect(session.permissions).toEqual(['ATTENDANCE_MARK', 'ATTENDANCE_VIEW']);
+    expect(session.assignments[0].permissions).toEqual(['ATTENDANCE_MARK', 'ATTENDANCE_VIEW']);
+  });
+
+  it('isolates per-dojo permissions across multi-dojo SENIOR assignments', async () => {
+    const userId = '66666666-6666-4666-8666-666666666666';
+    mockTx.profile.findUnique.mockResolvedValue({
+      id: userId,
+      fullName: 'Multi-Dojo Senior',
+      email: 'senior-multi@koms.org',
+      phone: null,
+      isActive: true,
+    });
+    mockTx.userRoleAssignment.findMany.mockResolvedValue([
+      {
+        id: 'assign-dojo-a',
+        organisationId: 'org-1',
+        dojoId: 'dojo-a',
+        role: { code: 'SENIOR', hierarchyRank: 3 },
+        organisation: { id: 'org-1', name: 'KOMS India' },
+        dojo: { id: 'dojo-a', name: 'Dojo A', isActive: true },
+      },
+      {
+        id: 'assign-dojo-b',
+        organisationId: 'org-1',
+        dojoId: 'dojo-b',
+        role: { code: 'SENIOR', hierarchyRank: 3 },
+        organisation: { id: 'org-1', name: 'KOMS India' },
+        dojo: { id: 'dojo-b', name: 'Dojo B', isActive: true },
+      },
+    ]);
+    mockTx.seniorPermissionGrant.findMany.mockImplementation(({ where }: { where: { dojoId: string } }) => {
+      if (where.dojoId === 'dojo-a') {
+        return Promise.resolve([{ permission: { code: 'ATTENDANCE_VIEW' } }]);
+      }
+      if (where.dojoId === 'dojo-b') {
+        return Promise.resolve([
+          { permission: { code: 'FEE_VIEW' } },
+          { permission: { code: 'FEE_RECORD' } },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+
+    const session = await service.resolveAuthoritativeSession(userId);
+    expect(session.dojoId).toBe('dojo-a');
+    expect(session.permissions).toEqual(['ATTENDANCE_VIEW']);
+    expect(session.assignments[0].permissions).toEqual(['ATTENDANCE_VIEW']);
+    expect(session.assignments[1].permissions).toEqual(['FEE_RECORD', 'FEE_VIEW']);
   });
 
   it('rejects STUDENT role assignment if no ACTIVE membership exists', async () => {

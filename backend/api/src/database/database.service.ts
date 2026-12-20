@@ -27,11 +27,11 @@ export class DatabaseService {
         status: 'up',
         detail: 'PostgreSQL connectivity verified via Prisma',
       };
-    } catch (error) {
+    } catch {
       return {
         connected: false,
         status: 'down',
-        detail: error instanceof Error ? error.message : 'PostgreSQL connectivity check failed',
+        detail: 'PostgreSQL connectivity check failed',
       };
     }
   }

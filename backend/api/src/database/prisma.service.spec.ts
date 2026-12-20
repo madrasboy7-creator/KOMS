@@ -26,7 +26,7 @@ describe('DatabaseService & PrismaService', () => {
     expect(status.status).toBe('up');
   });
 
-  it('reports down when Prisma queryRaw throws', async () => {
+  it('reports down with a sanitised detail when Prisma queryRaw throws', async () => {
     const fakePrisma = {
       isConfigured: jest.fn().mockReturnValue(true),
       $queryRaw: jest.fn().mockRejectedValue(new Error('Connection refused')),
@@ -36,6 +36,7 @@ describe('DatabaseService & PrismaService', () => {
     const status = await databaseService.checkConnectivity();
     expect(status.connected).toBe(false);
     expect(status.status).toBe('down');
-    expect(status.detail).toContain('Connection refused');
+    expect(status.detail).toBe('PostgreSQL connectivity check failed');
+    expect(status.detail).not.toContain('Connection refused');
   });
 });

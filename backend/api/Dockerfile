@@ -11,7 +11,9 @@ RUN DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/koms" \
 
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src
-RUN npm run build && npm prune --omit=dev
+RUN npm run build \
+    && (test -f /app/dist/main.js || (echo "ERROR: Expected compiled entry point /app/dist/main.js not found" && find /app/dist -maxdepth 5 -type f -print && exit 1)) \
+    && npm prune --omit=dev
 
 FROM node:22-alpine AS runner
 WORKDIR /app
@@ -26,4 +28,4 @@ COPY --from=builder --chown=koms:koms /app/prisma ./prisma
 USER koms
 EXPOSE 3000
 
-CMD ["sh", "-c", "npm run prisma:migrate:deploy && node dist/main"]
+CMD ["sh", "-c", "npm run prisma:migrate:deploy && node dist/main.js"]

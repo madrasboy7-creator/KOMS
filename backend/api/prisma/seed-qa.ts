@@ -158,8 +158,8 @@ async function main() {
     }
 
     await prisma.$transaction(async (tx) => {
-      // Bypass RLS strictly inside this administrative CLI seed session
-      await tx.$executeRaw`SELECT set_config('app.portal_role', 'SYSTEM_ADMIN', true)`;
+      // This manual CLI script connects via the privileged DIRECT_URL (not koms_runtime).
+      // Do not set a non-existent RLS role; RLS helpers read koms.portal_role.
 
       // 1. Upsert QA User Profiles
       for (const idSpec of identities) {

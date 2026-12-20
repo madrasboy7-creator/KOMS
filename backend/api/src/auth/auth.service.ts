@@ -357,25 +357,31 @@ export class AuthService {
           );
         }
 
+        const now = new Date();
+        for (const assignment of validAssignments) {
+          if (assignment.portalRole === PortalRole.SENIOR && assignment.dojoId) {
+            const grants = await tx.seniorPermissionGrant.findMany({
+              where: {
+                organisationId: assignment.organisationId,
+                dojoId: assignment.dojoId,
+                seniorUserId: userId,
+                isActive: true,
+                revokedAt: null,
+                OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+              },
+              include: {
+                permission: { select: { code: true } },
+              },
+            });
+            assignment.permissions = [...new Set(grants.map((grant) => grant.permission.code))].sort();
+          }
+        }
+
         const primary = validAssignments[0];
         let permissions: string[] = [];
 
         if (primary.portalRole === PortalRole.SENIOR && primary.dojoId) {
-          const now = new Date();
-          const grants = await tx.seniorPermissionGrant.findMany({
-            where: {
-              organisationId: primary.organisationId,
-              dojoId: primary.dojoId,
-              seniorUserId: userId,
-              isActive: true,
-              revokedAt: null,
-              OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
-            },
-            include: {
-              permission: { select: { code: true } },
-            },
-          });
-          permissions = grants.map((grant) => grant.permission.code).sort();
+          permissions = primary.permissions ?? [];
         } else {
           const rolePermissions = await tx.rolePermission.findMany({
             where: {

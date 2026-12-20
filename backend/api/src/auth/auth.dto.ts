@@ -55,6 +55,8 @@ export interface RoleAssignmentSummary {
   dojoId: string | null;
   dojoName: string | null;
   hierarchyRank: number;
+  /** Per-dojo explicit non-inherited permissions (populated for SENIOR assignments). */
+  permissions?: string[];
 }
 
 export interface AuthUserSession {
