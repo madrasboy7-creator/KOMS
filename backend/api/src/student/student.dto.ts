@@ -97,6 +97,28 @@ export class StudentNotificationsQueryDto extends StudentPaginationQueryDto {
   unreadOnly = false;
 }
 
+export class RegisterDeviceTokenDto {
+  @ApiProperty({ enum: ['ANDROID', 'IOS', 'WEB'], example: 'ANDROID' })
+  @IsIn(['ANDROID', 'IOS', 'WEB'])
+  platform!: 'ANDROID' | 'IOS' | 'WEB';
+
+  @ApiProperty({ minLength: 10, maxLength: 4096 })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty({ message: 'FCM device token is required' })
+  @MaxLength(4096)
+  fcmToken!: string;
+}
+
+export class DeactivateDeviceTokenDto {
+  @ApiProperty({ minLength: 10, maxLength: 4096 })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty({ message: 'FCM device token is required' })
+  @MaxLength(4096)
+  fcmToken!: string;
+}
+
 export interface StudentBeltRankDto {
   id: string;
   name: string;
@@ -344,4 +366,95 @@ export interface StudentDashboardDto {
   totalOutstandingInr: string;
   unreadNotificationsCount: number;
   recentActivities: StudentRecentActivityDto[];
+}
+
+export interface StudentDojoDto {
+  dojoId: string;
+  organisationId: string;
+  organisationName: string;
+  name: string;
+  code: string;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  country: string;
+  timezone: string;
+  currencyCode: string;
+  attendanceGraceMinutes: number;
+  allowPublicRegistration: boolean;
+}
+
+export interface StudentFeeHistoryItemDto {
+  id: string;
+  assessmentId: string;
+  feeTypeName: string;
+  feeTypeCode: string;
+  billingPeriod: string;
+  previousStatus: string | null;
+  newStatus: string;
+  previousAmountReceivedInr: string | null;
+  newAmountReceivedInr: string;
+  deltaReceivedInr: string;
+  recordedByName: string;
+  reason: string | null;
+  recordedAt: string;
+}
+
+export interface StudentFeeReceiptDto {
+  receiptNumber: string;
+  historyId: string;
+  assessmentId: string;
+  feeTypeName: string;
+  billingPeriod: string;
+  currencyCode: 'INR';
+  amountPaidInr: string;
+  cumulativePaidInr: string;
+  status: string;
+  issuedByName: string;
+  notes: string | null;
+  issuedAt: string;
+}
+
+export interface StudentTournamentResultDto {
+  judgeCount: number;
+  droppedLowestScore: string;
+  droppedHighestScore: string;
+  finalScore: string;
+  placementRank: number | null;
+}
+
+export interface StudentTournamentParticipationDto {
+  participantId: string;
+  tournamentId: string;
+  tournamentTitle: string;
+  venue: string | null;
+  tournamentDate: string;
+  tournamentStatus: string;
+  categoryId: string;
+  categoryType: string;
+  kobudoEquipment: string | null;
+  divisionName: string;
+  seedNumber: number | null;
+  participationStatus: string;
+  scoresSubmittedCount: number;
+  result: StudentTournamentResultDto | null;
+}
+
+export interface StudentEventRegistrationDto {
+  registrationId: string;
+  eventId: string;
+  title: string;
+  eventType: string;
+  location: string | null;
+  startsAt: string;
+  endsAt: string;
+  status: string;
+  registeredAt: string;
+}
+
+export interface StudentDeviceTokenDto {
+  id: string;
+  platform: string;
+  isActive: boolean;
+  lastSeenAt: string;
 }

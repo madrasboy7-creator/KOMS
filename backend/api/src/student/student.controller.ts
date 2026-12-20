@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -16,14 +17,22 @@ import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PaginatedResponse } from '../public/public.dto';
 import {
+  DeactivateDeviceTokenDto,
+  RegisterDeviceTokenDto,
   StudentAchievementItemDto,
   StudentAchievementsQueryDto,
   StudentAnnouncementItemDto,
   StudentAttendanceQueryDto,
   StudentAttendanceResponseDto,
+  StudentAttendanceSummaryDto,
   StudentCertificateFileDto,
   StudentCertificateItemDto,
   StudentDashboardDto,
+  StudentDeviceTokenDto,
+  StudentDojoDto,
+  StudentEventRegistrationDto,
+  StudentFeeHistoryItemDto,
+  StudentFeeReceiptDto,
   StudentFeesResponseDto,
   StudentGradingResponseDto,
   StudentNotificationItemDto,
@@ -33,6 +42,7 @@ import {
   StudentProfileDto,
   StudentQrTokenDto,
   StudentQrVerificationDto,
+  StudentTournamentParticipationDto,
   UpdateStudentProfileDto,
   VerifyStudentQrDto,
 } from './student.dto';
@@ -67,6 +77,12 @@ export class StudentController {
     return this.studentService.updateProfile(user, dto);
   }
 
+  @Get('dojo')
+  @ApiOperation({ summary: 'Retrieve authenticated student assigned dojo details and operational settings' })
+  getDojo(@CurrentUser() user: AuthUserSession): Promise<StudentDojoDto> {
+    return this.studentService.getDojo(user);
+  }
+
   @Get('qr-id')
   @ApiOperation({ summary: 'Issue or refresh a short-lived signed Digital Student QR ID token' })
   getQrId(@CurrentUser() user: AuthUserSession): Promise<StudentQrTokenDto> {
@@ -90,6 +106,12 @@ export class StudentController {
     @Query() query: StudentAttendanceQueryDto,
   ): Promise<StudentAttendanceResponseDto> {
     return this.studentService.getAttendance(user, query);
+  }
+
+  @Get('attendance/summary')
+  @ApiOperation({ summary: 'Retrieve standalone monthly and overall student attendance summary (IST)' })
+  getAttendanceSummary(@CurrentUser() user: AuthUserSession): Promise<StudentAttendanceSummaryDto> {
+    return this.studentService.getAttendanceSummary(user);
   }
 
   @Get('gradings')
@@ -143,6 +165,36 @@ export class StudentController {
     return this.studentService.getFees(user, query);
   }
 
+  @Get('fees/history')
+  @ApiOperation({ summary: 'Retrieve student manual INR fee collection and waiver transaction history' })
+  getFeeHistory(
+    @CurrentUser() user: AuthUserSession,
+    @Query() query: StudentPaginationQueryDto,
+  ): Promise<PaginatedResponse<StudentFeeHistoryItemDto>> {
+    return this.studentService.getFeeHistory(user, query);
+  }
+
+  @Get('fees/receipts')
+  @ApiOperation({ summary: 'Retrieve student manual INR collection receipt records (zero payment gateway)' })
+  getFeeReceipts(
+    @CurrentUser() user: AuthUserSession,
+    @Query() query: StudentPaginationQueryDto,
+  ): Promise<PaginatedResponse<StudentFeeReceiptDto>> {
+    return this.studentService.getFeeReceipts(user, query);
+  }
+
+  @Get('tournaments')
+  @ApiOperation({ summary: 'Retrieve authenticated student tournament participations (Kata, Kumite, Kobudo) and 5-judge results' })
+  getTournaments(@CurrentUser() user: AuthUserSession): Promise<StudentTournamentParticipationDto[]> {
+    return this.studentService.getTournaments(user);
+  }
+
+  @Get('events')
+  @ApiOperation({ summary: 'Retrieve authenticated student dojo and public event registrations' })
+  getEvents(@CurrentUser() user: AuthUserSession): Promise<StudentEventRegistrationDto[]> {
+    return this.studentService.getEvents(user);
+  }
+
   @Get('announcements')
   @ApiOperation({ summary: 'Retrieve organisation and dojo announcements visible to the student' })
   getAnnouncements(
@@ -186,5 +238,24 @@ export class StudentController {
     @CurrentUser() user: AuthUserSession,
   ): Promise<{ updatedCount: number }> {
     return this.studentService.markAllNotificationsRead(user);
+  }
+
+  @Post('notifications/device-tokens')
+  @ApiOperation({ summary: 'Register or refresh an authenticated student FCM device token' })
+  registerDeviceToken(
+    @CurrentUser() user: AuthUserSession,
+    @Body() dto: RegisterDeviceTokenDto,
+  ): Promise<StudentDeviceTokenDto> {
+    return this.studentService.registerDeviceToken(user, dto);
+  }
+
+  @Delete('notifications/device-tokens')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Deactivate an FCM device token owned by the authenticated student' })
+  deactivateDeviceToken(
+    @CurrentUser() user: AuthUserSession,
+    @Body() dto: DeactivateDeviceTokenDto,
+  ): Promise<{ deactivatedCount: number }> {
+    return this.studentService.deactivateDeviceToken(user, dto);
   }
 }

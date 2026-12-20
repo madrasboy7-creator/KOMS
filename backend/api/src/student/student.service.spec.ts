@@ -1,4 +1,9 @@
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
@@ -36,6 +41,12 @@ describe('StudentService', () => {
       feeAssessment: { findMany: jest.fn() },
       announcement: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
       notification: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
+      auditLog: { create: jest.fn() },
+      dojo: { findUnique: jest.fn() },
+      feeRecordHistory: { count: jest.fn(), findMany: jest.fn() },
+      tournamentParticipant: { findMany: jest.fn() },
+      eventRegistration: { findMany: jest.fn() },
+      deviceToken: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     };
 
     mockTx.membership.findFirst.mockResolvedValue({
@@ -221,5 +232,155 @@ describe('StudentService', () => {
     await expect(
       service.markNotificationRead(studentSession, '66666666-6666-4666-8666-666666666666'),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('blocks suspended student profile (isActive = false) and writes audit log on profile update', async () => {
+    mockTx.membership.findFirst.mockResolvedValueOnce({
+      id: '44444444-4444-4444-8444-444444444444',
+      dojoId: studentSession.dojoId,
+      organisationId: studentSession.organisationId,
+      user: { isActive: false },
+    });
+    await expect(service.getProfile(studentSession)).rejects.toThrow(ForbiddenException);
+
+    stubMembershipProfile();
+    mockTx.profile.update.mockResolvedValue({ id: studentSession.userId });
+    await service.updateProfile(studentSession, { phone: '+919888877777' });
+    expect(mockTx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          actorRole: 'STUDENT',
+          action: 'STUDENT_PROFILE_UPDATED',
+        }),
+      }),
+    );
+  });
+
+  it('returns assigned dojo details and validates attendance date ranges', async () => {
+    mockTx.dojo.findUnique.mockResolvedValue({
+      id: studentSession.dojoId,
+      name: 'Chennai Honbu',
+      code: 'CHN-01',
+      address: '12 Anna Salai',
+      city: 'Chennai',
+      state: 'Tamil Nadu',
+      country: 'India',
+      organisation: { id: studentSession.organisationId, name: 'KOMS India' },
+      settings: { timezone: 'Asia/Kolkata', currencyCode: 'INR', attendanceGraceMinutes: 15, allowPublicRegistration: true },
+    });
+
+    const dojo = await service.getDojo(studentSession);
+    expect(dojo.code).toBe('CHN-01');
+    expect(dojo.currencyCode).toBe('INR');
+
+    await expect(
+      service.getAttendance(studentSession, { page: 1, limit: 20, from: '2026-12-31', to: '2026-12-01' }),
+    ).rejects.toThrow(BadRequestException);
+
+    mockTx.attendanceRecord.findMany.mockResolvedValue([
+      { status: 'PRESENT', session: { sessionDate: new Date('2026-12-10T00:00:00Z') } },
+    ]);
+    const summary = await service.getAttendanceSummary(studentSession);
+    expect(summary.attendancePercentage).toBe(100);
+  });
+
+  it('returns fee collection history and manual INR receipts without payment gateway', async () => {
+    mockTx.feeRecordHistory.count.mockResolvedValue(1);
+    mockTx.feeRecordHistory.findMany.mockResolvedValue([
+      {
+        id: 'hist-111111',
+        feeAssessmentId: 'fee-222222',
+        previousStatus: 'PENDING',
+        newStatus: 'PARTIAL',
+        previousAmountReceivedInr: '0.00',
+        newAmountReceivedInr: '500.00',
+        deltaReceivedInr: '500.00',
+        reason: 'Manual receipt #12',
+        recordedAt: new Date('2026-12-15T10:00:00Z'),
+        recordedBy: { fullName: 'Sensei Arun' },
+        feeAssessment: {
+          id: 'fee-222222',
+          billingPeriod: '2026-12',
+          feeType: { name: 'Monthly Tuition', code: 'MONTHLY' },
+        },
+      },
+    ]);
+
+    const hist = await service.getFeeHistory(studentSession, { page: 1, limit: 20 });
+    expect(hist.items).toHaveLength(1);
+    expect(hist.items[0].deltaReceivedInr).toBe('500.00');
+
+    const rcpts = await service.getFeeReceipts(studentSession, { page: 1, limit: 20 });
+    expect(rcpts.items).toHaveLength(1);
+    expect(rcpts.items[0].receiptNumber).toBe('RCPT-FEE-22-HIST-1');
+    expect(rcpts.items[0].currencyCode).toBe('INR');
+  });
+
+  it('returns student tournament and event records and manages FCM device tokens', async () => {
+    mockTx.tournamentParticipant.findMany.mockResolvedValue([
+      {
+        id: 'tp-1',
+        categoryId: 'cat-1',
+        seedNumber: 2,
+        status: 'REGISTERED',
+        category: {
+          categoryType: 'KOBUDO',
+          kobudoEquipment: 'BO',
+          divisionName: 'Senior Bo Kata',
+          tournament: {
+            id: 'tour-1',
+            title: 'Chennai Open',
+            venue: 'Honbu Arena',
+            tournamentDate: new Date('2026-12-28T00:00:00Z'),
+            status: 'ACTIVE',
+          },
+        },
+        scores: [{ id: 's1' }, { id: 's2' }],
+        result: null,
+      },
+    ]);
+    mockTx.eventRegistration.findMany.mockResolvedValue([
+      {
+        id: 'er-1',
+        status: 'REGISTERED',
+        registeredAt: new Date('2026-12-18T05:00:00Z'),
+        event: {
+          id: 'ev-1',
+          title: 'Winter Gasshuku',
+          eventType: 'SEMINAR',
+          location: 'Chennai Honbu',
+          startsAt: new Date('2026-12-22T09:00:00Z'),
+          endsAt: new Date('2026-12-22T17:00:00Z'),
+        },
+      },
+    ]);
+
+    const tours = await service.getTournaments(studentSession);
+    expect(tours).toHaveLength(1);
+    expect(tours[0].categoryType).toBe('KOBUDO');
+    expect(tours[0].kobudoEquipment).toBe('BO');
+
+    const events = await service.getEvents(studentSession);
+    expect(events).toHaveLength(1);
+    expect(events[0].title).toBe('Winter Gasshuku');
+
+    mockTx.deviceToken.findUnique.mockResolvedValue(null);
+    mockTx.deviceToken.create.mockResolvedValue({
+      id: 'dt-1',
+      platform: 'ANDROID',
+      isActive: true,
+      lastSeenAt: new Date('2026-12-20T05:00:00Z'),
+    });
+    const registered = await service.registerDeviceToken(studentSession, {
+      platform: 'ANDROID',
+      fcmToken: 'fcm-token-android-device-001',
+    });
+    expect(registered.platform).toBe('ANDROID');
+
+    mockTx.deviceToken.updateMany.mockResolvedValue({ count: 1 });
+    const deactivated = await service.deactivateDeviceToken(studentSession, {
+      fcmToken: 'fcm-token-android-device-001',
+    });
+    expect(deactivated.deactivatedCount).toBe(1);
   });
 });

@@ -25,20 +25,28 @@ describe('Phase 3 Student Portal API (e2e)', () => {
     getDashboard: jest.fn(),
     getProfile: jest.fn(),
     updateProfile: jest.fn(),
+    getDojo: jest.fn(),
     getQrId: jest.fn(),
     verifyQrId: jest.fn(),
     getAttendance: jest.fn(),
+    getAttendanceSummary: jest.fn(),
     getGradings: jest.fn(),
     getAchievements: jest.fn(),
     getCertificates: jest.fn(),
     getCertificateDetail: jest.fn(),
     getCertificateFile: jest.fn(),
     getFees: jest.fn(),
+    getFeeHistory: jest.fn(),
+    getFeeReceipts: jest.fn(),
+    getTournaments: jest.fn(),
+    getEvents: jest.fn(),
     getAnnouncements: jest.fn(),
     getAnnouncementDetail: jest.fn(),
     getNotifications: jest.fn(),
     markNotificationRead: jest.fn(),
     markAllNotificationsRead: jest.fn(),
+    registerDeviceToken: jest.fn(),
+    deactivateDeviceToken: jest.fn(),
   };
 
   const mockPrismaService = {
@@ -163,5 +171,78 @@ describe('Phase 3 Student Portal API (e2e)', () => {
 
     expect(response.body.summary.currencyCode).toBe('INR');
     expect(response.body.summary.totalAssessedInr).toBe('1500.00');
+  });
+
+  it('serves student dojo, fee receipts, tournaments, and device-token registration', async () => {
+    mockAuthService.verifyAccessToken.mockResolvedValue({ userId: 'student-1' });
+    mockAuthService.resolveAuthoritativeSession.mockResolvedValue({
+      userId: 'student-1',
+      fullName: 'Student Aarav',
+      email: 'aarav@koms.org',
+      phone: '+919876543210',
+      portalRole: PortalRole.STUDENT,
+      organisationId: 'org-1',
+      organisationName: 'KOMS',
+      dojoId: 'dojo-1',
+      dojoName: 'Honbu',
+      permissions: [],
+      assignments: [],
+    });
+    mockStudentService.getDojo.mockResolvedValue({
+      dojoId: 'dojo-1',
+      organisationId: 'org-1',
+      organisationName: 'KOMS',
+      name: 'Honbu',
+      code: 'CHN-01',
+      address: '12 Anna Salai',
+      city: 'Chennai',
+      state: 'TN',
+      country: 'India',
+      timezone: 'Asia/Kolkata',
+      currencyCode: 'INR',
+      attendanceGraceMinutes: 15,
+      allowPublicRegistration: true,
+    });
+    mockStudentService.getFeeReceipts.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 20,
+      total: 0,
+      hasMore: false,
+    });
+    mockStudentService.getTournaments.mockResolvedValue([]);
+    mockStudentService.registerDeviceToken.mockResolvedValue({
+      id: 'dt-1',
+      platform: 'ANDROID',
+      isActive: true,
+      lastSeenAt: '2026-12-20T05:00:00.000Z',
+    });
+
+    await request(app.getHttpServer())
+      .get('/api/v1/student/dojo')
+      .set('Authorization', 'Bearer student-token')
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/student/fees/receipts')
+      .set('Authorization', 'Bearer student-token')
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/student/tournaments')
+      .set('Authorization', 'Bearer student-token')
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/student/notifications/device-tokens')
+      .set('Authorization', 'Bearer student-token')
+      .send({ platform: 'ANDROID', fcmToken: '' })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/student/notifications/device-tokens')
+      .set('Authorization', 'Bearer student-token')
+      .send({ platform: 'ANDROID', fcmToken: 'valid-fcm-token-12345' })
+      .expect(201);
   });
 });

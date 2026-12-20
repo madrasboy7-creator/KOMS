@@ -29,8 +29,8 @@ Only features verified directly in code, build outputs, test runs, or live HTTP 
   - `LoginScreen.kt` / `LoginViewModel.kt`, `KomsRootViewModel.kt`, `PortalDestinationResolver` (`KomsRoute.kt`).
   - `PublicHomeScreen`, `DojoDirectoryScreen`, `DojoDetailsScreen`, `PublicEventsScreen`, `EventDetailsScreen`, `PublicTournamentsScreen`, `TournamentDetailsScreen`, `StudentRegistrationScreen` (creates pending application only, zero auto-STUDENT promotion), `RegistrationConfirmationScreen`.
 
-## 3. Phase 3 — Student Portal
-- **Backend Student APIs**: `/api/v1/student/*` (`dashboard`, `profile` read & permitted email/phone patch, `qr-id`, `qr-id/verify`, `attendance`, `gradings`, `achievements`, `certificates`, `fees`, `announcements`, `notifications`).
+## 3. Phase 3 & Phase 6 — Student Portal & Backend/DB Hardening
+- **Backend Student APIs (`/api/v1/student/*`)**: `dashboard`, `profile` read & audited `phone`/`email` patch, `dojo` (assigned dojo + settings), `qr-id`, `qr-id/verify`, `attendance` & standalone `attendance/summary` (`Asia/Kolkata` IST date handling + `from <= to` validation), `gradings`, `achievements`, `certificates` & signed download metadata, `fees`, `fees/history`, & `fees/receipts` (paise-exact INR math, zero payment gateway), `tournaments` (Kata/Kumite/Kobudo + 5-judge results), `events`, `announcements`, `notifications`, and `notifications/device-tokens` (`POST`/`DELETE` FCM token lifecycle), all enforced with `Profile.isActive` + `Membership.status = 'ACTIVE'` + PostgreSQL RLS.
 - **Android Student UI & Caching**:
   - `StudentDashboardScreen`, `StudentProfileScreen`, `StudentQrIdScreen` (HMAC token + ZXing `QrCodeImage`), `StudentAttendanceScreen`, `StudentGradingsScreen`, `StudentAchievementsScreen`, `StudentCertificatesScreen` & `CertificatePreviewScreen`, `StudentFeesScreen` (manual INR display, no payment gateway), `StudentAnnouncementsScreen`, `StudentNotificationsScreen`.
   - Room `v3` user-partitioned cache (`StudentCacheDao`) cleared on logout/expiry/account switch.

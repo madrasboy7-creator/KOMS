@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -13,6 +14,8 @@ import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
 import { PaginatedResponse } from '../public/public.dto';
 import {
+  DeactivateDeviceTokenDto,
+  RegisterDeviceTokenDto,
   StudentAchievementItemDto,
   StudentAchievementsQueryDto,
   StudentAnnouncementItemDto,
@@ -24,7 +27,12 @@ import {
   StudentCertificateFileDto,
   StudentCertificateItemDto,
   StudentDashboardDto,
+  StudentDeviceTokenDto,
+  StudentDojoDto,
+  StudentEventRegistrationDto,
   StudentFeeAssessmentDto,
+  StudentFeeHistoryItemDto,
+  StudentFeeReceiptDto,
   StudentFeesResponseDto,
   StudentGradingRecordDto,
   StudentGradingResponseDto,
@@ -37,6 +45,7 @@ import {
   StudentQrTokenDto,
   StudentQrVerificationDto,
   StudentRecentActivityDto,
+  StudentTournamentParticipationDto,
   UpdateStudentProfileDto,
   VerifyStudentQrDto,
 } from './student.dto';
@@ -53,6 +62,7 @@ interface QrPayload {
 }
 
 const QR_TTL_SECONDS = 15 * 60;
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 
 @Injectable()
 export class StudentService {
@@ -60,6 +70,23 @@ export class StudentService {
     private readonly prismaService: PrismaService,
     private readonly configService: ConfigService,
   ) {}
+
+  private toPaise(amountStr: string): number {
+    const parsed = Number(amountStr);
+    return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
+  }
+
+  private formatPaise(paise: number): string {
+    return (paise / 100).toFixed(2);
+  }
+
+  private formatIstDate(date: Date): string {
+    return new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+  }
+
+  private formatIstMonth(date: Date): string {
+    return new Date(date.getTime() + IST_OFFSET_MS).toISOString().slice(0, 7);
+  }
 
   private ensureConfigured(): void {
     if (!this.prismaService.isConfigured()) {
@@ -100,10 +127,11 @@ export class StudentService {
             organisationId: session.organisationId,
             dojoId: session.dojoId!,
             status: 'ACTIVE',
+            user: { isActive: true },
           },
-          select: { id: true, dojoId: true, organisationId: true },
+          select: { id: true, dojoId: true, organisationId: true, user: { select: { isActive: true } } },
         });
-        if (!membership) {
+        if (!membership || membership.user?.isActive === false) {
           throw new ForbiddenException(
             'Your student membership is not active. Please contact your Dojo Master.',
           );
@@ -340,7 +368,7 @@ export class StudentService {
     dto: UpdateStudentProfileDto,
   ): Promise<StudentProfileDto> {
     try {
-      await this.withStudentContext(session, async (tx) => {
+      await this.withStudentContext(session, async (tx, membershipId, dojoId, orgId) => {
         const updates: Prisma.ProfileUpdateInput = {};
         if (dto.phone !== undefined) {
           updates.phone = dto.phone;
@@ -353,6 +381,21 @@ export class StudentService {
             where: { id: session.userId },
             data: updates,
           });
+          await tx.auditLog.create({
+            data: {
+              organisationId: orgId,
+              dojoId,
+              actorUserId: session.userId,
+              actorRole: 'STUDENT',
+              action: 'STUDENT_PROFILE_UPDATED',
+              entityType: 'profiles',
+              entityId: session.userId,
+              metadata: {
+                membershipId,
+                updatedFields: Object.keys(updates),
+              },
+            },
+          });
         }
       });
     } catch (error) {
@@ -363,6 +406,36 @@ export class StudentService {
     }
 
     return this.getProfile(session);
+  }
+
+  async getDojo(session: AuthUserSession): Promise<StudentDojoDto> {
+    return this.withStudentContext(session, async (tx, _membershipId, dojoId) => {
+      const dojo = await tx.dojo.findUnique({
+        where: { id: dojoId },
+        include: {
+          organisation: { select: { id: true, name: true } },
+          settings: true,
+        },
+      });
+      if (!dojo) {
+        throw new NotFoundException('Assigned dojo not found');
+      }
+      return {
+        dojoId: dojo.id,
+        organisationId: dojo.organisation.id,
+        organisationName: dojo.organisation.name,
+        name: dojo.name,
+        code: dojo.code,
+        address: dojo.address,
+        city: dojo.city,
+        state: dojo.state,
+        country: dojo.country,
+        timezone: dojo.settings?.timezone ?? 'Asia/Kolkata',
+        currencyCode: dojo.settings?.currencyCode ?? 'INR',
+        attendanceGraceMinutes: dojo.settings?.attendanceGraceMinutes ?? 15,
+        allowPublicRegistration: dojo.settings?.allowPublicRegistration ?? true,
+      };
+    });
   }
 
   async getQrId(session: AuthUserSession): Promise<StudentQrTokenDto> {
@@ -480,6 +553,10 @@ export class StudentService {
     session: AuthUserSession,
     query: StudentAttendanceQueryDto,
   ): Promise<StudentAttendanceResponseDto> {
+    if (query.from && query.to && query.from.slice(0, 10) > query.to.slice(0, 10)) {
+      throw new BadRequestException('Invalid date filter: from date must not exceed to date');
+    }
+
     return this.withStudentContext(session, async (tx, membershipId) => {
       const allRecords = await tx.attendanceRecord.findMany({
         where: { membershipId },
@@ -506,17 +583,19 @@ export class StudentService {
       }
       if (query.month) {
         filtered = filtered.filter((r) =>
-          r.session.sessionDate.toISOString().slice(0, 7) === query.month,
+          this.formatIstMonth(r.session.sessionDate) === query.month,
         );
       }
       if (query.from) {
+        const fromStr = query.from.slice(0, 10);
         filtered = filtered.filter(
-          (r) => r.session.sessionDate.toISOString().slice(0, 10) >= query.from!,
+          (r) => this.formatIstDate(r.session.sessionDate) >= fromStr,
         );
       }
       if (query.to) {
+        const toStr = query.to.slice(0, 10);
         filtered = filtered.filter(
-          (r) => r.session.sessionDate.toISOString().slice(0, 10) <= query.to!,
+          (r) => this.formatIstDate(r.session.sessionDate) <= toStr,
         );
       }
 
@@ -525,7 +604,7 @@ export class StudentService {
       const paged = filtered.slice(skip, skip + query.limit).map<StudentAttendanceRecordDto>((r) => ({
         id: r.id,
         sessionId: r.session.id,
-        sessionDate: r.session.sessionDate.toISOString().slice(0, 10),
+        sessionDate: this.formatIstDate(r.session.sessionDate),
         sessionTitle: r.session.sessionTitle,
         startTime: r.session.startTime,
         endTime: r.session.endTime,
@@ -543,6 +622,17 @@ export class StudentService {
         total,
         hasMore: skip + paged.length < total,
       };
+    });
+  }
+
+  async getAttendanceSummary(session: AuthUserSession): Promise<StudentAttendanceSummaryDto> {
+    return this.withStudentContext(session, async (tx, membershipId) => {
+      const allRecords = await tx.attendanceRecord.findMany({
+        where: { membershipId },
+        include: { session: { select: { sessionDate: true } } },
+        orderBy: [{ session: { sessionDate: 'desc' } }, { recordedAt: 'desc' }],
+      });
+      return this.buildAttendanceSummary(allRecords);
     });
   }
 
@@ -778,20 +868,20 @@ export class StudentService {
         orderBy: [{ dueDate: 'desc' }, { createdAt: 'desc' }],
       });
 
-      const totalAssessed = allAssessments.reduce((sum, item) => sum + Number(item.amountDueInr), 0);
-      const totalPaid = allAssessments.reduce((sum, item) => sum + Number(item.amountReceivedInr), 0);
-      const totalOutstanding = allAssessments.reduce(
-        (sum, item) => sum + Number(item.outstandingBalanceInr),
+      const totalAssessedPaise = allAssessments.reduce((sum, item) => sum + this.toPaise(item.amountDueInr.toString()), 0);
+      const totalPaidPaise = allAssessments.reduce((sum, item) => sum + this.toPaise(item.amountReceivedInr.toString()), 0);
+      const totalOutstandingPaise = allAssessments.reduce(
+        (sum, item) => sum + this.toPaise(item.outstandingBalanceInr.toString()),
         0,
       );
       const pendingCount = allAssessments.filter(
         (item) => item.status === 'PENDING' || item.status === 'PARTIAL',
       ).length;
       const latestPaid = allAssessments
-        .filter((item) => Number(item.amountReceivedInr) > 0)
+        .filter((item) => this.toPaise(item.amountReceivedInr.toString()) > 0)
         .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0];
 
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = this.formatIstDate(new Date());
       const skip = (query.page - 1) * query.limit;
       const paged = allAssessments.slice(skip, skip + query.limit).map<StudentFeeAssessmentDto>((item) => {
         const dueDateStr = item.dueDate.toISOString().slice(0, 10);
@@ -805,9 +895,9 @@ export class StudentService {
           billingPeriodStart: item.billingPeriodStart.toISOString().slice(0, 10),
           billingPeriodEnd: item.billingPeriodEnd.toISOString().slice(0, 10),
           currencyCode: item.currencyCode,
-          amountDueInr: Number(item.amountDueInr).toFixed(2),
-          amountReceivedInr: Number(item.amountReceivedInr).toFixed(2),
-          outstandingBalanceInr: Number(item.outstandingBalanceInr).toFixed(2),
+          amountDueInr: this.formatPaise(this.toPaise(item.amountDueInr.toString())),
+          amountReceivedInr: this.formatPaise(this.toPaise(item.amountReceivedInr.toString())),
+          outstandingBalanceInr: this.formatPaise(this.toPaise(item.outstandingBalanceInr.toString())),
           status: item.status,
           dueDate: dueDateStr,
           isOverdue: isPendingOrPartial && dueDateStr < todayStr,
@@ -819,9 +909,9 @@ export class StudentService {
       return {
         summary: {
           currencyCode: 'INR',
-          totalAssessedInr: totalAssessed.toFixed(2),
-          totalPaidInr: totalPaid.toFixed(2),
-          totalOutstandingInr: totalOutstanding.toFixed(2),
+          totalAssessedInr: this.formatPaise(totalAssessedPaise),
+          totalPaidInr: this.formatPaise(totalPaidPaise),
+          totalOutstandingInr: this.formatPaise(totalOutstandingPaise),
           pendingCount,
           latestPaymentDate: latestPaid ? latestPaid.updatedAt.toISOString() : null,
         },
@@ -831,6 +921,188 @@ export class StudentService {
         total: allAssessments.length,
         hasMore: skip + paged.length < allAssessments.length,
       };
+    });
+  }
+
+  async getFeeHistory(
+    session: AuthUserSession,
+    query: StudentPaginationQueryDto,
+  ): Promise<PaginatedResponse<StudentFeeHistoryItemDto>> {
+    return this.withStudentContext(session, async (tx, membershipId, dojoId) => {
+      const where: Prisma.FeeRecordHistoryWhereInput = {
+        dojoId,
+        feeAssessment: { membershipId },
+      };
+      const skip = (query.page - 1) * query.limit;
+      const [total, rows] = await Promise.all([
+        tx.feeRecordHistory.count({ where }),
+        tx.feeRecordHistory.findMany({
+          where,
+          include: {
+            feeAssessment: {
+              select: {
+                id: true,
+                billingPeriod: true,
+                feeType: { select: { name: true, code: true } },
+              },
+            },
+            recordedBy: { select: { fullName: true } },
+          },
+          orderBy: { recordedAt: 'desc' },
+          skip,
+          take: query.limit,
+        }),
+      ]);
+
+      return {
+        items: rows.map((h) => ({
+          id: h.id,
+          assessmentId: h.feeAssessmentId,
+          feeTypeName: h.feeAssessment.feeType.name,
+          feeTypeCode: h.feeAssessment.feeType.code,
+          billingPeriod: h.feeAssessment.billingPeriod,
+          previousStatus: h.previousStatus,
+          newStatus: h.newStatus,
+          previousAmountReceivedInr:
+            h.previousAmountReceivedInr !== null
+              ? this.formatPaise(this.toPaise(h.previousAmountReceivedInr.toString()))
+              : null,
+          newAmountReceivedInr: this.formatPaise(this.toPaise(h.newAmountReceivedInr.toString())),
+          deltaReceivedInr: this.formatPaise(this.toPaise(h.deltaReceivedInr.toString())),
+          recordedByName: h.recordedBy.fullName,
+          reason: h.reason,
+          recordedAt: h.recordedAt.toISOString(),
+        })),
+        page: query.page,
+        limit: query.limit,
+        total,
+        hasMore: skip + rows.length < total,
+      };
+    });
+  }
+
+  async getFeeReceipts(
+    session: AuthUserSession,
+    query: StudentPaginationQueryDto,
+  ): Promise<PaginatedResponse<StudentFeeReceiptDto>> {
+    return this.withStudentContext(session, async (tx, membershipId, dojoId) => {
+      const where: Prisma.FeeRecordHistoryWhereInput = {
+        dojoId,
+        feeAssessment: { membershipId },
+        OR: [{ deltaReceivedInr: { gt: 0 } }, { newStatus: 'WAIVED' }],
+      };
+      const skip = (query.page - 1) * query.limit;
+      const [total, rows] = await Promise.all([
+        tx.feeRecordHistory.count({ where }),
+        tx.feeRecordHistory.findMany({
+          where,
+          include: {
+            feeAssessment: {
+              select: {
+                id: true,
+                billingPeriod: true,
+                feeType: { select: { name: true } },
+              },
+            },
+            recordedBy: { select: { fullName: true } },
+          },
+          orderBy: { recordedAt: 'desc' },
+          skip,
+          take: query.limit,
+        }),
+      ]);
+
+      return {
+        items: rows.map((h) => ({
+          receiptNumber: `RCPT-${h.feeAssessmentId.slice(0, 6).toUpperCase()}-${h.id.slice(0, 6).toUpperCase()}`,
+          historyId: h.id,
+          assessmentId: h.feeAssessmentId,
+          feeTypeName: h.feeAssessment.feeType.name,
+          billingPeriod: h.feeAssessment.billingPeriod,
+          currencyCode: 'INR' as const,
+          amountPaidInr: this.formatPaise(this.toPaise(h.deltaReceivedInr.toString())),
+          cumulativePaidInr: this.formatPaise(this.toPaise(h.newAmountReceivedInr.toString())),
+          status: h.newStatus,
+          issuedByName: h.recordedBy.fullName,
+          notes: h.reason,
+          issuedAt: h.recordedAt.toISOString(),
+        })),
+        page: query.page,
+        limit: query.limit,
+        total,
+        hasMore: skip + rows.length < total,
+      };
+    });
+  }
+
+  async getTournaments(session: AuthUserSession): Promise<StudentTournamentParticipationDto[]> {
+    return this.withStudentContext(session, async (tx, membershipId, dojoId) => {
+      const rows = await tx.tournamentParticipant.findMany({
+        where: { membershipId, dojoId },
+        include: {
+          category: {
+            include: {
+              tournament: {
+                select: { id: true, title: true, venue: true, tournamentDate: true, status: true },
+              },
+            },
+          },
+          scores: { select: { id: true } },
+          result: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      return rows.map((row) => ({
+        participantId: row.id,
+        tournamentId: row.category.tournament.id,
+        tournamentTitle: row.category.tournament.title,
+        venue: row.category.tournament.venue,
+        tournamentDate: row.category.tournament.tournamentDate.toISOString().slice(0, 10),
+        tournamentStatus: row.category.tournament.status,
+        categoryId: row.categoryId,
+        categoryType: row.category.categoryType,
+        kobudoEquipment: row.category.kobudoEquipment,
+        divisionName: row.category.divisionName,
+        seedNumber: row.seedNumber,
+        participationStatus: row.status,
+        scoresSubmittedCount: row.scores.length,
+        result: row.result
+          ? {
+              judgeCount: row.result.judgeCount,
+              droppedLowestScore: Number(row.result.droppedLowestScore).toFixed(2),
+              droppedHighestScore: Number(row.result.droppedHighestScore).toFixed(2),
+              finalScore: Number(row.result.finalScore).toFixed(2),
+              placementRank: row.result.placementRank,
+            }
+          : null,
+      }));
+    });
+  }
+
+  async getEvents(session: AuthUserSession): Promise<StudentEventRegistrationDto[]> {
+    return this.withStudentContext(session, async (tx, membershipId, dojoId) => {
+      const rows = await tx.eventRegistration.findMany({
+        where: { membershipId, dojoId },
+        include: {
+          event: {
+            select: { id: true, title: true, eventType: true, location: true, startsAt: true, endsAt: true },
+          },
+        },
+        orderBy: { registeredAt: 'desc' },
+      });
+
+      return rows.map((r) => ({
+        registrationId: r.id,
+        eventId: r.event.id,
+        title: r.event.title,
+        eventType: r.event.eventType,
+        location: r.event.location,
+        startsAt: r.event.startsAt.toISOString(),
+        endsAt: r.event.endsAt.toISOString(),
+        status: r.status,
+        registeredAt: r.registeredAt.toISOString(),
+      }));
     });
   }
 
@@ -1009,6 +1281,58 @@ export class StudentService {
     });
   }
 
+  async registerDeviceToken(
+    session: AuthUserSession,
+    dto: RegisterDeviceTokenDto,
+  ): Promise<StudentDeviceTokenDto> {
+    return this.withStudentContext(session, async (tx) => {
+      const now = new Date();
+      const existing = await tx.deviceToken.findUnique({
+        where: { fcmToken: dto.fcmToken },
+      });
+
+      const saved = existing
+        ? await tx.deviceToken.update({
+            where: { id: existing.id },
+            data: {
+              userId: session.userId,
+              platform: dto.platform,
+              isActive: true,
+              lastSeenAt: now,
+            },
+          })
+        : await tx.deviceToken.create({
+            data: {
+              userId: session.userId,
+              platform: dto.platform,
+              fcmToken: dto.fcmToken,
+              isActive: true,
+              lastSeenAt: now,
+            },
+          });
+
+      return {
+        id: saved.id,
+        platform: saved.platform,
+        isActive: saved.isActive,
+        lastSeenAt: saved.lastSeenAt.toISOString(),
+      };
+    });
+  }
+
+  async deactivateDeviceToken(
+    session: AuthUserSession,
+    dto: DeactivateDeviceTokenDto,
+  ): Promise<{ deactivatedCount: number }> {
+    return this.withStudentContext(session, async (tx) => {
+      const result = await tx.deviceToken.updateMany({
+        where: { userId: session.userId, fcmToken: dto.fcmToken, isActive: true },
+        data: { isActive: false },
+      });
+      return { deactivatedCount: result.count };
+    });
+  }
+
   private buildQrToken(profile: StudentProfileDto): StudentQrTokenDto {
     const secret = this.getQrSigningSecret();
     const nowSec = Math.floor(Date.now() / 1000);
@@ -1060,7 +1384,7 @@ export class StudentService {
     >();
 
     for (const r of records) {
-      const month = r.session.sessionDate.toISOString().slice(0, 7);
+      const month = this.formatIstMonth(r.session.sessionDate);
       const bucket = monthBuckets.get(month) ?? {
         present: 0,
         late: 0,
@@ -1117,7 +1441,7 @@ export class StudentService {
       lateCount,
       excusedCount,
       attendancePercentage,
-      latestAttendanceDate: records[0] ? records[0].session.sessionDate.toISOString().slice(0, 10) : null,
+      latestAttendanceDate: records[0] ? this.formatIstDate(records[0].session.sessionDate) : null,
       monthlyBreakdown,
     };
   }
