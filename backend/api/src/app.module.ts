@@ -6,6 +6,7 @@ import { RateLimitGuard } from './common/guards/rate-limit.guard';
 import { StructuredLogger } from './common/logging/structured-logger.service';
 import { validateEnvironment } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
+import { GrandMasterModule } from './grand-master/grand-master.module';
 import { HealthModule } from './health/health.module';
 import { MasterModule } from './master/master.module';
 import { PublicModule } from './public/public.module';
@@ -25,6 +26,7 @@ import { StudentModule } from './student/student.module';
     StudentModule,
     SeniorModule,
     MasterModule,
+    GrandMasterModule,
   ],
   providers: [
     StructuredLogger,

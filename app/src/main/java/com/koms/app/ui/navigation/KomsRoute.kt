@@ -176,6 +176,34 @@ sealed interface KomsRoute {
 
     @Serializable
     data class SeniorSettings(val dojoId: String) : KomsRoute
+
+    // Grand Master Portal sub-destinations (Authenticated GRAND_MASTER only)
+    @Serializable
+    data object GrandMasterOrganisation : KomsRoute
+
+    @Serializable
+    data object GrandMasterDojos : KomsRoute
+
+    @Serializable
+    data class GrandMasterDojoDetail(val dojoId: String) : KomsRoute
+
+    @Serializable
+    data object GrandMasterMasters : KomsRoute
+
+    @Serializable
+    data object GrandMasterAnalytics : KomsRoute
+
+    @Serializable
+    data object GrandMasterAnnouncements : KomsRoute
+
+    @Serializable
+    data object GrandMasterAuditLogs : KomsRoute
+
+    @Serializable
+    data object GrandMasterSettings : KomsRoute
+
+    @Serializable
+    data object GrandMasterProfile : KomsRoute
 }
 
 object PortalDestinationResolver {

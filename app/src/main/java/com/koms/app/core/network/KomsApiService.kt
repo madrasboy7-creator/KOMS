@@ -635,4 +635,140 @@ interface KomsApiService {
 
     @GET("senior/settings")
     suspend fun getSeniorDojoSettings(@Query("dojoId") dojoId: String? = null): MasterDojoSettingsDto
+
+    // --- GRAND MASTER PORTAL (Phase 6 — Organisation-level Authority) ---
+
+    @GET("grand-master/dashboard")
+    suspend fun getGrandMasterDashboard(): GmDashboardDto
+
+    @GET("grand-master/organisation")
+    suspend fun getGrandMasterOrganisation(): GmOrganisationDetailDto
+
+    @PATCH("grand-master/organisation")
+    suspend fun updateGrandMasterOrganisation(
+        @Body request: UpdateOrganisationRequestDto,
+    ): GmOrganisationDetailDto
+
+    @GET("grand-master/dojos")
+    suspend fun getGrandMasterDojos(
+        @Query("q") query: String? = null,
+        @Query("status") status: String = "all",
+        @Query("sort") sort: String = "name_asc",
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<GmDojoItemDto>
+
+    @POST("grand-master/dojos")
+    suspend fun createGrandMasterDojo(
+        @Body request: CreateGmDojoRequestDto,
+    ): GmDojoItemDto
+
+    @GET("grand-master/dojos/{dojoId}")
+    suspend fun getGrandMasterDojoDetail(
+        @Path("dojoId") dojoId: String,
+    ): GmDojoDetailDto
+
+    @PATCH("grand-master/dojos/{dojoId}")
+    suspend fun updateGrandMasterDojo(
+        @Path("dojoId") dojoId: String,
+        @Body request: UpdateGmDojoRequestDto,
+    ): GmDojoItemDto
+
+    @PATCH("grand-master/dojos/{dojoId}/status")
+    suspend fun updateGrandMasterDojoStatus(
+        @Path("dojoId") dojoId: String,
+        @Body request: UpdateGmDojoStatusRequestDto,
+    ): GmDojoStatusResponseDto
+
+    @GET("grand-master/masters")
+    suspend fun getGrandMasterMasters(
+        @Query("q") query: String? = null,
+        @Query("status") status: String = "active",
+        @Query("dojoId") dojoId: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<GmMasterAssignmentDto>
+
+    @GET("grand-master/masters/eligible")
+    suspend fun getGrandMasterEligibleUsers(
+        @Query("q") query: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<GmEligibleUserDto>
+
+    @POST("grand-master/master-assignments")
+    suspend fun createGrandMasterAssignment(
+        @Body request: CreateGmMasterAssignmentRequestDto,
+    ): GmMasterAssignmentResultDto
+
+    @PATCH("grand-master/master-assignments/{assignmentId}")
+    suspend fun reassignGrandMaster(
+        @Path("assignmentId") assignmentId: String,
+        @Body request: ReassignGmMasterRequestDto,
+    ): GmMasterAssignmentResultDto
+
+    @PATCH("grand-master/master-assignments/{assignmentId}/revoke")
+    suspend fun revokeGrandMasterAssignment(
+        @Path("assignmentId") assignmentId: String,
+        @Body request: RevokeGmMasterRequestDto,
+    ): GmMasterRevokeResultDto
+
+    @GET("grand-master/announcements")
+    suspend fun getGrandMasterAnnouncements(
+        @Query("status") status: String = "ALL",
+        @Query("q") query: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<GmAnnouncementDto>
+
+    @POST("grand-master/announcements")
+    suspend fun createGrandMasterAnnouncement(
+        @Body request: CreateGmAnnouncementRequestDto,
+    ): GmAnnouncementDto
+
+    @PATCH("grand-master/announcements/{announcementId}")
+    suspend fun updateGrandMasterAnnouncement(
+        @Path("announcementId") announcementId: String,
+        @Body request: UpdateGmAnnouncementRequestDto,
+    ): GmAnnouncementDto
+
+    @GET("grand-master/analytics/overview")
+    suspend fun getGrandMasterAnalyticsOverview(
+        @Query("dojoId") dojoId: String? = null,
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+    ): GmAnalyticsOverviewDto
+
+    @GET("grand-master/analytics/dojos")
+    suspend fun getGrandMasterAnalyticsDojos(): GmDojoAnalyticsListDto
+
+    @GET("grand-master/analytics/attendance")
+    suspend fun getGrandMasterAnalyticsAttendance(
+        @Query("dojoId") dojoId: String? = null,
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+    ): GmAttendanceAnalyticsDto
+
+    @GET("grand-master/analytics/fees")
+    suspend fun getGrandMasterAnalyticsFees(
+        @Query("dojoId") dojoId: String? = null,
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+    ): GmFeeSummaryDto
+
+    @GET("grand-master/audit-logs")
+    suspend fun getGrandMasterAuditLogs(
+        @Query("q") query: String? = null,
+        @Query("action") action: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<GmAuditLogItemDto>
+
+    @GET("grand-master/settings")
+    suspend fun getGrandMasterSettings(): GmSettingsResponseDto
+
+    @PATCH("grand-master/settings")
+    suspend fun updateGrandMasterSettings(
+        @Body request: UpdateGmSettingsRequestDto,
+    ): GmSettingsResponseDto
 }

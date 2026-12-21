@@ -35,6 +35,16 @@ import com.koms.app.domain.model.AuthenticatedSession
 import com.koms.app.domain.model.PortalRole
 import com.koms.app.domain.model.SessionState
 import com.koms.app.feature.auth.LoginScreen
+import com.koms.app.feature.grandmaster.analytics.GrandMasterAnalyticsScreen
+import com.koms.app.feature.grandmaster.announcements.GrandMasterAnnouncementsScreen
+import com.koms.app.feature.grandmaster.audit.GrandMasterAuditLogsScreen
+import com.koms.app.feature.grandmaster.dashboard.GrandMasterDashboardScreen
+import com.koms.app.feature.grandmaster.dojos.GrandMasterDojoDetailScreen
+import com.koms.app.feature.grandmaster.dojos.GrandMasterDojosScreen
+import com.koms.app.feature.grandmaster.masters.GrandMasterMastersScreen
+import com.koms.app.feature.grandmaster.organisation.GrandMasterOrganisationScreen
+import com.koms.app.feature.grandmaster.settings.GrandMasterProfileScreen
+import com.koms.app.feature.grandmaster.settings.GrandMasterSettingsScreen
 import com.koms.app.feature.masterportal.MasterAchievementsCertificatesScreen
 import com.koms.app.feature.masterportal.MasterAnnouncementsScreen
 import com.koms.app.feature.masterportal.MasterApplicationDetailScreen
@@ -840,17 +850,116 @@ fun KomsNavHost(
         }
 
         composable<KomsRoute.GrandMasterPortal> {
-            ProtectedPortalGate(
-                requiredRole = PortalRole.GRAND_MASTER,
+            ProtectedGrandMasterContent(
                 sessionState = uiState.sessionState,
                 navController = navController,
-                onSignOut = {
-                    viewModel.onEvent(KomsRootEvent.SignOutRequested)
-                    navigateToPublicRoot()
-                },
-            )
+            ) {
+                GrandMasterDashboardScreen(
+                    onNavigateToOrganisation = { navController.navigate(KomsRoute.GrandMasterOrganisation) },
+                    onNavigateToDojos = { navController.navigate(KomsRoute.GrandMasterDojos) },
+                    onNavigateToMasters = { navController.navigate(KomsRoute.GrandMasterMasters) },
+                    onNavigateToAnalytics = { navController.navigate(KomsRoute.GrandMasterAnalytics) },
+                    onNavigateToAnnouncements = { navController.navigate(KomsRoute.GrandMasterAnnouncements) },
+                    onNavigateToAuditLogs = { navController.navigate(KomsRoute.GrandMasterAuditLogs) },
+                    onNavigateToSettings = { navController.navigate(KomsRoute.GrandMasterSettings) },
+                    onNavigateToProfile = { navController.navigate(KomsRoute.GrandMasterProfile) },
+                    onSignOut = {
+                        viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                        navigateToPublicRoot()
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.GrandMasterOrganisation> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterOrganisationScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterDojos> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterDojosScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenDojoDetail = { dojoId ->
+                        navController.navigate(KomsRoute.GrandMasterDojoDetail(dojoId))
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.GrandMasterDojoDetail> { entry ->
+            val route = entry.toRoute<KomsRoute.GrandMasterDojoDetail>()
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterDojoDetailScreen(
+                    dojoId = route.dojoId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.GrandMasterMasters> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterMastersScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterAnalytics> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterAnalyticsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterAnnouncements> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterAnnouncementsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterAuditLogs> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterAuditLogsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterSettings> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterSettingsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterProfile> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) { session ->
+                GrandMasterProfileScreen(
+                    session = session,
+                    onNavigateBack = { navController.popBackStack() },
+                    onSignOut = {
+                        viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                        navigateToPublicRoot()
+                    },
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ProtectedGrandMasterContent(
+    sessionState: SessionState,
+    navController: NavHostController,
+    content: @Composable (AuthenticatedSession) -> Unit,
+) {
+    val authSession = sessionState as? SessionState.Authenticated
+    if (!sessionState.isAuthorisedFor(PortalRole.GRAND_MASTER) || authSession == null) {
+        LaunchedEffect(sessionState) {
+            navController.navigate(KomsRoute.PublicPortal) {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+        return
+    }
+    content(authSession.session)
 }
 
 @Composable

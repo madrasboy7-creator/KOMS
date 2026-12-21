@@ -1,6 +1,7 @@
 package com.koms.app.data.repository
 
 import com.koms.app.domain.repository.AuthRepository
+import com.koms.app.domain.repository.GrandMasterPortalRepository
 import com.koms.app.domain.repository.MasterPortalRepository
 import com.koms.app.domain.repository.PublicPortalRepository
 import com.koms.app.domain.repository.SeniorPortalRepository
@@ -33,4 +34,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindSeniorPortalRepository(impl: SeniorPortalRepositoryImpl): SeniorPortalRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindGrandMasterPortalRepository(impl: GrandMasterPortalRepositoryImpl): GrandMasterPortalRepository
 }

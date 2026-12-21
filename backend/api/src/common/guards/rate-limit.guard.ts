@@ -46,7 +46,8 @@ export class RateLimitGuard implements CanActivate {
     const isSensitiveRoute =
       path.includes('/auth/login') ||
       path.includes('/auth/forgot-password') ||
-      path.includes('/public/applications');
+      path.includes('/public/applications') ||
+      path.includes('/grand-master/master-assignments');
 
     const defaultMax = this.configService.get<number>('RATE_LIMIT_MAX_PER_MINUTE') ?? 120;
     const limit = isSensitiveRoute ? Math.min(defaultMax, 30) : defaultMax;
