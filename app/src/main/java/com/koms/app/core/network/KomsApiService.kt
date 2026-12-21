@@ -913,4 +913,12 @@ interface KomsApiService {
         @Path("dojoId") dojoId: String,
         @Body request: RegisterCandidateRequestDto,
     ): RegisterCandidateResponseDto
+
+    @GET("grand-master/onboarding/overview")
+    suspend fun getGmOnboardingOverview(): GmOnboardingOverviewDto
+
+    @POST("grand-master/onboarding/master-dojo")
+    suspend fun onboardGmMasterAndDojo(
+        @Body request: OnboardingMasterDojoRequestDto,
+    ): OnboardingMasterDojoResponseDto
 }

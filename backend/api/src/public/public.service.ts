@@ -55,7 +55,11 @@ export class PublicService {
           orderBy: { name: 'asc' },
         }),
         tx.dojo.findMany({
-          where: { isActive: true, organisation: { isActive: true } },
+          where: {
+            isActive: true,
+            approvalStatus: { in: ['APPROVED', 'PENDING'] },
+            organisation: { isActive: true },
+          },
           include: {
             organisation: {
               select: {
@@ -67,9 +71,20 @@ export class PublicService {
                 },
               },
             },
+            roleAssignments: {
+              where: { isActive: true, role: { code: RoleCode.MASTER } },
+              select: { user: { select: { fullName: true } } },
+              orderBy: { assignedAt: 'asc' as const },
+              take: 1,
+            },
+            instructors: {
+              where: { status: 'ACTIVE', isPrimary: true },
+              select: { fullName: true, beltRank: true, experienceYears: true },
+              take: 1,
+            },
           },
-          orderBy: { name: 'asc' },
-          take: 5,
+          orderBy: { createdAt: 'desc' },
+          take: 10,
         }),
         tx.event.findMany({
           where: { isPublic: true, endsAt: { gte: now } },

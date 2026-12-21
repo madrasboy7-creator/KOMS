@@ -349,3 +349,97 @@ export class RegisterCandidateAccountDto {
   @MaxLength(255)
   email?: string;
 }
+
+export class OnboardingMasterDojoDto {
+  @ApiProperty({ type: RegisterMasterAccountDto })
+  @ValidateNested()
+  @Type(() => RegisterMasterAccountDto)
+  master!: RegisterMasterAccountDto;
+
+  @ApiProperty({ example: 'Ranga Nagar Dojo' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  dojoName!: string;
+
+  @ApiPropertyOptional({ example: 'CHN-RNG' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  dojoCode?: string;
+
+  @ApiProperty({ type: [String], example: ['Saturday', 'Sunday'] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsIn(WEEKDAYS, { each: true })
+  classDays!: string[];
+
+  @ApiProperty({ example: 700 })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  entryFeeInr!: number;
+
+  @ApiProperty({ example: 200 })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  monthlyFeeInr!: number;
+
+  @ApiProperty({ example: 'https://maps.google.com/?q=13.0827,80.2707' })
+  @IsString()
+  @IsNotEmpty()
+  googleMapsUrl!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  address?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  area?: string;
+
+  @ApiPropertyOptional({ example: 'Chennai' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  city?: string;
+
+  @ApiProperty({ example: '8838343872' })
+  @IsString()
+  @Matches(/^[+0-9][0-9\s\-()]{6,28}$/)
+  @MaxLength(30)
+  contactNumber!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  coverImageUrl?: string;
+
+  @ApiPropertyOptional({ type: [DojoInstructorInputDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DojoInstructorInputDto)
+  additionalInstructors?: DojoInstructorInputDto[];
+}

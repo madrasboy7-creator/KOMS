@@ -209,6 +209,32 @@ sealed interface KomsRoute {
     data class GrandMasterDojoRegister(val masterUserId: String? = null) : KomsRoute
 
     @Serializable
+    data object GrandMasterOnboardingHub : KomsRoute
+
+    @Serializable
+    data object GrandMasterOnboardingWizard : KomsRoute
+
+    @Serializable
+    data class GrandMasterMasterDetail(
+        val userId: String,
+        val masterCode: String,
+        val fullName: String,
+        val email: String,
+        val phone: String? = null,
+        val beltRank: String? = null,
+        val experienceYears: Int? = null,
+        val age: Int? = null,
+        val professionalWork: String? = null,
+        val trainedUnder: String? = null,
+        val achievements: String? = null,
+        val approvalStatus: String = "PENDING",
+        val accountActive: Boolean = true,
+        val dojoId: String? = null,
+        val dojoName: String? = null,
+        val candidateCount: Int = 0,
+    ) : KomsRoute
+
+    @Serializable
     data object GrandMasterAnalytics : KomsRoute
 
     @Serializable

@@ -46,8 +46,12 @@ import com.koms.app.feature.grandmaster.dojos.GrandMasterDojoDetailScreen
 import com.koms.app.feature.grandmaster.dojos.GrandMasterDojoRegisterScreen
 import com.koms.app.feature.grandmaster.dojos.GrandMasterDojosScreen
 import com.koms.app.feature.grandmaster.events.GrandMasterEventsScreen
+import com.koms.app.core.network.GmOnboardingMasterItemDto
+import com.koms.app.feature.grandmaster.masters.GrandMasterMasterDetailScreen
 import com.koms.app.feature.grandmaster.masters.GrandMasterMasterRegisterScreen
 import com.koms.app.feature.grandmaster.masters.GrandMasterMastersScreen
+import com.koms.app.feature.grandmaster.masters.GrandMasterOnboardingHubScreen
+import com.koms.app.feature.grandmaster.masters.GrandMasterOnboardingWizardScreen
 import com.koms.app.feature.grandmaster.organisation.GrandMasterOrganisationScreen
 import com.koms.app.feature.grandmaster.settings.GrandMasterProfileScreen
 import com.koms.app.feature.grandmaster.settings.GrandMasterSettingsScreen
@@ -950,6 +954,7 @@ fun KomsNavHost(
                     onNavigateToTournaments = { navController.navigate(KomsRoute.GrandMasterTournaments) },
                     onNavigateToAuthorisations = { navController.navigate(KomsRoute.GrandMasterAuthorisations) },
                     onNavigateToDojoApprovals = { navController.navigate(KomsRoute.GrandMasterDojoApprovals) },
+                    onNavigateToOnboardingHub = { navController.navigate(KomsRoute.GrandMasterOnboardingHub) },
                     onSignOut = {
                         viewModel.onEvent(KomsRootEvent.SignOutRequested)
                         navigateToPublicRoot()
@@ -1012,6 +1017,97 @@ fun KomsNavHost(
                 GrandMasterDojoRegisterScreen(
                     preselectedMasterUserId = route.masterUserId,
                     onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.GrandMasterOnboardingHub> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterOnboardingHubScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onCreateMasterAccount = { navController.navigate(KomsRoute.GrandMasterOnboardingWizard) },
+                    onOpenMasterDetail = { m ->
+                        navController.navigate(
+                            KomsRoute.GrandMasterMasterDetail(
+                                userId = m.userId,
+                                masterCode = m.masterCode,
+                                fullName = m.fullName,
+                                email = m.email,
+                                phone = m.phone,
+                                beltRank = m.beltRank,
+                                experienceYears = m.experienceYears,
+                                age = m.age,
+                                professionalWork = m.professionalWork,
+                                trainedUnder = m.trainedUnder,
+                                achievements = m.achievements,
+                                approvalStatus = m.approvalStatus,
+                                accountActive = m.accountActive,
+                                dojoId = m.dojoId,
+                                dojoName = m.dojoName,
+                                candidateCount = m.candidateCount,
+                            ),
+                        )
+                    },
+                    onOpenDojoDetail = { dojoId ->
+                        navController.navigate(KomsRoute.GrandMasterDojoDetail(dojoId))
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.GrandMasterOnboardingWizard> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterOnboardingWizardScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onContinueToMasterDetails = { created ->
+                        navController.navigate(
+                            KomsRoute.GrandMasterMasterDetail(
+                                userId = created.userId,
+                                masterCode = created.masterCode,
+                                fullName = created.fullName,
+                                email = created.email,
+                                phone = created.phone,
+                                beltRank = created.beltRank,
+                                experienceYears = created.experienceYears,
+                                approvalStatus = created.approvalStatus,
+                                accountActive = true,
+                                dojoId = created.dojoId,
+                                dojoName = created.dojoName,
+                                candidateCount = 0,
+                            ),
+                        ) {
+                            popUpTo<KomsRoute.GrandMasterOnboardingHub> { inclusive = false }
+                        }
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.GrandMasterMasterDetail> { entry ->
+            val r = entry.toRoute<KomsRoute.GrandMasterMasterDetail>()
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterMasterDetailScreen(
+                    master = GmOnboardingMasterItemDto(
+                        userId = r.userId,
+                        masterCode = r.masterCode,
+                        fullName = r.fullName,
+                        email = r.email,
+                        phone = r.phone,
+                        beltRank = r.beltRank,
+                        experienceYears = r.experienceYears,
+                        age = r.age,
+                        professionalWork = r.professionalWork,
+                        trainedUnder = r.trainedUnder,
+                        achievements = r.achievements,
+                        approvalStatus = r.approvalStatus,
+                        accountActive = r.accountActive,
+                        dojoId = r.dojoId,
+                        dojoName = r.dojoName,
+                        candidateCount = r.candidateCount,
+                    ),
+                    onNavigateBack = { navController.popBackStack() },
+                    onViewDojo = { dId -> navController.navigate(KomsRoute.GrandMasterDojoDetail(dId)) },
+                    onEditProfile = { navController.navigate(KomsRoute.GrandMasterAuthorisations) },
                 )
             }
         }

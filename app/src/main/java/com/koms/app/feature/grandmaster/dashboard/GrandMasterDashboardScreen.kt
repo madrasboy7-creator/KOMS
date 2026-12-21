@@ -144,6 +144,7 @@ fun GrandMasterDashboardScreen(
     onNavigateToTournaments: () -> Unit,
     onNavigateToAuthorisations: () -> Unit,
     onNavigateToDojoApprovals: () -> Unit,
+    onNavigateToOnboardingHub: () -> Unit = {},
     onSignOut: () -> Unit,
     viewModel: GrandMasterDashboardViewModel = hiltViewModel(),
 ) {
@@ -204,8 +205,9 @@ fun GrandMasterDashboardScreen(
                         }
                     }
                 }
-                item { GmNavActionRow("Master Authorisation", "Authorise, suspend or revoke dojo registration rights", Icons.Default.Shield, KomsAccentCrimson, onNavigateToAuthorisations) }
-                item { GmNavActionRow("Dojo Approvals", "Review & approve Master-submitted dojos", Icons.Default.Apartment, KomsSuccess, onNavigateToDojoApprovals) }
+                item { GmNavActionRow("MASTER & DOJO MANAGEMENT", "Create Master accounts, register dojos & view IDs", Icons.Default.Shield, KomsAccentCrimson, onNavigateToOnboardingHub) }
+                item { GmNavActionRow("DOJO APPROVAL REQUESTS", "Review, approve or reject Master-submitted dojos", Icons.Default.Apartment, KomsSuccess, onNavigateToDojoApprovals) }
+                item { GmNavActionRow("Master Authorisation", "Authorise, suspend or revoke dojo registration rights", Icons.Default.Shield, KomsWarmGold, onNavigateToAuthorisations) }
                 item { GmNavActionRow("Public Portal CMS", "Edit homepage, sections, media & publish live", Icons.Default.EditNote, KomsAccentCrimson, onNavigateToCms) }
                 item { GmNavActionRow("Organisation Events", "Create seminars, camps & notify members", Icons.Default.Event, KomsWarmGold, onNavigateToEvents) }
                 item { GmNavActionRow("Tournaments & Kobudo", "Categories, Nunchaku/Sai/Bo/Tekko & 5-judge slots", Icons.Default.EmojiEvents, Color(0xFF1A4B84), onNavigateToTournaments) }
@@ -294,6 +296,25 @@ fun GrandMasterDashboardScreen(
                                     }
                                 }
                             }
+                        }
+
+                        item {
+                            GmNavActionRow(
+                                title = "MASTER & DOJO MANAGEMENT",
+                                subtitle = "Create Master accounts, register dojos & generate IDs",
+                                icon = Icons.Default.Shield,
+                                accent = KomsAccentCrimson,
+                                onClick = onNavigateToOnboardingHub,
+                            )
+                        }
+                        item {
+                            GmNavActionRow(
+                                title = "DOJO APPROVAL REQUESTS",
+                                subtitle = "Review, approve or reject pending dojo registrations",
+                                icon = Icons.Default.Apartment,
+                                accent = KomsSuccess,
+                                onClick = onNavigateToDojoApprovals,
+                            )
                         }
 
                         item {

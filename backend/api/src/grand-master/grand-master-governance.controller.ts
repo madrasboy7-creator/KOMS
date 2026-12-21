@@ -19,6 +19,7 @@ import {
   DojoAppQueryDto,
   DojoInstructorInputDto,
   MasterAuthQueryDto,
+  OnboardingMasterDojoDto,
   RegisterCandidateAccountDto,
   RegisterDojoDto,
   RegisterMasterAccountDto,
@@ -104,6 +105,21 @@ export class GrandMasterGovernanceController {
     @Body() dto: RegisterCandidateAccountDto,
   ) {
     return this.governanceService.registerCandidateAccount(user, dojoId, dto);
+  }
+
+  @Get('onboarding/overview')
+  @ApiOperation({ summary: 'Get Master & Dojo Management overview stats, masters, and dojos' })
+  getOnboardingOverview(@CurrentUser() user: AuthUserSession) {
+    return this.governanceService.getOnboardingOverview(user);
+  }
+
+  @Post('onboarding/master-dojo')
+  @ApiOperation({ summary: 'Atomically create Master account + Dojo + Instructors + Approval Request' })
+  onboardMasterAndDojo(
+    @CurrentUser() user: AuthUserSession,
+    @Body() dto: OnboardingMasterDojoDto,
+  ) {
+    return this.governanceService.onboardMasterAndDojo(user, dto);
   }
 
   @Patch('authorisations/:authId/status')

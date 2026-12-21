@@ -147,6 +147,25 @@ fun PublicHomeScreen(
                 }
             }
 
+            androidx.compose.material3.Button(
+                onClick = onNavigateToDojos,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = com.koms.app.ui.theme.KomsAccentCrimson,
+                    contentColor = Color.White,
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .height(46.dp),
+            ) {
+                Text(
+                    text = "FIND A DOJO",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                )
+            }
+
             when (val resource = state.resource) {
                 AsyncResource.Idle, AsyncResource.Loading -> {
                     KomsLoadingState(message = "Loading KOMS public portal...")

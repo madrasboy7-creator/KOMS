@@ -206,3 +206,94 @@ data class RegisterCandidateResponseDto(
     val status: String,
     val authProvisioningMode: String = "LOCAL_PROVISIONED",
 )
+
+@Serializable
+data class GmOnboardingStatsDto(
+    val totalMasters: Int = 0,
+    val totalDojos: Int = 0,
+    val pendingApprovals: Int = 0,
+    val approvedDojos: Int = 0,
+    val rejectedRegistrations: Int = 0,
+)
+
+@Serializable
+data class GmOnboardingMasterItemDto(
+    val userId: String,
+    val masterCode: String,
+    val fullName: String,
+    val email: String,
+    val phone: String? = null,
+    val beltRank: String? = null,
+    val experienceYears: Int? = null,
+    val age: Int? = null,
+    val professionalWork: String? = null,
+    val trainedUnder: String? = null,
+    val achievements: String? = null,
+    val profileImageUrl: String? = null,
+    val approvalStatus: String = "PENDING",
+    val accountActive: Boolean = true,
+    val dojoId: String? = null,
+    val dojoName: String? = null,
+    val candidateCount: Int = 0,
+)
+
+@Serializable
+data class GmOnboardingDojoItemDto(
+    val id: String,
+    val name: String,
+    val code: String,
+    val approvalStatus: String = "PENDING",
+    val primaryMasterName: String? = null,
+    val classDays: List<String> = emptyList(),
+    val entryFeeInr: Double? = null,
+    val monthlyFeeInr: Double? = null,
+    val contactNumber: String? = null,
+    val googleMapsUrl: String? = null,
+    val candidateCount: Int = 0,
+)
+
+@Serializable
+data class GmOnboardingOverviewDto(
+    val stats: GmOnboardingStatsDto = GmOnboardingStatsDto(),
+    val masters: List<GmOnboardingMasterItemDto> = emptyList(),
+    val dojos: List<GmOnboardingDojoItemDto> = emptyList(),
+)
+
+@Serializable
+data class OnboardingMasterDojoRequestDto(
+    val master: RegisterMasterAccountRequestDto,
+    val dojoName: String,
+    val dojoCode: String? = null,
+    val classDays: List<String>,
+    val entryFeeInr: Double,
+    val monthlyFeeInr: Double,
+    val googleMapsUrl: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val address: String? = null,
+    val area: String? = null,
+    val city: String? = null,
+    val contactNumber: String,
+    val coverImageUrl: String? = null,
+    val additionalInstructors: List<DojoInstructorRequestDto> = emptyList(),
+)
+
+@Serializable
+data class OnboardingMasterDojoResponseDto(
+    val userId: String,
+    val masterCode: String,
+    val fullName: String,
+    val email: String,
+    val phone: String? = null,
+    val beltRank: String,
+    val experienceYears: Int,
+    val temporaryPassword: String,
+    val mustChangePassword: Boolean = true,
+    val accountStatus: String = "ACTIVE",
+    val dojoId: String,
+    val dojoName: String,
+    val dojoCode: String,
+    val approvalStatus: String,
+    val applicationId: String,
+    val authProvisioningMode: String = "LOCAL_PROVISIONED",
+)

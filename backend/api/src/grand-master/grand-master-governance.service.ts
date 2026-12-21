@@ -16,6 +16,7 @@ import {
   DojoAppQueryDto,
   DojoInstructorInputDto,
   MasterAuthQueryDto,
+  OnboardingMasterDojoDto,
   RegisterCandidateAccountDto,
   RegisterDojoDto,
   RegisterMasterAccountDto,
@@ -1020,6 +1021,343 @@ export class GrandMasterGovernanceService {
         temporaryPassword: tempPassword,
         mustChangePassword: true,
         status: membership.status,
+        authProvisioningMode: provisioned.mode,
+      };
+    });
+  }
+
+  async getOnboardingOverview(session: AuthUserSession) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const [auths, dojos, memberships] = await Promise.all([
+        tx.masterAuthorisation.findMany({
+          where: { organisationId: orgId },
+          include: {
+            user: {
+              select: {
+                id: true,
+                fullName: true,
+                email: true,
+                phone: true,
+                avatarUrl: true,
+                age: true,
+                professionalWork: true,
+                accountCode: true,
+                isActive: true,
+                roleAssignments: {
+                  where: { organisationId: orgId, isActive: true, role: { code: RoleCode.MASTER } },
+                  include: { dojo: { select: { id: true, name: true, code: true, approvalStatus: true } } },
+                },
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+        tx.dojo.findMany({
+          where: { organisationId: orgId },
+          include: {
+            instructors: { where: { status: 'ACTIVE' }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }] },
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
+        tx.membership.groupBy({
+          by: ['dojoId'],
+          where: { organisationId: orgId, status: 'ACTIVE' },
+          _count: { _all: true },
+        }),
+      ]);
+
+      const countByDojo = new Map<string, number>();
+      memberships.forEach((m) => countByDojo.set(m.dojoId, m._count._all));
+
+      const pendingApprovals = dojos.filter((d) => d.approvalStatus === 'PENDING').length;
+      const approvedDojos = dojos.filter((d) => d.approvalStatus === 'APPROVED').length;
+      const rejectedRegistrations = dojos.filter((d) => d.approvalStatus === 'REJECTED').length;
+
+      return {
+        stats: {
+          totalMasters: auths.length,
+          totalDojos: dojos.length,
+          pendingApprovals,
+          approvedDojos,
+          rejectedRegistrations,
+        },
+        masters: auths.map((a) => {
+          const linkedDojo = a.user.roleAssignments[0]?.dojo ?? null;
+          return {
+            userId: a.userId,
+            masterCode: a.masterCode ?? a.user.accountCode ?? `MASTER-${a.userId.slice(0, 6).toUpperCase()}`,
+            fullName: a.user.fullName,
+            email: a.user.email,
+            phone: a.user.phone,
+            beltRank: a.qualification,
+            experienceYears: a.experienceYears,
+            age: a.age ?? a.user.age,
+            professionalWork: a.professionalWork ?? a.user.professionalWork,
+            trainedUnder: a.trainedUnder,
+            achievements: a.achievements,
+            profileImageUrl: a.profileImageUrl ?? a.user.avatarUrl,
+            approvalStatus: linkedDojo?.approvalStatus ?? a.status,
+            accountActive: a.user.isActive,
+            dojoId: linkedDojo?.id ?? null,
+            dojoName: linkedDojo?.name ?? null,
+            candidateCount: linkedDojo ? (countByDojo.get(linkedDojo.id) ?? 0) : 0,
+          };
+        }),
+        dojos: dojos.map((d) => ({
+          id: d.id,
+          name: d.name,
+          code: d.code,
+          approvalStatus: d.approvalStatus,
+          primaryMasterName: d.instructors.find((i) => i.isPrimary)?.fullName ?? null,
+          classDays: Array.isArray(d.classDays) ? d.classDays : [],
+          entryFeeInr: d.entryFeeInr != null ? Number(d.entryFeeInr) : null,
+          monthlyFeeInr: d.monthlyFeeInr != null ? Number(d.monthlyFeeInr) : null,
+          contactNumber: d.contactNumber,
+          googleMapsUrl: d.googleMapsUrl,
+          candidateCount: countByDojo.get(d.id) ?? 0,
+        })),
+      };
+    });
+  }
+
+  async onboardMasterAndDojo(session: AuthUserSession, dto: OnboardingMasterDojoDto) {
+    const cleanPhone = dto.master.phone.trim();
+    const generatedEmail =
+      dto.master.email?.trim().toLowerCase() ||
+      `master.${cleanPhone.replace(/[^0-9]/g, '') || crypto.randomBytes(3).toString('hex')}@koms.local`;
+    const tempPassword = this.generateTemporaryPassword();
+    const passwordHash = this.hashPassword(tempPassword);
+    const provisioned = await this.provisionSupabaseUser(
+      generatedEmail,
+      cleanPhone,
+      tempPassword,
+      dto.master.fullName.trim(),
+    );
+
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const existingMasterCount = await tx.masterAuthorisation.count({
+        where: { organisationId: orgId },
+      });
+      const masterCode = `MASTER-KOMS-${String(existingMasterCount + 1).padStart(6, '0')}`;
+
+      const profile = await tx.profile.create({
+        data: {
+          id: provisioned.userId,
+          fullName: dto.master.fullName.trim(),
+          email: generatedEmail,
+          phone: cleanPhone,
+          avatarUrl: dto.master.profileImageUrl?.trim() || null,
+          age: dto.master.age,
+          professionalWork: dto.master.professionalWork?.trim() || null,
+          accountCode: masterCode,
+          passwordHash,
+          mustChangePassword: true,
+          isActive: true,
+        },
+      });
+
+      const auth = await tx.masterAuthorisation.create({
+        data: {
+          organisationId: orgId,
+          userId: profile.id,
+          masterCode,
+          status: 'APPROVED',
+          qualification: dto.master.beltRank,
+          experienceYears: dto.master.experienceYears,
+          trainedUnder: dto.master.trainedUnder?.trim() || null,
+          achievements: dto.master.achievements?.trim() || null,
+          age: dto.master.age,
+          professionalWork: dto.master.professionalWork?.trim() || null,
+          profileImageUrl: dto.master.profileImageUrl?.trim() || null,
+          reviewedByUserId: session.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      const code = (
+        dto.dojoCode?.trim() ||
+        dto.dojoName
+          .replace(/[^A-Za-z0-9]/g, '')
+          .slice(0, 6)
+          .toUpperCase() + '-' + crypto.randomBytes(2).toString('hex').toUpperCase()
+      ).toUpperCase();
+
+      const trainingInfo = `Classes: ${dto.classDays.join(', ')}`;
+      const dojo = await tx.dojo.create({
+        data: {
+          organisationId: orgId,
+          name: dto.dojoName.trim(),
+          code,
+          address: dto.address?.trim() || null,
+          area: dto.area?.trim() || null,
+          city: dto.city?.trim() || 'Chennai',
+          contactNumber: dto.contactNumber.trim(),
+          coverImageUrl: dto.coverImageUrl?.trim() || dto.master.profileImageUrl?.trim() || null,
+          trainingInfo,
+          entryFeeInr: dto.entryFeeInr,
+          monthlyFeeInr: dto.monthlyFeeInr,
+          googleMapsUrl: dto.googleMapsUrl.trim(),
+          latitude: dto.latitude ?? null,
+          longitude: dto.longitude ?? null,
+          classDays: dto.classDays,
+          approvalStatus: 'PENDING',
+          isActive: true,
+        },
+      });
+
+      await tx.dojoSetting.create({
+        data: {
+          organisationId: orgId,
+          dojoId: dojo.id,
+          timezone: 'Asia/Kolkata',
+          currencyCode: 'INR',
+          attendanceGraceMinutes: 15,
+          allowPublicRegistration: true,
+        },
+      });
+
+      const masterRole = await tx.role.findUnique({ where: { code: RoleCode.MASTER } });
+      if (masterRole) {
+        await tx.userRoleAssignment.create({
+          data: {
+            userId: profile.id,
+            roleId: masterRole.id,
+            organisationId: orgId,
+            dojoId: dojo.id,
+            isActive: true,
+            assignedByUserId: session.userId,
+          },
+        });
+      }
+
+      await tx.dojoInstructor.create({
+        data: {
+          organisationId: orgId,
+          dojoId: dojo.id,
+          userId: profile.id,
+          fullName: profile.fullName,
+          phone: profile.phone ?? dto.contactNumber.trim(),
+          beltRank: dto.master.beltRank,
+          experienceYears: dto.master.experienceYears,
+          profileImageUrl: dto.master.profileImageUrl?.trim() || null,
+          isPrimary: true,
+          status: 'ACTIVE',
+        },
+      });
+
+      for (const extra of dto.additionalInstructors ?? []) {
+        await tx.dojoInstructor.create({
+          data: {
+            organisationId: orgId,
+            dojoId: dojo.id,
+            fullName: extra.fullName.trim(),
+            phone: extra.phone?.trim() || null,
+            beltRank: extra.beltRank?.trim() || null,
+            experienceYears: extra.experienceYears ?? null,
+            profileImageUrl: extra.profileImageUrl?.trim() || null,
+            isPrimary: false,
+            status: extra.status ?? 'ACTIVE',
+          },
+        });
+      }
+
+      const app = await tx.dojoApplication.create({
+        data: {
+          organisationId: orgId,
+          masterAuthorisationId: auth.id,
+          applicantUserId: profile.id,
+          proposedName: dojo.name,
+          proposedCode: dojo.code,
+          address: dojo.address,
+          area: dojo.area,
+          city: dojo.city,
+          contactNumber: dojo.contactNumber,
+          masterExperience: `${dto.master.experienceYears} years`,
+          trainedUnder: dto.master.trainedUnder?.trim() || null,
+          achievements: dto.master.achievements?.trim() || null,
+          trainingTimings: trainingInfo,
+          entryFeeInr: dto.entryFeeInr,
+          monthlyFeeInr: dto.monthlyFeeInr,
+          googleMapsUrl: dojo.googleMapsUrl,
+          classDays: dto.classDays,
+          approvedDojoId: dojo.id,
+          status: 'PENDING',
+        },
+      });
+
+      const gmAssignments = await tx.userRoleAssignment.findMany({
+        where: { organisationId: orgId, isActive: true, role: { code: RoleCode.GRAND_MASTER } },
+        select: { userId: true },
+        distinct: ['userId'],
+      });
+      const gmBody = `${dojo.name} has been registered by Master ${profile.fullName} (${dto.master.beltRank}). Please review the Master profile and dojo details.`;
+
+      for (const gm of gmAssignments) {
+        const notif = await tx.notification.create({
+          data: {
+            organisationId: orgId,
+            dojoId: dojo.id,
+            recipientUserId: gm.userId,
+            title: 'New Dojo Registration Request',
+            body: gmBody,
+            notificationType: 'DOJO_APPROVAL_REQUEST',
+            referenceType: 'DOJO_APPLICATION',
+            referenceId: app.id,
+          },
+        });
+        await tx.notificationOutbox.create({
+          data: {
+            organisationId: orgId,
+            notificationId: notif.id,
+            status: 'PENDING',
+            payload: {
+              title: notif.title,
+              body: notif.body,
+              notificationType: 'DOJO_APPROVAL_REQUEST',
+              referenceType: 'DOJO_APPLICATION',
+              referenceId: app.id,
+              dojoId: dojo.id,
+            },
+          },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          dojoId: dojo.id,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'MASTER_AND_DOJO_ONBOARDED',
+          entityType: 'DOJO',
+          entityId: dojo.id,
+          metadata: {
+            masterCode,
+            masterName: profile.fullName,
+            dojoName: dojo.name,
+            dojoCode: dojo.code,
+            applicationId: app.id,
+            authProvisioningMode: provisioned.mode,
+          },
+        },
+      });
+
+      return {
+        userId: profile.id,
+        masterCode,
+        fullName: profile.fullName,
+        email: profile.email,
+        phone: profile.phone,
+        beltRank: dto.master.beltRank,
+        experienceYears: dto.master.experienceYears,
+        temporaryPassword: tempPassword,
+        mustChangePassword: true,
+        accountStatus: 'ACTIVE',
+        dojoId: dojo.id,
+        dojoName: dojo.name,
+        dojoCode: dojo.code,
+        approvalStatus: dojo.approvalStatus,
+        applicationId: app.id,
         authProvisioningMode: provisioned.mode,
       };
     });
