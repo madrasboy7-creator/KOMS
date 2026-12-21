@@ -2,25 +2,31 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/auth.decorators';
+import { AuthService } from '../auth/auth.service';
 import {
   CreatePublicStudentApplicationDto,
+  CreateTransferRequestDto,
   DojoQueryDto,
   PaginatedResponse,
+  PublicAnnouncementItem,
   PublicDojoDetail,
   PublicDojoSummary,
   PublicEventItem,
   PublicEventQueryDto,
   PublicGalleryItem,
   PublicHomeResponse,
+  PublicKarateStyleSummary,
   PublicPaginationQueryDto,
   PublicTournamentItem,
   PublicTournamentQueryDto,
@@ -32,7 +38,10 @@ import { PublicService } from './public.service';
 @Public()
 @Controller({ path: 'public', version: '1' })
 export class PublicController {
-  constructor(private readonly publicService: PublicService) {}
+  constructor(
+    private readonly publicService: PublicService,
+    private readonly authService: AuthService,
+  ) {}
 
   @Get('home')
   @ApiOperation({ summary: 'Public landing data: active organisation, featured dojos, upcoming events/tournaments, announcements' })
@@ -46,6 +55,26 @@ export class PublicController {
   @ApiResponse({ status: 200, description: 'Published CMS configuration returned' })
   getPublishedCms() {
     return this.publicService.getPublishedCms();
+  }
+
+  @Get('content')
+  @ApiOperation({ summary: 'Alias for published Public Portal CMS content' })
+  getPublishedContent() {
+    return this.publicService.getPublishedCms();
+  }
+
+  @Get('styles')
+  @ApiOperation({ summary: 'List active karate styles across public organisations' })
+  listStyles(): Promise<PublicKarateStyleSummary[]> {
+    return this.publicService.listStyles();
+  }
+
+  @Get('announcements')
+  @ApiOperation({ summary: 'List published public announcements' })
+  listAnnouncements(
+    @Query() query: PublicPaginationQueryDto,
+  ): Promise<PaginatedResponse<PublicAnnouncementItem>> {
+    return this.publicService.listAnnouncements(query);
   }
 
   @Get('dojos')
@@ -115,5 +144,21 @@ export class PublicController {
     @Body() dto: CreatePublicStudentApplicationDto,
   ): Promise<StudentApplicationAcknowledgement> {
     return this.publicService.submitStudentApplication(dto);
+  }
+
+  @Post('transfer-requests')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Submit a dojo transfer request for an authenticated existing student' })
+  async submitTransferRequest(
+    @Headers('authorization') authHeader: string | undefined,
+    @Body() dto: CreateTransferRequestDto,
+  ): Promise<StudentApplicationAcknowledgement> {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      throw new UnauthorizedException('Please sign in with your existing student account to request a transfer');
+    }
+    const token = authHeader.slice('Bearer '.length).trim();
+    const { userId } = await this.authService.verifyAccessToken(token);
+    const session = await this.authService.resolveAuthoritativeSession(userId);
+    return this.publicService.submitTransferRequest(session, dto);
   }
 }

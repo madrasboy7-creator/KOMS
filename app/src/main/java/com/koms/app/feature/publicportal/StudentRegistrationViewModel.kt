@@ -31,6 +31,16 @@ data class StudentRegistrationUiState(
     val applicantEmail: String = "",
     val applicantPhone: String = "",
     val dateOfBirth: String = "",
+    val calculatedAge: Int? = null,
+    val gender: String = "",
+    val bloodGroup: String = "",
+    val fatherName: String = "",
+    val motherName: String = "",
+    val whatsappNumber: String = "",
+    val alternateNumber: String = "",
+    val address: String = "",
+    val profilePhotoUri: String? = null,
+    val transferReason: String = "",
     val guardianName: String = "",
     val previousExperience: String = "",
     val isMinor: Boolean = false,
@@ -52,9 +62,19 @@ sealed interface StudentRegistrationEvent : UiEvent {
     data class EmailChanged(val value: String) : StudentRegistrationEvent
     data class PhoneChanged(val value: String) : StudentRegistrationEvent
     data class DateOfBirthChanged(val value: String) : StudentRegistrationEvent
+    data class GenderChanged(val value: String) : StudentRegistrationEvent
+    data class BloodGroupChanged(val value: String) : StudentRegistrationEvent
+    data class FatherNameChanged(val value: String) : StudentRegistrationEvent
+    data class MotherNameChanged(val value: String) : StudentRegistrationEvent
+    data class WhatsappChanged(val value: String) : StudentRegistrationEvent
+    data class AlternatePhoneChanged(val value: String) : StudentRegistrationEvent
+    data class AddressChanged(val value: String) : StudentRegistrationEvent
+    data class PhotoChanged(val uri: String?) : StudentRegistrationEvent
+    data class TransferReasonChanged(val value: String) : StudentRegistrationEvent
     data class GuardianNameChanged(val value: String) : StudentRegistrationEvent
     data class PreviousExperienceChanged(val value: String) : StudentRegistrationEvent
     data object Submit : StudentRegistrationEvent
+    data object SubmitTransfer : StudentRegistrationEvent
 }
 
 @HiltViewModel
@@ -100,10 +120,12 @@ class StudentRegistrationViewModel @Inject constructor(
                 _uiState.update { it.copy(applicantPhone = event.value, phoneError = null, submissionError = null) }
             }
             is StudentRegistrationEvent.DateOfBirthChanged -> {
-                val minor = computeIsMinor(event.value.trim())
+                val age = computeAge(event.value.trim())
+                val minor = age != null && age < 18
                 _uiState.update {
                     it.copy(
                         dateOfBirth = event.value,
+                        calculatedAge = age,
                         isMinor = minor,
                         dateOfBirthError = null,
                         guardianError = if (!minor) null else it.guardianError,
@@ -111,6 +133,15 @@ class StudentRegistrationViewModel @Inject constructor(
                     )
                 }
             }
+            is StudentRegistrationEvent.GenderChanged -> _uiState.update { it.copy(gender = event.value) }
+            is StudentRegistrationEvent.BloodGroupChanged -> _uiState.update { it.copy(bloodGroup = event.value) }
+            is StudentRegistrationEvent.FatherNameChanged -> _uiState.update { it.copy(fatherName = event.value) }
+            is StudentRegistrationEvent.MotherNameChanged -> _uiState.update { it.copy(motherName = event.value) }
+            is StudentRegistrationEvent.WhatsappChanged -> _uiState.update { it.copy(whatsappNumber = event.value) }
+            is StudentRegistrationEvent.AlternatePhoneChanged -> _uiState.update { it.copy(alternateNumber = event.value) }
+            is StudentRegistrationEvent.AddressChanged -> _uiState.update { it.copy(address = event.value) }
+            is StudentRegistrationEvent.PhotoChanged -> _uiState.update { it.copy(profilePhotoUri = event.uri) }
+            is StudentRegistrationEvent.TransferReasonChanged -> _uiState.update { it.copy(transferReason = event.value) }
             is StudentRegistrationEvent.GuardianNameChanged -> {
                 _uiState.update { it.copy(guardianName = event.value, guardianError = null, submissionError = null) }
             }
@@ -118,6 +149,7 @@ class StudentRegistrationViewModel @Inject constructor(
                 _uiState.update { it.copy(previousExperience = event.value, submissionError = null) }
             }
             StudentRegistrationEvent.Submit -> submitApplication()
+            StudentRegistrationEvent.SubmitTransfer -> submitTransfer()
         }
     }
 
@@ -240,6 +272,14 @@ class StudentRegistrationViewModel @Inject constructor(
                     dateOfBirth = trimmedDob.ifBlank { null },
                     guardianName = trimmedGuardian.ifBlank { null },
                     previousExperience = current.previousExperience.trim().ifBlank { null },
+                    gender = current.gender.trim().ifBlank { null },
+                    bloodGroup = current.bloodGroup.trim().ifBlank { null },
+                    fatherName = current.fatherName.trim().ifBlank { null },
+                    motherName = current.motherName.trim().ifBlank { null },
+                    whatsappNumber = current.whatsappNumber.trim().ifBlank { null },
+                    alternateNumber = current.alternateNumber.trim().ifBlank { null },
+                    address = current.address.trim().ifBlank { null },
+                    profilePhotoUrl = current.profilePhotoUri,
                 ),
             ).onSuccess { confirmation ->
                 _uiState.update {
@@ -262,11 +302,34 @@ class StudentRegistrationViewModel @Inject constructor(
         }
     }
 
-    private fun computeIsMinor(dobInput: String): Boolean {
-        if (dobInput.isBlank()) return false
-        val parsed = runCatching { LocalDate.parse(dobInput) }.getOrNull() ?: return false
-        if (parsed.isAfter(LocalDate.now())) return false
-        return Period.between(parsed, LocalDate.now()).years < 18
+    private fun submitTransfer() {
+        val current = _uiState.value
+        if (current.isSubmitting) return
+        if (current.selectedDojoId.isBlank()) {
+            _uiState.update { it.copy(dojoError = "Please select a destination dojo") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, submissionError = null) }
+            repository.submitTransferRequest(
+                targetDojoId = current.selectedDojoId,
+                reason = current.transferReason.trim().ifBlank { null },
+            ).onSuccess { confirmation ->
+                _uiState.update { it.copy(isSubmitting = false, confirmation = confirmation) }
+            }.onFailure { throwable ->
+                val message = (throwable as? ApiException)?.apiError?.message
+                    ?: throwable.message
+                    ?: "Sign in with your existing student account before requesting a transfer."
+                _uiState.update { it.copy(isSubmitting = false, submissionError = message) }
+            }
+        }
+    }
+
+    private fun computeAge(dobInput: String): Int? {
+        if (dobInput.isBlank()) return null
+        val parsed = runCatching { LocalDate.parse(dobInput) }.getOrNull() ?: return null
+        if (parsed.isAfter(LocalDate.now())) return null
+        return Period.between(parsed, LocalDate.now()).years
     }
 
     private companion object {

@@ -348,6 +348,8 @@ class FakePublicPortalRepository : PublicPortalRepository {
         lastSubmittedApplication = submission
         return applicationResult
     }
+    override suspend fun submitTransferRequest(targetDojoId: String, reason: String?): Result<StudentApplicationConfirmation> =
+        applicationResult
     override suspend fun syncPublicCatalogForOffline(): Boolean = true
 }
 

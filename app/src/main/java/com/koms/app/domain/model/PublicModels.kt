@@ -174,6 +174,14 @@ data class StudentApplicationSubmission(
     val dateOfBirth: String? = null,
     val guardianName: String? = null,
     val previousExperience: String? = null,
+    val gender: String? = null,
+    val bloodGroup: String? = null,
+    val fatherName: String? = null,
+    val motherName: String? = null,
+    val whatsappNumber: String? = null,
+    val alternateNumber: String? = null,
+    val address: String? = null,
+    val profilePhotoUrl: String? = null,
 )
 
 data class StudentApplicationConfirmation(

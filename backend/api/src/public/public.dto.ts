@@ -63,6 +63,13 @@ export class DojoQueryDto extends PublicPaginationQueryDto {
   @IsOptional()
   state?: string;
 
+  @ApiPropertyOptional({ description: 'Filter by karate style code or ID' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(80)
+  @IsOptional()
+  style?: string;
+
   @ApiPropertyOptional({ description: 'User latitude for nearest-dojo distance calculation' })
   @Type(() => Number)
   @IsNumber()
@@ -157,6 +164,65 @@ export class CreatePublicStudentApplicationDto {
   @MaxLength(2000)
   @IsOptional()
   previousExperience?: string;
+
+  @ApiPropertyOptional({ example: 'Male' })
+  @IsString()
+  @MaxLength(32)
+  @IsOptional()
+  gender?: string;
+
+  @ApiPropertyOptional({ example: 'O+' })
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  bloodGroup?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(200)
+  @IsOptional()
+  fatherName?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(200)
+  @IsOptional()
+  motherName?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(30)
+  @IsOptional()
+  whatsappNumber?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(30)
+  @IsOptional()
+  alternateNumber?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(1000)
+  @IsOptional()
+  address?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  profilePhotoUrl?: string;
+}
+
+export class CreateTransferRequestDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  targetDojoId!: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(1000)
+  @IsOptional()
+  reason?: string;
 }
 
 export interface PublicKarateStyleSummary {

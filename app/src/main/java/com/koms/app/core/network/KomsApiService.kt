@@ -65,6 +65,7 @@ interface KomsApiService {
         @Query("city") city: String? = null,
         @Query("area") area: String? = null,
         @Query("state") state: String? = null,
+        @Query("style") style: String? = null,
         @Query("lat") lat: Double? = null,
         @Query("lng") lng: Double? = null,
         @Query("sort") sort: String? = null,
@@ -120,6 +121,22 @@ interface KomsApiService {
     suspend fun submitStudentApplication(
         @Body request: CreateStudentApplicationRequestDto,
     ): StudentApplicationAcknowledgementDto
+
+    @POST("public/transfer-requests")
+    suspend fun submitTransferRequest(
+        @Body request: CreateTransferRequestDto,
+    ): StudentApplicationAcknowledgementDto
+
+    @Headers(AuthInterceptor.NO_AUTH_HEADER)
+    @GET("public/styles")
+    suspend fun getPublicStyles(): List<PublicKarateStyleDto>
+
+    @Headers(AuthInterceptor.NO_AUTH_HEADER)
+    @GET("public/announcements")
+    suspend fun getPublicAnnouncements(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<PublicAnnouncementItemDto>
 
     // --- Student Portal (Authenticated STUDENT) ---
 

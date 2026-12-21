@@ -56,5 +56,10 @@ interface PublicPortalRepository {
         submission: StudentApplicationSubmission,
     ): Result<StudentApplicationConfirmation>
 
+    suspend fun submitTransferRequest(
+        targetDojoId: String,
+        reason: String?,
+    ): Result<StudentApplicationConfirmation>
+
     suspend fun syncPublicCatalogForOffline(): Boolean
 }

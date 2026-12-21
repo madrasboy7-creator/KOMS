@@ -15,8 +15,9 @@ describe('PublicService', () => {
       dojo: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
       event: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
       tournament: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
-      announcement: { findMany: jest.fn() },
-      studentApplication: { create: jest.fn() },
+      announcement: { count: jest.fn(), findMany: jest.fn() },
+      karateStyle: { findMany: jest.fn() },
+      studentApplication: { create: jest.fn(), findFirst: jest.fn() },
       mediaObject: { count: jest.fn(), findMany: jest.fn() },
       masterAuthorisation: { findFirst: jest.fn() },
     };
@@ -248,5 +249,68 @@ describe('PublicService', () => {
     expect(gallery.total).toBe(1);
     expect(gallery.items[0].title).toBe('annual camp 2026');
     expect(gallery.items[0].dojoName).toBe('Mass Dragon Dojo');
+  });
+
+  it('lists active karate styles and published public announcements', async () => {
+    mockTx.karateStyle.findMany.mockResolvedValue([
+      { id: 'style-1', name: 'Shorin-Ryu Matsubayashi', code: 'SHORIN', description: 'Traditional' },
+    ]);
+    mockTx.announcement.count.mockResolvedValue(1);
+    mockTx.announcement.findMany.mockResolvedValue([
+      {
+        id: 'ann-1',
+        organisationId: 'org-1',
+        dojoId: null,
+        dojo: null,
+        title: 'Annual Camp 2026',
+        body: 'Open for all approved branches',
+        publishedAt: new Date('2026-12-20T09:00:00.000Z'),
+        expiresAt: null,
+      },
+    ]);
+
+    const styles = await service.listStyles();
+    const announcements = await service.listAnnouncements({ page: 1, limit: 20 });
+    expect(styles[0].code).toBe('SHORIN');
+    expect(announcements.total).toBe(1);
+    expect(announcements.items[0].title).toBe('Annual Camp 2026');
+  });
+
+  it('submits a transfer request for an authenticated existing student without creating a new identity', async () => {
+    mockTx.dojo.findFirst.mockResolvedValue({
+      id: 'dojo-target',
+      name: 'Ranga Nagar Dojo',
+      organisationId: 'org-1',
+    });
+    mockTx.studentApplication.findFirst.mockResolvedValue(null);
+    mockTx.studentApplication.create.mockResolvedValue({
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      organisationId: 'org-1',
+      dojoId: 'dojo-target',
+      applicantName: 'Aarav Kumar',
+      applicantEmail: 'aarav@example.com',
+      submittedAt: new Date('2026-12-21T10:00:00.000Z'),
+    });
+
+    const ack = await service.submitTransferRequest(
+      {
+        userId: 'user-s1',
+        fullName: 'Aarav Kumar',
+        email: 'aarav@example.com',
+        phone: '+919876543210',
+        portalRole: PortalRole.STUDENT,
+        organisationId: 'org-1',
+        organisationName: 'KOMS India',
+        dojoId: 'dojo-old',
+        dojoName: 'Honbu Dojo',
+        permissions: [],
+        assignments: [],
+      },
+      { targetDojoId: 'dojo-target', reason: 'Relocated closer to Ranga Nagar' },
+    );
+
+    expect(ack.referenceCode).toBe('KOMS-TRF-BBBBBBBB');
+    expect(ack.status).toBe('PENDING');
+    expect(ack.dojoName).toBe('Ranga Nagar Dojo');
   });
 });

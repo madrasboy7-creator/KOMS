@@ -1,7 +1,11 @@
 package com.koms.app.feature.publicportal
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,9 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FamilyRestroom
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
@@ -26,16 +32,21 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -59,6 +70,10 @@ fun StudentRegistrationScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var dojoMenuExpanded by remember { mutableStateOf(false) }
+    var regModeTab by rememberSaveable { mutableIntStateOf(0) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        viewModel.onEvent(StudentRegistrationEvent.PhotoChanged(uri?.toString()))
+    }
 
     LaunchedEffect(state.confirmation) {
         state.confirmation?.let { confirmation ->
@@ -92,6 +107,10 @@ fun StudentRegistrationScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            PrimaryTabRow(selectedTabIndex = regModeTab) {
+                Tab(selected = regModeTab == 0, onClick = { regModeTab = 0 }, text = { Text("New Student") })
+                Tab(selected = regModeTab == 1, onClick = { regModeTab = 1 }, text = { Text("Existing Transfer") })
+            }
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -221,7 +240,10 @@ fun StudentRegistrationScreen(
                 label = "Date of Birth",
                 required = false,
                 placeholder = "YYYY-MM-DD",
-                helperText = "Optional (YYYY-MM-DD). Guardian name is required for applicants under 18.",
+                helperText = buildString {
+                    append("YYYY-MM-DD")
+                    state.calculatedAge?.let { append(" • Calculated Age: $it yrs") }
+                },
                 leadingIcon = Icons.Default.Cake,
                 errorMessage = state.dateOfBirthError,
                 keyboardOptions = KeyboardOptions(
@@ -229,6 +251,87 @@ fun StudentRegistrationScreen(
                     imeAction = ImeAction.Next,
                 ),
             )
+
+            if (regModeTab == 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RegistrationFormField(
+                        value = state.gender,
+                        onValueChange = { viewModel.onEvent(StudentRegistrationEvent.GenderChanged(it)) },
+                        label = "Gender",
+                        required = false,
+                        placeholder = "Male / Female",
+                        modifier = Modifier.weight(1f),
+                    )
+                    RegistrationFormField(
+                        value = state.bloodGroup,
+                        onValueChange = { viewModel.onEvent(StudentRegistrationEvent.BloodGroupChanged(it)) },
+                        label = "Blood Group",
+                        required = false,
+                        placeholder = "O+, A+, B+",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RegistrationFormField(
+                        value = state.fatherName,
+                        onValueChange = { viewModel.onEvent(StudentRegistrationEvent.FatherNameChanged(it)) },
+                        label = "Father's Name",
+                        required = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                    RegistrationFormField(
+                        value = state.motherName,
+                        onValueChange = { viewModel.onEvent(StudentRegistrationEvent.MotherNameChanged(it)) },
+                        label = "Mother's Name",
+                        required = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RegistrationFormField(
+                        value = state.whatsappNumber,
+                        onValueChange = { viewModel.onEvent(StudentRegistrationEvent.WhatsappChanged(it)) },
+                        label = "WhatsApp Number",
+                        required = false,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        modifier = Modifier.weight(1f),
+                    )
+                    RegistrationFormField(
+                        value = state.alternateNumber,
+                        onValueChange = { viewModel.onEvent(StudentRegistrationEvent.AlternatePhoneChanged(it)) },
+                        label = "Alternate Number",
+                        required = false,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                RegistrationFormField(
+                    value = state.address,
+                    onValueChange = { viewModel.onEvent(StudentRegistrationEvent.AddressChanged(it)) },
+                    label = "Residential Address",
+                    required = false,
+                    leadingIcon = Icons.Default.Home,
+                    singleLine = false,
+                    minLines = 2,
+                )
+                OutlinedButton(
+                    onClick = { photoPicker.launch("image/*") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    androidx.compose.material3.Icon(Icons.Default.AddAPhoto, contentDescription = null)
+                    Text(if (state.profilePhotoUri != null) "  Profile Photo Selected (Change)" else "  Upload Profile Photograph")
+                }
+            } else {
+                RegistrationFormField(
+                    value = state.transferReason,
+                    onValueChange = { viewModel.onEvent(StudentRegistrationEvent.TransferReasonChanged(it)) },
+                    label = "Transfer Reason (Existing Student)",
+                    required = false,
+                    placeholder = "Sign in as existing student to preserve your history & transfer",
+                    singleLine = false,
+                    minLines = 2,
+                )
+            }
 
             RegistrationFormField(
                 value = state.guardianName,
@@ -278,8 +381,18 @@ fun StudentRegistrationScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
             KomsPrimaryButton(
-                text = if (state.isSubmitting) "Submitting Application..." else "Submit Application",
-                onClick = { viewModel.onEvent(StudentRegistrationEvent.Submit) },
+                text = when {
+                    state.isSubmitting -> "Submitting..."
+                    regModeTab == 1 -> "Request Dojo Transfer"
+                    else -> "Submit Application"
+                },
+                onClick = {
+                    if (regModeTab == 1) {
+                        viewModel.onEvent(StudentRegistrationEvent.SubmitTransfer)
+                    } else {
+                        viewModel.onEvent(StudentRegistrationEvent.Submit)
+                    }
+                },
                 enabled = state.availableDojos.isNotEmpty() || state.selectedDojoId.isNotBlank(),
                 isLoading = state.isSubmitting,
             )

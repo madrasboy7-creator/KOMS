@@ -362,6 +362,15 @@ model StudentApplication {
   applicantEmail     String            @map("applicant_email") @db.VarChar(255)
   applicantPhone     String            @map("applicant_phone") @db.VarChar(30)
   dateOfBirth        DateTime?         @map("date_of_birth") @db.Date
+  gender             String?           @db.VarChar(32)
+  bloodGroup         String?           @map("blood_group") @db.VarChar(16)
+  fatherName         String?           @map("father_name") @db.VarChar(200)
+  motherName         String?           @map("mother_name") @db.VarChar(200)
+  whatsappNumber     String?           @map("whatsapp_number") @db.VarChar(30)
+  alternateNumber    String?           @map("alternate_number") @db.VarChar(30)
+  address            String?           @db.Text
+  profilePhotoUrl    String?           @map("profile_photo_url") @db.Text
+  isTransferRequest  Boolean           @default(false) @map("is_transfer_request")
   guardianName       String?           @map("guardian_name") @db.VarChar(200)
   previousExperience String?           @map("previous_experience") @db.Text
   status             ApplicationStatus @default(PENDING)

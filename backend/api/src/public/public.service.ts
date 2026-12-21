@@ -6,10 +6,12 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma, RoleCode } from '@prisma/client';
+import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
 import {
   CreatePublicStudentApplicationDto,
+  CreateTransferRequestDto,
   DojoQueryDto,
   PaginatedResponse,
   PublicAnnouncementItem,
@@ -180,6 +182,20 @@ export class PublicService {
     }
     if (query.state) {
       where.state = { equals: query.state, mode: 'insensitive' };
+    }
+    if (query.style) {
+      where.organisation = {
+        isActive: true,
+        karateStyles: {
+          some: {
+            isActive: true,
+            OR: [
+              { code: { equals: query.style, mode: 'insensitive' } },
+              { name: { contains: query.style, mode: 'insensitive' } },
+            ],
+          },
+        },
+      };
     }
     if (query.q) {
       where.OR = [
@@ -606,6 +622,15 @@ export class PublicService {
               applicantEmail: dto.applicantEmail.toLowerCase(),
               applicantPhone: dto.applicantPhone,
               dateOfBirth: parsedDob ?? null,
+              gender: dto.gender ?? null,
+              bloodGroup: dto.bloodGroup ?? null,
+              fatherName: dto.fatherName ?? null,
+              motherName: dto.motherName ?? null,
+              whatsappNumber: dto.whatsappNumber ?? null,
+              alternateNumber: dto.alternateNumber ?? null,
+              address: dto.address ?? null,
+              profilePhotoUrl: dto.profilePhotoUrl ?? null,
+              isTransferRequest: false,
               guardianName: dto.guardianName ?? null,
               previousExperience: dto.previousExperience ?? null,
               status: 'PENDING',
@@ -639,6 +664,106 @@ export class PublicService {
       }
       throw error;
     }
+  }
+
+  async listStyles(): Promise<PublicKarateStyleSummary[]> {
+    this.ensureDatabaseConfigured();
+    return this.prismaService.withIdentityContext({ portalRole: PortalRole.PUBLIC }, async (tx) => {
+      const styles = await tx.karateStyle.findMany({
+        where: { isActive: true, organisation: { isActive: true } },
+        orderBy: { name: 'asc' },
+      });
+      return styles.map(this.mapKarateStyle);
+    });
+  }
+
+  async listAnnouncements(query: PublicPaginationQueryDto): Promise<PaginatedResponse<PublicAnnouncementItem>> {
+    this.ensureDatabaseConfigured();
+    const now = new Date();
+    const skip = (query.page - 1) * query.limit;
+    const where: Prisma.AnnouncementWhereInput = {
+      isPublic: true,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    };
+
+    return this.prismaService.withIdentityContext({ portalRole: PortalRole.PUBLIC }, async (tx) => {
+      const [total, rows] = await Promise.all([
+        tx.announcement.count({ where }),
+        tx.announcement.findMany({
+          where,
+          include: { dojo: { select: { name: true } } },
+          orderBy: { publishedAt: 'desc' },
+          skip,
+          take: query.limit,
+        }),
+      ]);
+      return {
+        items: rows.map((a) => this.mapAnnouncement(a)),
+        page: query.page,
+        limit: query.limit,
+        total,
+        hasMore: skip + rows.length < total,
+      };
+    });
+  }
+
+  async submitTransferRequest(
+    session: AuthUserSession,
+    dto: CreateTransferRequestDto,
+  ): Promise<StudentApplicationAcknowledgement> {
+    this.ensureDatabaseConfigured();
+    return this.prismaService.withIdentityContext(
+      { userId: session.userId, portalRole: session.portalRole },
+      async (tx) => {
+        const dojo = await tx.dojo.findFirst({
+          where: { id: dto.targetDojoId, isActive: true, approvalStatus: 'APPROVED', organisation: { isActive: true } },
+          select: { id: true, name: true, organisationId: true },
+        });
+        if (!dojo) {
+          throw new NotFoundException('Target dojo not found or not approved for transfers');
+        }
+        if (session.dojoId === dojo.id) {
+          throw new BadRequestException('You are already assigned to this dojo');
+        }
+
+        const existingPending = await tx.studentApplication.findFirst({
+          where: { dojoId: dojo.id, applicantUserId: session.userId, status: 'PENDING' },
+          select: { id: true },
+        });
+        if (existingPending) {
+          throw new ConflictException('You already have a pending transfer request for this dojo');
+        }
+
+        const created = await tx.studentApplication.create({
+          data: {
+            organisationId: dojo.organisationId,
+            dojoId: dojo.id,
+            applicantUserId: session.userId,
+            applicantName: session.fullName,
+            applicantEmail: session.email,
+            applicantPhone: session.phone ?? '',
+            previousExperience: dto.reason ?? 'Existing student dojo transfer request',
+            isTransferRequest: true,
+            status: 'PENDING',
+          },
+        });
+
+        const referenceCode = `KOMS-TRF-${created.id.slice(0, 8).toUpperCase()}`;
+        return {
+          applicationId: created.id,
+          referenceCode,
+          organisationId: created.organisationId,
+          dojoId: created.dojoId,
+          dojoName: dojo.name,
+          applicantName: created.applicantName,
+          applicantEmail: created.applicantEmail,
+          status: 'PENDING',
+          submittedAt: created.submittedAt.toISOString(),
+          message:
+            'Transfer request submitted to the destination Dojo Master. Your existing student identity and history are preserved.',
+        };
+      },
+    );
   }
 
   private calculateAge(dob: Date, reference: Date): number {

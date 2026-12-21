@@ -4,6 +4,7 @@ import com.koms.app.core.common.DispatcherProvider
 import com.koms.app.core.network.ApiErrorParser
 import com.koms.app.core.network.ApiException
 import com.koms.app.core.network.CreateStudentApplicationRequestDto
+import com.koms.app.core.network.CreateTransferRequestDto
 import com.koms.app.core.network.KomsApiService
 import com.koms.app.core.network.PublicAnnouncementItemDto
 import com.koms.app.core.network.PublicDojoSummaryDto
@@ -414,6 +415,42 @@ class PublicPortalRepositoryImpl @Inject constructor(
                     dateOfBirth = submission.dateOfBirth?.takeIf { it.isNotBlank() },
                     guardianName = submission.guardianName?.takeIf { it.isNotBlank() },
                     previousExperience = submission.previousExperience?.takeIf { it.isNotBlank() },
+                    gender = submission.gender?.takeIf { it.isNotBlank() },
+                    bloodGroup = submission.bloodGroup?.takeIf { it.isNotBlank() },
+                    fatherName = submission.fatherName?.takeIf { it.isNotBlank() },
+                    motherName = submission.motherName?.takeIf { it.isNotBlank() },
+                    whatsappNumber = submission.whatsappNumber?.takeIf { it.isNotBlank() },
+                    alternateNumber = submission.alternateNumber?.takeIf { it.isNotBlank() },
+                    address = submission.address?.takeIf { it.isNotBlank() },
+                    profilePhotoUrl = submission.profilePhotoUrl?.takeIf { it.isNotBlank() },
+                ),
+            )
+            StudentApplicationConfirmation(
+                applicationId = response.applicationId,
+                referenceCode = response.referenceCode,
+                organisationId = response.organisationId,
+                dojoId = response.dojoId,
+                dojoName = response.dojoName,
+                applicantName = response.applicantName,
+                applicantEmail = response.applicantEmail,
+                status = response.status,
+                submittedAtIso = response.submittedAt,
+                message = response.message,
+            )
+        }.recoverCatching { throwable ->
+            throw ApiException(errorParser.parse(throwable), throwable)
+        }
+    }
+
+    override suspend fun submitTransferRequest(
+        targetDojoId: String,
+        reason: String?,
+    ): Result<StudentApplicationConfirmation> = withContext(dispatchers.io) {
+        runCatching {
+            val response = apiService.submitTransferRequest(
+                CreateTransferRequestDto(
+                    targetDojoId = targetDojoId,
+                    reason = reason?.takeIf { it.isNotBlank() },
                 ),
             )
             StudentApplicationConfirmation(
