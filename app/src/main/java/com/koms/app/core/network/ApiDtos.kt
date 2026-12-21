@@ -47,6 +47,9 @@ data class AuthUserSessionDto(
     val fullName: String,
     val email: String,
     val phone: String? = null,
+    val accountCode: String? = null,
+    val avatarUrl: String? = null,
+    val mustChangePassword: Boolean = false,
     val portalRole: String,
     val organisationId: String,
     val organisationName: String,
@@ -74,6 +77,18 @@ data class LogoutResponseDto(
 
 @Serializable
 data class ForgotPasswordResponseDto(
+    val success: Boolean,
+    val message: String,
+)
+
+@Serializable
+data class ChangePasswordRequestDto(
+    val currentPassword: String,
+    val newPassword: String,
+)
+
+@Serializable
+data class ChangePasswordResponseDto(
     val success: Boolean,
     val message: String,
 )

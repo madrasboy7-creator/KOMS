@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -195,6 +196,77 @@ fun KomsNavHost(
             popUpTo(navController.graph.id) { inclusive = true }
             launchSingleTop = true
         }
+    }
+
+    val currentSession = (uiState.sessionState as? SessionState.Authenticated)?.session
+    if (currentSession?.mustChangePassword == true) {
+        var curPwd by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+        var newPwd by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+        var confirmPwd by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+        var localErr by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Change Temporary Password") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "First-time login requires setting a new password (min 8 characters).",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = curPwd,
+                        onValueChange = { curPwd = it; localErr = null },
+                        label = { Text("Temporary / Current Password") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = newPwd,
+                        onValueChange = { newPwd = it; localErr = null },
+                        label = { Text("New Password (8+ chars)") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = confirmPwd,
+                        onValueChange = { confirmPwd = it; localErr = null },
+                        label = { Text("Confirm New Password") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                    (localErr ?: uiState.changePasswordError)?.let { err ->
+                        Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = !uiState.isChangingPassword,
+                    onClick = {
+                        when {
+                            curPwd.isBlank() -> localErr = "Enter current temporary password"
+                            newPwd.length < 8 -> localErr = "New password must be at least 8 characters"
+                            newPwd != confirmPwd -> localErr = "Passwords do not match"
+                            else -> viewModel.onEvent(KomsRootEvent.ChangeTemporaryPassword(curPwd, newPwd))
+                        }
+                    },
+                ) {
+                    Text(if (uiState.isChangingPassword) "Updating..." else "Update Password")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    enabled = !uiState.isChangingPassword,
+                    onClick = {
+                        viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                        navigateToPublicRoot()
+                    },
+                ) {
+                    Text("Sign Out")
+                }
+            },
+        )
     }
 
     NavHost(

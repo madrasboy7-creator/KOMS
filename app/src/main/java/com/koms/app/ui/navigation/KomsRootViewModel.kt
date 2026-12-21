@@ -23,11 +23,14 @@ data class KomsRootUiState(
     val activePortal: PortalRole = PortalRole.PUBLIC,
     val startDestination: KomsRoute = KomsRoute.PublicPortal,
     val lastPreferredPortalHint: PortalRole = PortalRole.PUBLIC,
+    val isChangingPassword: Boolean = false,
+    val changePasswordError: String? = null,
 ) : UiState
 
 sealed interface KomsRootEvent : UiEvent {
     data object SignOutRequested : KomsRootEvent
     data object DismissSessionNotice : KomsRootEvent
+    data class ChangeTemporaryPassword(val currentPassword: String, val newPassword: String) : KomsRootEvent
 }
 
 @HiltViewModel
@@ -99,6 +102,23 @@ class KomsRootViewModel @Inject constructor(
             }
             KomsRootEvent.DismissSessionNotice -> {
                 authRepository.clearNotice()
+            }
+            is KomsRootEvent.ChangeTemporaryPassword -> {
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isChangingPassword = true, changePasswordError = null) }
+                    authRepository.changePassword(event.currentPassword, event.newPassword)
+                        .onSuccess {
+                            _uiState.update { it.copy(isChangingPassword = false, changePasswordError = null) }
+                        }
+                        .onFailure { err ->
+                            _uiState.update {
+                                it.copy(
+                                    isChangingPassword = false,
+                                    changePasswordError = err.message ?: "Unable to update password",
+                                )
+                            }
+                        }
+                }
             }
         }
     }

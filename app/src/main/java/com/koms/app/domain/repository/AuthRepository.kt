@@ -17,6 +17,8 @@ interface AuthRepository {
 
     suspend fun forgotPassword(email: String): Result<String>
 
+    suspend fun changePassword(currentPassword: String, newPassword: String): Result<String>
+
     suspend fun logout()
 
     fun clearNotice()

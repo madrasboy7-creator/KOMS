@@ -28,11 +28,12 @@ describe('AuthService', () => {
     };
 
     mockTx = {
-      profile: { findUnique: jest.fn() },
+      profile: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
       userRoleAssignment: { findMany: jest.fn() },
       membership: { findFirst: jest.fn() },
       seniorPermissionGrant: { findMany: jest.fn() },
       rolePermission: { findMany: jest.fn() },
+      auditLog: { create: jest.fn() },
     };
 
     mockPrismaService = {
@@ -267,5 +268,103 @@ describe('AuthService', () => {
 
     const verified = await service.verifyAccessToken(`${header}.${body}.${sig}`);
     expect(verified.userId).toBe('55555555-5555-4555-8555-555555555555');
+  });
+
+  it('authenticates MASTER-KOMS accountCode via scrypt passwordHash and returns mustChangePassword=true', async () => {
+    const { scryptSync } = await import('node:crypto');
+    const salt = '00112233445566778899aabbccddeeff';
+    const hash = `scrypt:${salt}:${scryptSync('TempPass!1', salt, 64).toString('hex')}`;
+    const masterUserId = '77777777-7777-4777-8777-777777777777';
+
+    mockTx.profile.findFirst.mockResolvedValue({
+      id: masterUserId,
+      email: 'master@koms.local',
+      phone: '8838343872',
+      passwordHash: hash,
+      isActive: true,
+    });
+    mockTx.profile.findUnique.mockResolvedValue({
+      id: masterUserId,
+      fullName: 'Rubeshwaren',
+      email: 'master@koms.local',
+      phone: '8838343872',
+      accountCode: 'MASTER-KOMS-000001',
+      mustChangePassword: true,
+      isActive: true,
+    });
+    mockTx.userRoleAssignment.findMany.mockResolvedValue([
+      {
+        id: 'assign-m1',
+        organisationId: 'org-1',
+        dojoId: 'dojo-1',
+        organisation: { name: 'KOMS India', isActive: true },
+        dojo: { name: 'Ranga Nagar Dojo', isActive: true },
+        role: { code: 'MASTER', hierarchyRank: 2 },
+      },
+    ]);
+    mockTx.rolePermission.findMany.mockResolvedValue([{ permission: { code: 'STUDENT_APPROVE' } }]);
+
+    const tokens = await service.loginWithPassword({
+      identifier: 'MASTER-KOMS-000001',
+      password: 'TempPass!1',
+    });
+
+    expect(tokens.session.portalRole).toBe(PortalRole.MASTER);
+    expect(tokens.session.accountCode).toBe('MASTER-KOMS-000001');
+    expect(tokens.session.mustChangePassword).toBe(true);
+  });
+
+  it('rejects suspended/inactive account during login with ForbiddenException', async () => {
+    mockTx.profile.findFirst.mockResolvedValue({
+      id: '88888888-8888-4888-8888-888888888888',
+      email: 'suspended@koms.local',
+      phone: '9999999999',
+      passwordHash: null,
+      isActive: false,
+    });
+
+    await expect(
+      service.loginWithPassword({ identifier: 'suspended@koms.local', password: 'Password123!' }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('changes password, clears mustChangePassword flag, and logs PASSWORD_CHANGED', async () => {
+    const { scryptSync } = await import('node:crypto');
+    const salt = '00112233445566778899aabbccddeeff';
+    const hash = `scrypt:${salt}:${scryptSync('OldPass!12', salt, 64).toString('hex')}`;
+    const userId = '77777777-7777-4777-8777-777777777777';
+
+    mockTx.profile.findUnique.mockResolvedValue({
+      id: userId,
+      email: 'master@koms.local',
+      passwordHash: hash,
+      isActive: true,
+    });
+
+    const res = await service.changePassword(
+      {
+        userId,
+        fullName: 'Rubeshwaren',
+        email: 'master@koms.local',
+        phone: null,
+        portalRole: PortalRole.MASTER,
+        organisationId: 'org-1',
+        organisationName: 'KOMS India',
+        dojoId: 'dojo-1',
+        dojoName: 'Ranga Nagar Dojo',
+        permissions: [],
+        assignments: [],
+      },
+      { currentPassword: 'OldPass!12', newPassword: 'NewStrongPass!99' },
+    );
+
+    expect(res.success).toBe(true);
+    expect(mockTx.profile.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: userId },
+        data: expect.objectContaining({ mustChangePassword: false }),
+      }),
+    );
+    expect(mockTx.auditLog.create).toHaveBeenCalledTimes(1);
   });
 });

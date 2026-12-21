@@ -47,6 +47,26 @@ export class ForgotPasswordRequestDto {
   email!: string;
 }
 
+export class ChangePasswordRequestDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty({ message: 'Current password is required' })
+  @MaxLength(200)
+  currentPassword!: string;
+
+  @ApiProperty({ minLength: 8 })
+  @IsString()
+  @IsNotEmpty({ message: 'New password is required' })
+  @MinLength(8, { message: 'New password must be at least 8 characters' })
+  @MaxLength(200)
+  newPassword!: string;
+}
+
+export interface ChangePasswordResponse {
+  success: boolean;
+  message: string;
+}
+
 export interface RoleAssignmentSummary {
   assignmentId: string;
   portalRole: PortalRole;
@@ -64,6 +84,10 @@ export interface AuthUserSession {
   fullName: string;
   email: string;
   phone: string | null;
+  accountCode?: string | null;
+  avatarUrl?: string | null;
+  mustChangePassword?: boolean;
+  accountStatus?: 'ACTIVE' | 'INACTIVE';
   portalRole: PortalRole;
   organisationId: string;
   organisationName: string;

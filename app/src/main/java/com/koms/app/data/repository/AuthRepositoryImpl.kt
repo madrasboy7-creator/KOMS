@@ -4,6 +4,7 @@ import com.koms.app.core.common.DispatcherProvider
 import com.koms.app.core.network.ApiErrorParser
 import com.koms.app.core.network.ApiException
 import com.koms.app.core.network.AuthUserSessionDto
+import com.koms.app.core.network.ChangePasswordRequestDto
 import com.koms.app.core.network.ForgotPasswordRequestDto
 import com.koms.app.core.network.KomsApiService
 import com.koms.app.core.network.LoginRequestDto
@@ -157,6 +158,29 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+    ): Result<String> = withContext(dispatchers.io) {
+        runCatching {
+            val response = apiService.changePassword(
+                ChangePasswordRequestDto(
+                    currentPassword = currentPassword,
+                    newPassword = newPassword,
+                ),
+            )
+            val current = _sessionState.value
+            if (current is SessionState.Authenticated) {
+                _sessionState.value = SessionState.Authenticated(
+                    current.session.copy(mustChangePassword = false),
+                )
+            }
+            response.message
+        }.recoverCatching { throwable ->
+            throw ApiException(errorParser.parse(throwable), throwable)
+        }
+    }
+
     override suspend fun logout() = withContext(dispatchers.io) {
         if (tokenStorage.getTokens() != null) {
             runCatching { apiService.logout() }
@@ -198,6 +222,9 @@ class AuthRepositoryImpl @Inject constructor(
             fullName = dto.fullName,
             email = dto.email,
             phone = dto.phone,
+            accountCode = dto.accountCode,
+            avatarUrl = dto.avatarUrl,
+            mustChangePassword = dto.mustChangePassword,
             portalRole = resolvedRole,
             organisationId = dto.organisationId,
             organisationName = dto.organisationName,

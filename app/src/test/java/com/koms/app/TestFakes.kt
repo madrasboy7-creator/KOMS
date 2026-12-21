@@ -181,6 +181,9 @@ class FakeAuthRepository(
 
     override suspend fun forgotPassword(email: String): Result<String> = forgotPasswordResult
 
+    override suspend fun changePassword(currentPassword: String, newPassword: String): Result<String> =
+        Result.success("Password updated successfully.")
+
     override suspend fun logout() {
         logoutCalls += 1
         _sessionState.value = SessionState.Unauthenticated()

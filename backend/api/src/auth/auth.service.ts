@@ -5,11 +5,13 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createHmac, createPublicKey, JsonWebKey as NodeJsonWebKey, timingSafeEqual, verify } from 'node:crypto';
+import { createHmac, createPublicKey, JsonWebKey as NodeJsonWebKey, randomBytes, scryptSync, timingSafeEqual, verify } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import {
   AuthTokensResponse,
   AuthUserSession,
+  ChangePasswordRequestDto,
+  ChangePasswordResponse,
   ForgotPasswordResponse,
   LoginRequestDto,
   LogoutResponse,
@@ -85,16 +87,88 @@ export class AuthService {
     return anonKey;
   }
 
+  private verifyScryptPassword(password: string, storedHash: string): boolean {
+    const parts = storedHash.split(':');
+    if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+    const [, salt, expectedHex] = parts;
+    const derived = scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    return derived.length === expected.length && timingSafeEqual(derived, expected);
+  }
+
+  private hashScryptPassword(password: string): string {
+    const salt = randomBytes(16).toString('hex');
+    const derived = scryptSync(password, salt, 64).toString('hex');
+    return `scrypt:${salt}:${derived}`;
+  }
+
+  private signLocalJwt(userId: string, expiresInSeconds = 3600): string {
+    const secret =
+      this.configService.get<string>('SUPABASE_JWT_SECRET') ||
+      this.configService.get<string>('QR_SIGNING_SECRET');
+    if (!secret) {
+      throw new ServiceUnavailableException('JWT signing secret is not configured');
+    }
+    const audience = this.configService.get<string>('SUPABASE_JWT_AUDIENCE', 'authenticated');
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(
+      JSON.stringify({
+        sub: userId,
+        aud: audience,
+        exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
+      }),
+    ).toString('base64url');
+    const sig = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
+    return `${header}.${payload}.${sig}`;
+  }
+
   async loginWithPassword(dto: LoginRequestDto): Promise<AuthTokensResponse> {
     if (!this.prismaService.isConfigured()) {
       throw new ServiceUnavailableException('Database is not configured for session resolution');
     }
 
+    const identifier = dto.identifier.trim();
+    const matchedProfile = await this.prismaService
+      .withIdentityContext(
+        { userId: '00000000-0000-0000-0000-000000000000', portalRole: PortalRole.GRAND_MASTER },
+        async (tx) => {
+          return tx.profile.findFirst({
+            where: {
+              OR: [
+                { accountCode: { equals: identifier, mode: 'insensitive' } },
+                { email: { equals: identifier.toLowerCase(), mode: 'insensitive' } },
+                { phone: identifier },
+              ],
+            },
+            select: { id: true, email: true, phone: true, passwordHash: true, isActive: true },
+          });
+        },
+      )
+      .catch(() => null);
+
+    if (matchedProfile && !matchedProfile.isActive) {
+      throw new ForbiddenException('Your account is inactive or suspended. Contact your administrator.');
+    }
+
+    if (matchedProfile?.passwordHash && this.verifyScryptPassword(dto.password, matchedProfile.passwordHash)) {
+      const session = await this.resolveAuthoritativeSession(matchedProfile.id);
+      const expiresInSeconds = 3600;
+      const accessToken = this.signLocalJwt(matchedProfile.id, expiresInSeconds);
+      return {
+        accessToken,
+        refreshToken: null,
+        tokenType: 'bearer',
+        expiresInSeconds,
+        expiresAtEpochMs: Date.now() + expiresInSeconds * 1000,
+        session,
+      };
+    }
+
     const supabaseUrl = this.getSupabaseBaseUrl();
     const anonKey = this.getSupabaseAnonKey();
-    const identifier = dto.identifier.trim();
-    const body = identifier.includes('@')
-      ? { email: identifier.toLowerCase(), password: dto.password }
+    const resolvedEmail = matchedProfile?.email ?? (identifier.includes('@') ? identifier.toLowerCase() : null);
+    const body = resolvedEmail
+      ? { email: resolvedEmail.toLowerCase(), password: dto.password }
       : { phone: identifier, password: dto.password };
 
     const response = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
@@ -127,6 +201,82 @@ export class AuthService {
       expiresAtEpochMs,
       session,
     };
+  }
+
+  async changePassword(
+    session: AuthUserSession,
+    dto: ChangePasswordRequestDto,
+  ): Promise<ChangePasswordResponse> {
+    if (!this.prismaService.isConfigured()) {
+      throw new ServiceUnavailableException('Database is not configured');
+    }
+
+    return this.prismaService.withIdentityContext(
+      { userId: session.userId, portalRole: session.portalRole },
+      async (tx) => {
+        const profile = await tx.profile.findUnique({
+          where: { id: session.userId },
+          select: { id: true, email: true, passwordHash: true, isActive: true },
+        });
+        if (!profile || !profile.isActive) {
+          throw new ForbiddenException('Account is inactive');
+        }
+
+        let currentValid = false;
+        if (profile.passwordHash) {
+          currentValid = this.verifyScryptPassword(dto.currentPassword, profile.passwordHash);
+        }
+        if (!currentValid && this.isSupabaseConfigured()) {
+          const supabaseUrl = this.getSupabaseBaseUrl();
+          const anonKey = this.getSupabaseAnonKey();
+          const res = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: anonKey },
+            body: JSON.stringify({ email: profile.email, password: dto.currentPassword }),
+          }).catch(() => null);
+          currentValid = Boolean(res?.ok);
+        }
+
+        if (!currentValid) {
+          throw new UnauthorizedException('Current password is incorrect');
+        }
+
+        const newHash = this.hashScryptPassword(dto.newPassword);
+        await tx.profile.update({
+          where: { id: session.userId },
+          data: { passwordHash: newHash, mustChangePassword: false },
+        });
+
+        const serviceRoleKey = this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY');
+        const supabaseUrl = this.configService.get<string>('SUPABASE_URL')?.replace(/\/+$/, '');
+        if (supabaseUrl && serviceRoleKey) {
+          await fetch(`${supabaseUrl}/auth/v1/admin/users/${session.userId}`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+            },
+            body: JSON.stringify({ password: dto.newPassword }),
+          }).catch(() => undefined);
+        }
+
+        await tx.auditLog.create({
+          data: {
+            organisationId: session.organisationId,
+            dojoId: session.dojoId,
+            actorUserId: session.userId,
+            actorRole: session.portalRole,
+            action: 'PASSWORD_CHANGED',
+            entityType: 'PROFILE',
+            entityId: session.userId,
+            metadata: {},
+          },
+        });
+
+        return { success: true, message: 'Password updated successfully.' };
+      },
+    );
   }
 
   async refreshSession(dto: RefreshTokenRequestDto): Promise<AuthTokensResponse> {
@@ -260,7 +410,9 @@ export class AuthService {
     }
 
     const signingInput = `${encodedHeader}.${encodedPayload}`;
-    const jwtSecret = this.configService.get<string>('SUPABASE_JWT_SECRET');
+    const jwtSecret =
+      this.configService.get<string>('SUPABASE_JWT_SECRET') ||
+      this.configService.get<string>('QR_SIGNING_SECRET');
 
     if (header.alg === 'HS256') {
       if (!jwtSecret) {
@@ -312,6 +464,9 @@ export class AuthService {
             fullName: true,
             email: true,
             phone: true,
+            accountCode: true,
+            avatarUrl: true,
+            mustChangePassword: true,
             isActive: true,
           },
         });
@@ -422,6 +577,10 @@ export class AuthService {
           fullName: profile.fullName,
           email: profile.email,
           phone: profile.phone,
+          accountCode: profile.accountCode ?? null,
+          avatarUrl: profile.avatarUrl ?? null,
+          mustChangePassword: profile.mustChangePassword ?? false,
+          accountStatus: profile.isActive ? 'ACTIVE' : 'INACTIVE',
           portalRole: primary.portalRole,
           organisationId: primary.organisationId,
           organisationName: primary.organisationName,

@@ -152,8 +152,8 @@ fun LoginScreen(
             KomsTextField(
                 value = state.identifier,
                 onValueChange = { viewModel.onEvent(LoginEvent.IdentifierChanged(it)) },
-                label = "Email or Mobile",
-                placeholder = "member@koms.org",
+                label = "Login ID / Email / Mobile",
+                placeholder = "MASTER-KOMS-000001 or member@koms.org",
                 leadingIcon = Icons.Default.Person,
                 errorMessage = state.identifierError,
                 enabled = !state.isLoading,

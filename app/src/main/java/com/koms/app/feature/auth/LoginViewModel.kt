@@ -119,9 +119,9 @@ class LoginViewModel @Inject constructor(
 
         val trimmedId = current.identifier.trim()
         val idError = when {
-            trimmedId.isBlank() -> "Enter your registered email or mobile number"
+            trimmedId.isBlank() -> "Enter your Login ID, registered email, or mobile number"
             trimmedId.contains("@") && !EMAIL_REGEX.matches(trimmedId) -> "Enter a valid email address"
-            !trimmedId.contains("@") && trimmedId.length < 6 -> "Enter a valid mobile number or email"
+            !trimmedId.contains("@") && trimmedId.length < 6 -> "Enter a valid Login ID, mobile number, or email"
             else -> null
         }
 

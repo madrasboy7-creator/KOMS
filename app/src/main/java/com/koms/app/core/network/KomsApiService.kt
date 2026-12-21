@@ -46,6 +46,9 @@ interface KomsApiService {
     @POST("auth/forgot-password")
     suspend fun forgotPassword(@Body request: ForgotPasswordRequestDto): ForgotPasswordResponseDto
 
+    @POST("auth/change-password")
+    suspend fun changePassword(@Body request: ChangePasswordRequestDto): ChangePasswordResponseDto
+
     @POST("auth/device-tokens")
     suspend fun registerDeviceToken(@Body request: RegisterDeviceTokenRequestDto): RegisterDeviceTokenResponseDto
 
