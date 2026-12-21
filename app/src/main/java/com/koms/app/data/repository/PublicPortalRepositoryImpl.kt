@@ -24,8 +24,10 @@ import com.koms.app.domain.model.PaginatedList
 import com.koms.app.domain.model.PublicAnnouncement
 import com.koms.app.domain.model.PublicDataResult
 import com.koms.app.domain.model.PublicDojoDetail
+import com.koms.app.domain.model.PublicDojoMaster
 import com.koms.app.domain.model.PublicDojoSummary
 import com.koms.app.domain.model.PublicEvent
+import com.koms.app.domain.model.PublicGalleryItem
 import com.koms.app.domain.model.PublicHomeData
 import com.koms.app.domain.model.PublicKarateStyle
 import com.koms.app.domain.model.PublicOrganisation
@@ -80,7 +82,11 @@ class PublicPortalRepositoryImpl @Inject constructor(
     override suspend fun loadDojos(
         query: String?,
         city: String?,
+        area: String?,
         state: String?,
+        lat: Double?,
+        lng: Double?,
+        sort: String?,
         page: Int,
         limit: Int,
     ): Result<PublicDataResult<PaginatedList<PublicDojoSummary>>> = withContext(dispatchers.io) {
@@ -88,13 +94,17 @@ class PublicPortalRepositoryImpl @Inject constructor(
             val dto = apiService.getPublicDojos(
                 query = query?.takeIf { it.isNotBlank() },
                 city = city?.takeIf { it.isNotBlank() },
+                area = area?.takeIf { it.isNotBlank() },
                 state = state?.takeIf { it.isNotBlank() },
+                lat = lat,
+                lng = lng,
+                sort = sort?.takeIf { it.isNotBlank() },
                 page = page,
                 limit = limit,
             )
             val nowMs = System.currentTimeMillis()
             val items = dto.items.map(::mapDojoSummary)
-            if (page == 1 && query.isNullOrBlank() && city.isNullOrBlank() && state.isNullOrBlank()) {
+            if (page == 1 && query.isNullOrBlank() && city.isNullOrBlank() && area.isNullOrBlank() && state.isNullOrBlank() && sort.isNullOrBlank()) {
                 publicCatalogDao.replaceDojos(items.map { it.toEntity(nowMs) })
                 updateSyncTimestamp(SYNC_KEY_DOJOS, nowMs)
             } else if (items.isNotEmpty()) {
@@ -153,18 +163,45 @@ class PublicPortalRepositoryImpl @Inject constructor(
                     name = dto.name,
                     code = dto.code,
                     address = dto.address,
+                    area = dto.area,
                     city = dto.city,
+                    district = dto.district,
                     state = dto.state,
+                    pinCode = dto.pinCode,
                     country = dto.country,
+                    latitude = dto.latitude,
+                    longitude = dto.longitude,
+                    distanceKm = dto.distanceKm,
+                    coverImageUrl = dto.coverImageUrl,
+                    trainingInfo = dto.trainingInfo,
+                    entryFeeInr = dto.entryFeeInr,
+                    monthlyFeeInr = dto.monthlyFeeInr,
+                    masterName = dto.masterName ?: dto.master?.fullName,
                     karateStyles = dto.karateStyles.map(::mapStyle),
                 )
+                val master = dto.master?.let {
+                    PublicDojoMaster(
+                        fullName = it.fullName,
+                        rank = it.rank,
+                        experienceYears = it.experienceYears,
+                        trainedUnder = it.trainedUnder,
+                        achievements = it.achievements,
+                        avatarUrl = it.avatarUrl,
+                    )
+                }
                 val events = dto.upcomingEvents.map(::mapEvent)
                 publicCatalogDao.upsertDojos(listOf(summary.toEntity(nowMs)))
                 if (events.isNotEmpty()) {
                     publicCatalogDao.upsertEvents(events.map { it.toEntity(nowMs) })
                 }
                 PublicDataResult(
-                    data = PublicDojoDetail(dojo = summary, upcomingEvents = events),
+                    data = PublicDojoDetail(
+                        dojo = summary,
+                        contactNumber = dto.contactNumber,
+                        email = dto.email,
+                        master = master,
+                        upcomingEvents = events,
+                    ),
                     isFromCache = false,
                     lastSyncedEpochMs = nowMs,
                 )
@@ -508,11 +545,57 @@ class PublicPortalRepositoryImpl @Inject constructor(
         name = dto.name,
         code = dto.code,
         address = dto.address,
+        area = dto.area,
         city = dto.city,
+        district = dto.district,
         state = dto.state,
+        pinCode = dto.pinCode,
         country = dto.country,
+        latitude = dto.latitude,
+        longitude = dto.longitude,
+        distanceKm = dto.distanceKm,
+        coverImageUrl = dto.coverImageUrl,
+        trainingInfo = dto.trainingInfo,
+        entryFeeInr = dto.entryFeeInr,
+        monthlyFeeInr = dto.monthlyFeeInr,
+        masterName = dto.masterName,
         karateStyles = dto.karateStyles.map(::mapStyle),
     )
+
+    override suspend fun loadGallery(
+        page: Int,
+        limit: Int,
+    ): Result<PublicDataResult<PaginatedList<PublicGalleryItem>>> = withContext(dispatchers.io) {
+        runCatching {
+            val dto = apiService.getPublicGallery(page = page, limit = limit)
+            val nowMs = System.currentTimeMillis()
+            val items = dto.items.map { item ->
+                PublicGalleryItem(
+                    id = item.id,
+                    organisationId = item.organisationId,
+                    dojoId = item.dojoId,
+                    dojoName = item.dojoName,
+                    title = item.title,
+                    imageUrl = item.imageUrl,
+                    mimeType = item.mimeType,
+                    createdAtIso = item.createdAt,
+                )
+            }
+            PublicDataResult(
+                data = PaginatedList(
+                    items = items,
+                    page = dto.page,
+                    limit = dto.limit,
+                    total = dto.total,
+                    hasMore = dto.hasMore,
+                ),
+                isFromCache = false,
+                lastSyncedEpochMs = nowMs,
+            )
+        }.recoverCatching { throwable ->
+            throw ApiException(errorParser.parse(throwable), throwable)
+        }
+    }
 
     private fun mapEvent(dto: PublicEventItemDto) = PublicEvent(
         id = dto.id,

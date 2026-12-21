@@ -5,6 +5,7 @@ import com.koms.app.domain.model.PublicDataResult
 import com.koms.app.domain.model.PublicDojoDetail
 import com.koms.app.domain.model.PublicDojoSummary
 import com.koms.app.domain.model.PublicEvent
+import com.koms.app.domain.model.PublicGalleryItem
 import com.koms.app.domain.model.PublicHomeData
 import com.koms.app.domain.model.PublicTournament
 import com.koms.app.domain.model.StudentApplicationConfirmation
@@ -17,7 +18,11 @@ interface PublicPortalRepository {
     suspend fun loadDojos(
         query: String? = null,
         city: String? = null,
+        area: String? = null,
         state: String? = null,
+        lat: Double? = null,
+        lng: Double? = null,
+        sort: String? = null,
         page: Int = 1,
         limit: Int = 20,
     ): Result<PublicDataResult<PaginatedList<PublicDojoSummary>>>
@@ -41,6 +46,11 @@ interface PublicPortalRepository {
     ): Result<PublicDataResult<PaginatedList<PublicTournament>>>
 
     suspend fun loadTournamentDetail(tournamentId: String): Result<PublicDataResult<PublicTournament>>
+
+    suspend fun loadGallery(
+        page: Int = 1,
+        limit: Int = 30,
+    ): Result<PublicDataResult<PaginatedList<PublicGalleryItem>>>
 
     suspend fun submitStudentApplication(
         submission: StudentApplicationSubmission,

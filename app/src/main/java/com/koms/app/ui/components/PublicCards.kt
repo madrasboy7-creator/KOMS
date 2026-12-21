@@ -319,12 +319,29 @@ fun DojoCard(
                     }
 
                     Text(
-                        text = "— ${dojo.formattedLocation.ifBlank { "Approved Branch" }}",
+                        text = buildString {
+                            append("— ")
+                            append(dojo.formattedLocation.ifBlank { "Approved Branch" })
+                            dojo.distanceKm?.let { append(" • $it km away") }
+                        },
                         color = Color(0xFFA0AEC0),
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+
+                    if (!dojo.masterName.isNullOrBlank() || dojo.monthlyFeeInr != null) {
+                        Text(
+                            text = listOfNotNull(
+                                dojo.masterName?.takeIf { it.isNotBlank() }?.let { "Master: $it" },
+                                dojo.monthlyFeeInr?.let { "₹${it.toInt()}/mo" },
+                            ).joinToString(" • "),
+                            color = KomsWarmGold,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
 
                     val fullAddress = listOfNotNull(
                         dojo.address?.takeIf { it.isNotBlank() },

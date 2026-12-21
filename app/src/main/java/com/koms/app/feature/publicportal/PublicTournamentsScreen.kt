@@ -62,7 +62,7 @@ fun PublicTournamentsScreen(
         },
         bottomBar = {
             KomsBottomNavigation(
-                selectedTab = PublicBottomTab.TOURNAMENTS,
+                selectedTab = PublicBottomTab.EVENTS,
                 onTabSelected = onTabSelected,
             )
         },

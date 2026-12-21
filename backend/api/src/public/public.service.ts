@@ -5,7 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, RoleCode } from '@prisma/client';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -14,11 +14,14 @@ import {
   PaginatedResponse,
   PublicAnnouncementItem,
   PublicDojoDetail,
+  PublicDojoMasterSummary,
   PublicDojoSummary,
   PublicEventItem,
   PublicEventQueryDto,
+  PublicGalleryItem,
   PublicHomeResponse,
   PublicKarateStyleSummary,
+  PublicPaginationQueryDto,
   PublicTournamentItem,
   PublicTournamentQueryDto,
   StudentApplicationAcknowledgement,
@@ -156,6 +159,9 @@ export class PublicService {
     if (query.city) {
       where.city = { equals: query.city, mode: 'insensitive' };
     }
+    if (query.area) {
+      where.area = { contains: query.area, mode: 'insensitive' };
+    }
     if (query.state) {
       where.state = { equals: query.state, mode: 'insensitive' };
     }
@@ -163,38 +169,99 @@ export class PublicService {
       where.OR = [
         { name: { contains: query.q, mode: 'insensitive' } },
         { code: { contains: query.q, mode: 'insensitive' } },
+        { area: { contains: query.q, mode: 'insensitive' } },
+        { pinCode: { contains: query.q, mode: 'insensitive' } },
         { city: { contains: query.q, mode: 'insensitive' } },
+        { district: { contains: query.q, mode: 'insensitive' } },
         { state: { contains: query.q, mode: 'insensitive' } },
       ];
     }
 
     const skip = (query.page - 1) * query.limit;
+    const hasCoords =
+      typeof query.lat === 'number' &&
+      Number.isFinite(query.lat) &&
+      typeof query.lng === 'number' &&
+      Number.isFinite(query.lng);
+    const sortByNearest = query.sort === 'nearest' && hasCoords;
+    const orderBy: Prisma.DojoOrderByWithRelationInput =
+      query.sort === 'newest' ? { createdAt: 'desc' } : { name: 'asc' };
 
     return this.prismaService.withIdentityContext({ portalRole: PortalRole.PUBLIC }, async (tx) => {
+      const includeDojo = {
+        organisation: {
+          select: {
+            id: true,
+            name: true,
+            karateStyles: {
+              where: { isActive: true },
+              orderBy: { name: 'asc' as const },
+            },
+          },
+        },
+        roleAssignments: {
+          where: { isActive: true, role: { code: RoleCode.MASTER } },
+          select: {
+            user: { select: { fullName: true } },
+          },
+          orderBy: { assignedAt: 'asc' as const },
+          take: 1,
+        },
+      };
+
+      if (sortByNearest) {
+        const allRows = await tx.dojo.findMany({
+          where,
+          include: includeDojo,
+          orderBy: { name: 'asc' },
+        });
+        const withDistance = allRows
+          .map((dojo) => {
+            const distanceKm =
+              dojo.latitude != null && dojo.longitude != null
+                ? this.haversineKm(query.lat!, query.lng!, dojo.latitude, dojo.longitude)
+                : null;
+            return { dojo, distanceKm };
+          })
+          .sort((a, b) => {
+            if (a.distanceKm != null && b.distanceKm != null) {
+              return a.distanceKm - b.distanceKm;
+            }
+            if (a.distanceKm != null) return -1;
+            if (b.distanceKm != null) return 1;
+            return a.dojo.name.localeCompare(b.dojo.name);
+          });
+
+        const total = withDistance.length;
+        const paged = withDistance.slice(skip, skip + query.limit);
+        return {
+          items: paged.map(({ dojo, distanceKm }) => this.mapDojoSummary(dojo, distanceKm)),
+          page: query.page,
+          limit: query.limit,
+          total,
+          hasMore: skip + paged.length < total,
+        };
+      }
+
       const [total, rows] = await Promise.all([
         tx.dojo.count({ where }),
         tx.dojo.findMany({
           where,
-          include: {
-            organisation: {
-              select: {
-                id: true,
-                name: true,
-                karateStyles: {
-                  where: { isActive: true },
-                  orderBy: { name: 'asc' },
-                },
-              },
-            },
-          },
-          orderBy: { name: 'asc' },
+          include: includeDojo,
+          orderBy,
           skip,
           take: query.limit,
         }),
       ]);
 
       return {
-        items: rows.map((dojo) => this.mapDojoSummary(dojo)),
+        items: rows.map((dojo) => {
+          const distanceKm =
+            hasCoords && dojo.latitude != null && dojo.longitude != null
+              ? this.haversineKm(query.lat!, query.lng!, dojo.latitude, dojo.longitude)
+              : null;
+          return this.mapDojoSummary(dojo, distanceKm);
+        }),
         page: query.page,
         limit: query.limit,
         total,
@@ -221,6 +288,19 @@ export class PublicService {
               },
             },
           },
+          roleAssignments: {
+            where: { isActive: true, role: { code: RoleCode.MASTER } },
+            select: {
+              user: {
+                select: {
+                  id: true,
+                  fullName: true,
+                },
+              },
+            },
+            orderBy: { assignedAt: 'asc' },
+            take: 1,
+          },
           events: {
             where: { isPublic: true, endsAt: { gte: now } },
             include: { dojo: { select: { name: true } } },
@@ -234,9 +314,82 @@ export class PublicService {
         throw new NotFoundException('Dojo not found or is not publicly active');
       }
 
+      const masterUser = dojo.roleAssignments?.[0]?.user ?? null;
+      let master: PublicDojoMasterSummary | null = null;
+      if (masterUser) {
+        const masterAuth = await tx.masterAuthorisation.findFirst({
+          where: { organisationId: dojo.organisationId, userId: masterUser.id },
+          select: {
+            qualification: true,
+            experienceYears: true,
+            trainedUnder: true,
+            achievements: true,
+          },
+        });
+        master = {
+          fullName: masterUser.fullName,
+          rank: masterAuth?.qualification ?? null,
+          experienceYears: masterAuth?.experienceYears ?? null,
+          trainedUnder: masterAuth?.trainedUnder ?? null,
+          achievements: masterAuth?.achievements ?? null,
+          avatarUrl: null,
+        };
+      }
+
       return {
-        ...this.mapDojoSummary(dojo),
+        ...this.mapDojoSummary(dojo, null),
+        contactNumber: dojo.contactNumber ?? null,
+        email: dojo.email ?? null,
+        master,
         upcomingEvents: dojo.events.map((event) => this.mapEvent(event)),
+      };
+    });
+  }
+
+  async listGallery(query: PublicPaginationQueryDto): Promise<PaginatedResponse<PublicGalleryItem>> {
+    this.ensureDatabaseConfigured();
+    const skip = (query.page - 1) * query.limit;
+    const where: Prisma.MediaObjectWhereInput = {
+      visibility: 'PUBLIC',
+      organisation: { isActive: true },
+    };
+    const supabaseUrl = (process.env.SUPABASE_URL ?? '').replace(/\/+$/, '');
+
+    return this.prismaService.withIdentityContext({ portalRole: PortalRole.PUBLIC }, async (tx) => {
+      const [total, rows] = await Promise.all([
+        tx.mediaObject.count({ where }),
+        tx.mediaObject.findMany({
+          where,
+          include: { dojo: { select: { name: true } } },
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: query.limit,
+        }),
+      ]);
+
+      return {
+        items: rows.map((item) => {
+          const imageUrl = item.objectPath.startsWith('http')
+            ? item.objectPath
+            : supabaseUrl
+              ? `${supabaseUrl}/storage/v1/object/public/${item.bucketName}/${item.objectPath.replace(/^\/+/, '')}`
+              : item.objectPath;
+          const fileName = item.objectPath.split('/').pop() || 'KOMS Gallery';
+          return {
+            id: item.id,
+            organisationId: item.organisationId,
+            dojoId: item.dojoId,
+            dojoName: item.dojo?.name ?? null,
+            title: fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '),
+            imageUrl,
+            mimeType: item.mimeType,
+            createdAt: item.createdAt.toISOString(),
+          };
+        }),
+        page: query.page,
+        limit: query.limit,
+        total,
+        hasMore: skip + rows.length < total,
       };
     });
   }
@@ -467,21 +620,46 @@ export class PublicService {
     description: style.description,
   });
 
-  private mapDojoSummary(dojo: {
-    id: string;
-    organisationId: string;
-    name: string;
-    code: string;
-    address: string | null;
-    city: string | null;
-    state: string | null;
-    country: string;
-    organisation: {
+  private haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const earthRadiusKm = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(earthRadiusKm * c * 10) / 10;
+  }
+
+  private mapDojoSummary(
+    dojo: {
       id: string;
+      organisationId: string;
       name: string;
-      karateStyles: Array<{ id: string; name: string; code: string; description: string | null }>;
-    };
-  }): PublicDojoSummary {
+      code: string;
+      address: string | null;
+      area?: string | null;
+      city: string | null;
+      district?: string | null;
+      state: string | null;
+      pinCode?: string | null;
+      country: string;
+      latitude?: number | null;
+      longitude?: number | null;
+      coverImageUrl?: string | null;
+      trainingInfo?: string | null;
+      entryFeeInr?: Prisma.Decimal | number | null;
+      monthlyFeeInr?: Prisma.Decimal | number | null;
+      roleAssignments?: Array<{ user: { fullName: string } }>;
+      organisation: {
+        id: string;
+        name: string;
+        karateStyles: Array<{ id: string; name: string; code: string; description: string | null }>;
+      };
+    },
+    distanceKm: number | null = null,
+  ): PublicDojoSummary {
     return {
       id: dojo.id,
       organisationId: dojo.organisationId,
@@ -489,9 +667,20 @@ export class PublicService {
       name: dojo.name,
       code: dojo.code,
       address: dojo.address,
+      area: dojo.area ?? null,
       city: dojo.city,
+      district: dojo.district ?? null,
       state: dojo.state,
+      pinCode: dojo.pinCode ?? null,
       country: dojo.country,
+      latitude: dojo.latitude ?? null,
+      longitude: dojo.longitude ?? null,
+      distanceKm,
+      coverImageUrl: dojo.coverImageUrl ?? null,
+      trainingInfo: dojo.trainingInfo ?? null,
+      entryFeeInr: dojo.entryFeeInr != null ? Number(dojo.entryFeeInr) : null,
+      monthlyFeeInr: dojo.monthlyFeeInr != null ? Number(dojo.monthlyFeeInr) : null,
+      masterName: dojo.roleAssignments?.[0]?.user?.fullName ?? null,
       karateStyles: dojo.organisation.karateStyles.map(this.mapKarateStyle),
     };
   }

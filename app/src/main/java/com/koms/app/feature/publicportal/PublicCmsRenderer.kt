@@ -41,6 +41,9 @@ class PublicCmsViewModel @Inject constructor(
     private val _homePage = MutableStateFlow<PublicPublishedCmsPageDto?>(null)
     val homePage: StateFlow<PublicPublishedCmsPageDto?> = _homePage.asStateFlow()
 
+    private val _pages = MutableStateFlow<List<PublicPublishedCmsPageDto>>(emptyList())
+    val pages: StateFlow<List<PublicPublishedCmsPageDto>> = _pages.asStateFlow()
+
     init {
         refresh()
     }
@@ -49,6 +52,7 @@ class PublicCmsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { apiService.getPublicPublishedCms() }
                 .onSuccess { res ->
+                    _pages.value = res.pages
                     _homePage.value = res.pages.firstOrNull { it.pageKey == "home" }
                 }
         }

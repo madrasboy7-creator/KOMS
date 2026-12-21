@@ -17,6 +17,8 @@ describe('PublicService', () => {
       tournament: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
       announcement: { findMany: jest.fn() },
       studentApplication: { create: jest.fn() },
+      mediaObject: { count: jest.fn(), findMany: jest.fn() },
+      masterAuthorisation: { findFirst: jest.fn() },
     };
 
     mockPrismaService = {
@@ -127,5 +129,124 @@ describe('PublicService', () => {
         applicantPhone: '+919876543210',
       }),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('sorts public dojos by Haversine distance when sort=nearest and coordinates are provided', async () => {
+    mockTx.dojo.findMany.mockResolvedValue([
+      {
+        id: 'dojo-far',
+        organisationId: 'org-1',
+        name: 'Velachery Dojo',
+        code: 'CHN-VEL',
+        address: 'Velachery Main Rd',
+        area: 'Velachery',
+        city: 'Chennai',
+        district: 'Chennai',
+        state: 'Tamil Nadu',
+        pinCode: '600042',
+        country: 'India',
+        latitude: 12.9756,
+        longitude: 80.2207,
+        entryFeeInr: 1000,
+        monthlyFeeInr: 1500,
+        roleAssignments: [{ user: { fullName: 'Sensei Kumar' } }],
+        organisation: { id: 'org-1', name: 'KOMS India', karateStyles: [] },
+      },
+      {
+        id: 'dojo-near',
+        organisationId: 'org-1',
+        name: 'Anna Nagar Dojo',
+        code: 'CHN-ANN',
+        address: '2nd Ave',
+        area: 'Anna Nagar',
+        city: 'Chennai',
+        district: 'Chennai',
+        state: 'Tamil Nadu',
+        pinCode: '600040',
+        country: 'India',
+        latitude: 13.085,
+        longitude: 80.2101,
+        entryFeeInr: 800,
+        monthlyFeeInr: 1200,
+        roleAssignments: [{ user: { fullName: 'Sensei Arun' } }],
+        organisation: { id: 'org-1', name: 'KOMS India', karateStyles: [] },
+      },
+    ]);
+
+    const result = await service.listDojos({
+      page: 1,
+      limit: 20,
+      lat: 13.0827,
+      lng: 80.2707,
+      sort: 'nearest',
+    });
+
+    expect(result.total).toBe(2);
+    expect(result.items[0].id).toBe('dojo-near');
+    expect(result.items[0].distanceKm).toBeLessThan(result.items[1].distanceKm!);
+    expect(result.items[0].masterName).toBe('Sensei Arun');
+  });
+
+  it('returns public dojo detail with master profile and published fees', async () => {
+    mockTx.dojo.findFirst.mockResolvedValue({
+      id: 'dojo-1',
+      organisationId: 'org-1',
+      name: 'Mass Dragon Dojo',
+      code: 'MDD-01',
+      address: '12 Main St',
+      area: 'Adyar',
+      city: 'Chennai',
+      district: 'Chennai',
+      state: 'Tamil Nadu',
+      pinCode: '600020',
+      country: 'India',
+      latitude: 13.0012,
+      longitude: 80.2565,
+      contactNumber: '+919876543210',
+      email: 'adyar@koms.in',
+      trainingInfo: 'Mon-Sat 6:00 AM - 8:00 AM',
+      entryFeeInr: 1500,
+      monthlyFeeInr: 1200,
+      roleAssignments: [{ user: { id: 'user-m1', fullName: 'Sensei Raja', avatarUrl: null } }],
+      organisation: { id: 'org-1', name: 'KOMS India', karateStyles: [] },
+      events: [],
+    });
+    mockTx.masterAuthorisation.findFirst.mockResolvedValue({
+      qualification: '5th Dan Shorin-Ryu',
+      experienceYears: 18,
+      trainedUnder: 'Hanshi Sensei',
+      achievements: 'National Kata Gold',
+    });
+
+    const detail = await service.getDojoDetail('dojo-1');
+    expect(detail.entryFeeInr).toBe(1500);
+    expect(detail.monthlyFeeInr).toBe(1200);
+    expect(detail.master?.fullName).toBe('Sensei Raja');
+    expect(detail.master?.rank).toBe('5th Dan Shorin-Ryu');
+    expect(detail.master?.experienceYears).toBe(18);
+  });
+
+  it('queries only PUBLIC visibility media objects for public gallery', async () => {
+    mockTx.mediaObject.count.mockResolvedValue(1);
+    mockTx.mediaObject.findMany.mockResolvedValue([
+      {
+        id: 'media-1',
+        organisationId: 'org-1',
+        dojoId: 'dojo-1',
+        dojo: { name: 'Mass Dragon Dojo' },
+        bucketName: 'koms-public',
+        objectPath: 'gallery/annual_camp_2026.jpg',
+        mimeType: 'image/jpeg',
+        createdAt: new Date('2026-12-20T10:00:00.000Z'),
+      },
+    ]);
+
+    const gallery = await service.listGallery({ page: 1, limit: 20 });
+    expect(mockTx.mediaObject.count).toHaveBeenCalledWith({
+      where: { visibility: 'PUBLIC', organisation: { isActive: true } },
+    });
+    expect(gallery.total).toBe(1);
+    expect(gallery.items[0].title).toBe('annual camp 2026');
+    expect(gallery.items[0].dojoName).toBe('Mass Dragon Dojo');
   });
 });

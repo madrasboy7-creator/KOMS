@@ -31,6 +31,7 @@ import com.koms.app.domain.model.MasterAuditLogItem
 import com.koms.app.domain.model.MasterBeltCatalogItem
 import com.koms.app.domain.model.MasterCertificate
 import com.koms.app.domain.model.MasterDashboardData
+import com.koms.app.domain.model.PublicGalleryItem
 import com.koms.app.domain.model.MasterDashboardStats
 import com.koms.app.domain.model.MasterDataResult
 import com.koms.app.domain.model.MasterDojoSettings
@@ -270,7 +271,7 @@ class FakePublicPortalRepository : PublicPortalRepository {
     )
     var dojoDetailResult: Result<PublicDataResult<PublicDojoDetail>> = Result.success(
         PublicDataResult(
-            data = PublicDojoDetail(sampleDojo, listOf(sampleEvent)),
+            data = PublicDojoDetail(dojo = sampleDojo, upcomingEvents = listOf(sampleEvent)),
             isFromCache = false,
             lastSyncedEpochMs = 1000L,
         ),
@@ -312,13 +313,32 @@ class FakePublicPortalRepository : PublicPortalRepository {
 
     var lastSubmittedApplication: StudentApplicationSubmission? = null
 
+    var galleryResult: Result<PublicDataResult<PaginatedList<PublicGalleryItem>>> = Result.success(
+        PublicDataResult(
+            data = PaginatedList(emptyList(), page = 1, limit = 30, total = 0, hasMore = false),
+            isFromCache = false,
+            lastSyncedEpochMs = 1000L,
+        ),
+    )
+
     override suspend fun loadHome() = homeResult
-    override suspend fun loadDojos(query: String?, city: String?, state: String?, page: Int, limit: Int) = dojosResult
+    override suspend fun loadDojos(
+        query: String?,
+        city: String?,
+        area: String?,
+        state: String?,
+        lat: Double?,
+        lng: Double?,
+        sort: String?,
+        page: Int,
+        limit: Int,
+    ) = dojosResult
     override suspend fun loadDojoDetail(dojoId: String) = dojoDetailResult
     override suspend fun loadEvents(timeframe: TimeframeFilter, dojoId: String?, page: Int, limit: Int) = eventsResult
     override suspend fun loadEventDetail(eventId: String) = eventDetailResult
     override suspend fun loadTournaments(timeframe: TimeframeFilter, dojoId: String?, page: Int, limit: Int) = tournamentsResult
     override suspend fun loadTournamentDetail(tournamentId: String) = tournamentDetailResult
+    override suspend fun loadGallery(page: Int, limit: Int) = galleryResult
     override suspend fun submitStudentApplication(submission: StudentApplicationSubmission): Result<StudentApplicationConfirmation> {
         lastSubmittedApplication = submission
         return applicationResult

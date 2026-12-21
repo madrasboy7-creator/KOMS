@@ -24,11 +24,17 @@ data class DojoDirectoryContent(
     val isFromCache: Boolean,
     val lastSyncedEpochMs: Long?,
     val availableCities: List<String>,
+    val availableAreas: List<String> = emptyList(),
 )
 
 data class DojoDirectoryUiState(
     val searchQuery: String = "",
     val selectedCity: String? = null,
+    val selectedArea: String? = null,
+    val sortMode: String = "name_asc",
+    val userLat: Double? = null,
+    val userLng: Double? = null,
+    val locationNotice: String? = null,
     val isLoadingMore: Boolean = false,
     val loadMoreError: String? = null,
     val resource: AsyncResource<DojoDirectoryContent> = AsyncResource.Loading,
@@ -38,6 +44,10 @@ sealed interface DojoDirectoryEvent : UiEvent {
     data class SearchQueryChanged(val query: String) : DojoDirectoryEvent
     data object SubmitSearch : DojoDirectoryEvent
     data class SelectCity(val city: String?) : DojoDirectoryEvent
+    data class SelectArea(val area: String?) : DojoDirectoryEvent
+    data class SelectSort(val sortMode: String) : DojoDirectoryEvent
+    data class SetUserLocation(val lat: Double, val lng: Double) : DojoDirectoryEvent
+    data class SetLocationNotice(val message: String?) : DojoDirectoryEvent
     data object Refresh : DojoDirectoryEvent
     data object LoadMore : DojoDirectoryEvent
 }
@@ -65,6 +75,29 @@ class DojoDirectoryViewModel @Inject constructor(
                 _uiState.update { it.copy(selectedCity = nextCity) }
                 loadFirstPage()
             }
+            is DojoDirectoryEvent.SelectArea -> {
+                val nextArea = if (_uiState.value.selectedArea == event.area) null else event.area
+                _uiState.update { it.copy(selectedArea = nextArea) }
+                loadFirstPage()
+            }
+            is DojoDirectoryEvent.SelectSort -> {
+                _uiState.update { it.copy(sortMode = event.sortMode) }
+                loadFirstPage()
+            }
+            is DojoDirectoryEvent.SetUserLocation -> {
+                _uiState.update {
+                    it.copy(
+                        userLat = event.lat,
+                        userLng = event.lng,
+                        sortMode = "nearest",
+                        locationNotice = "Showing dojos closest to your location",
+                    )
+                }
+                loadFirstPage()
+            }
+            is DojoDirectoryEvent.SetLocationNotice -> {
+                _uiState.update { it.copy(locationNotice = event.message) }
+            }
             DojoDirectoryEvent.Refresh -> loadFirstPage()
             DojoDirectoryEvent.LoadMore -> loadNextPage()
         }
@@ -83,11 +116,18 @@ class DojoDirectoryViewModel @Inject constructor(
             repository.loadDojos(
                 query = current.searchQuery.trim().ifBlank { null },
                 city = current.selectedCity,
+                area = current.selectedArea,
+                lat = current.userLat,
+                lng = current.userLng,
+                sort = current.sortMode.takeIf { it != "name_asc" },
                 page = 1,
                 limit = PAGE_SIZE,
             ).onSuccess { result ->
                 val list = result.data
                 val cities = list.items.mapNotNull { it.city?.trim()?.takeIf(String::isNotBlank) }
+                    .distinct()
+                    .sorted()
+                val areas = list.items.mapNotNull { it.area?.trim()?.takeIf(String::isNotBlank) }
                     .distinct()
                     .sorted()
                 _uiState.update {
@@ -101,6 +141,7 @@ class DojoDirectoryViewModel @Inject constructor(
                                 isFromCache = result.isFromCache,
                                 lastSyncedEpochMs = result.lastSyncedEpochMs,
                                 availableCities = cities,
+                                availableAreas = areas,
                             ),
                         ),
                     )
@@ -125,12 +166,19 @@ class DojoDirectoryViewModel @Inject constructor(
             repository.loadDojos(
                 query = current.searchQuery.trim().ifBlank { null },
                 city = current.selectedCity,
+                area = current.selectedArea,
+                lat = current.userLat,
+                lng = current.userLng,
+                sort = current.sortMode.takeIf { it != "name_asc" },
                 page = nextPage,
                 limit = PAGE_SIZE,
             ).onSuccess { result ->
                 val combined = (existing.items + result.data.items).distinctBy { it.id }
                 val cities = (existing.availableCities + combined.mapNotNull {
                     it.city?.trim()?.takeIf(String::isNotBlank)
+                }).distinct().sorted()
+                val areas = (existing.availableAreas + combined.mapNotNull {
+                    it.area?.trim()?.takeIf(String::isNotBlank)
                 }).distinct().sorted()
                 _uiState.update {
                     it.copy(
@@ -144,6 +192,7 @@ class DojoDirectoryViewModel @Inject constructor(
                                 isFromCache = result.isFromCache,
                                 lastSyncedEpochMs = result.lastSyncedEpochMs,
                                 availableCities = cities,
+                                availableAreas = areas,
                             ),
                         ),
                     )

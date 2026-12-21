@@ -60,7 +60,11 @@ interface KomsApiService {
     suspend fun getPublicDojos(
         @Query("q") query: String? = null,
         @Query("city") city: String? = null,
+        @Query("area") area: String? = null,
         @Query("state") state: String? = null,
+        @Query("lat") lat: Double? = null,
+        @Query("lng") lng: Double? = null,
+        @Query("sort") sort: String? = null,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20,
     ): PaginatedResponseDto<PublicDojoSummaryDto>
@@ -100,6 +104,13 @@ interface KomsApiService {
     suspend fun getPublicTournamentDetail(
         @Path("tournamentId") tournamentId: String,
     ): PublicTournamentItemDto
+
+    @Headers(AuthInterceptor.NO_AUTH_HEADER)
+    @GET("public/gallery")
+    suspend fun getPublicGallery(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<PublicGalleryItemDto>
 
     @Headers(AuthInterceptor.NO_AUTH_HEADER)
     @POST("public/applications")

@@ -6,6 +6,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -34,7 +35,7 @@ export class PublicPaginationQueryDto {
 }
 
 export class DojoQueryDto extends PublicPaginationQueryDto {
-  @ApiPropertyOptional({ description: 'Search by dojo name, code, city, or state' })
+  @ApiPropertyOptional({ description: 'Search by dojo name, code, area, PIN code, city, or state' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @MaxLength(120)
@@ -51,9 +52,37 @@ export class DojoQueryDto extends PublicPaginationQueryDto {
   @ApiPropertyOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
+  @MaxLength(120)
+  @IsOptional()
+  area?: string;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
   @MaxLength(100)
   @IsOptional()
   state?: string;
+
+  @ApiPropertyOptional({ description: 'User latitude for nearest-dojo distance calculation' })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  @IsOptional()
+  lat?: number;
+
+  @ApiPropertyOptional({ description: 'User longitude for nearest-dojo distance calculation' })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  @IsOptional()
+  lng?: number;
+
+  @ApiPropertyOptional({ enum: ['nearest', 'name_asc', 'newest'], default: 'name_asc' })
+  @IsIn(['nearest', 'name_asc', 'newest'])
+  @IsOptional()
+  sort?: 'nearest' | 'name_asc' | 'newest';
 }
 
 export class PublicEventQueryDto extends PublicPaginationQueryDto {
@@ -151,10 +180,30 @@ export interface PublicDojoSummary {
   name: string;
   code: string;
   address: string | null;
+  area: string | null;
   city: string | null;
+  district: string | null;
   state: string | null;
+  pinCode: string | null;
   country: string;
+  latitude: number | null;
+  longitude: number | null;
+  distanceKm: number | null;
+  coverImageUrl: string | null;
+  trainingInfo: string | null;
+  entryFeeInr: number | null;
+  monthlyFeeInr: number | null;
+  masterName: string | null;
   karateStyles: PublicKarateStyleSummary[];
+}
+
+export interface PublicDojoMasterSummary {
+  fullName: string;
+  rank: string | null;
+  experienceYears: number | null;
+  trainedUnder: string | null;
+  achievements: string | null;
+  avatarUrl: string | null;
 }
 
 export interface PublicEventItem {
@@ -172,7 +221,21 @@ export interface PublicEventItem {
 }
 
 export interface PublicDojoDetail extends PublicDojoSummary {
+  contactNumber: string | null;
+  email: string | null;
+  master: PublicDojoMasterSummary | null;
   upcomingEvents: PublicEventItem[];
+}
+
+export interface PublicGalleryItem {
+  id: string;
+  organisationId: string;
+  dojoId: string | null;
+  dojoName: string | null;
+  title: string;
+  imageUrl: string;
+  mimeType: string;
+  createdAt: string;
 }
 
 export interface PublicTournamentCategoryItem {

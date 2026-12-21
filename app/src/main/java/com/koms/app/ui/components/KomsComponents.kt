@@ -22,7 +22,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Home
@@ -68,7 +69,8 @@ enum class PublicBottomTab(
     HOME("Home", Icons.Default.Home),
     DOJOS("Dojos", Icons.Default.LocationCity),
     EVENTS("Events", Icons.Default.Event),
-    TOURNAMENTS("Tournaments", Icons.Default.EmojiEvents),
+    GALLERY("Gallery", Icons.Default.PhotoLibrary),
+    MORE("More", Icons.Default.MoreHoriz),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

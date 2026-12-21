@@ -45,6 +45,12 @@ sealed interface KomsRoute {
     data object PublicTournaments : KomsRoute
 
     @Serializable
+    data object PublicGallery : KomsRoute
+
+    @Serializable
+    data object PublicMore : KomsRoute
+
+    @Serializable
     data class TournamentDetails(val tournamentId: String) : KomsRoute
 
     @Serializable

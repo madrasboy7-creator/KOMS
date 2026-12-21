@@ -27,16 +27,37 @@ data class PublicDojoSummary(
     val name: String,
     val code: String,
     val address: String?,
+    val area: String? = null,
     val city: String?,
+    val district: String? = null,
     val state: String?,
+    val pinCode: String? = null,
     val country: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val distanceKm: Double? = null,
+    val coverImageUrl: String? = null,
+    val trainingInfo: String? = null,
+    val entryFeeInr: Double? = null,
+    val monthlyFeeInr: Double? = null,
+    val masterName: String? = null,
     val karateStyles: List<PublicKarateStyle>,
 ) {
     val formattedLocation: String
-        get() = listOfNotNull(city, state, country)
+        get() = listOfNotNull(area, city, state, pinCode)
             .filter { it.isNotBlank() }
             .joinToString(", ")
+            .ifBlank { listOfNotNull(city, state, country).filter { it.isNotBlank() }.joinToString(", ") }
 }
+
+data class PublicDojoMaster(
+    val fullName: String,
+    val rank: String? = null,
+    val experienceYears: Int? = null,
+    val trainedUnder: String? = null,
+    val achievements: String? = null,
+    val avatarUrl: String? = null,
+)
 
 data class PublicEvent(
     val id: String,
@@ -54,7 +75,21 @@ data class PublicEvent(
 
 data class PublicDojoDetail(
     val dojo: PublicDojoSummary,
+    val contactNumber: String? = null,
+    val email: String? = null,
+    val master: PublicDojoMaster? = null,
     val upcomingEvents: List<PublicEvent>,
+)
+
+data class PublicGalleryItem(
+    val id: String,
+    val organisationId: String,
+    val dojoId: String?,
+    val dojoName: String?,
+    val title: String,
+    val imageUrl: String,
+    val mimeType: String,
+    val createdAtIso: String,
 )
 
 data class PublicTournamentCategory(

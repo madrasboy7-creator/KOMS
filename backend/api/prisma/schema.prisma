@@ -124,15 +124,20 @@ model Dojo {
   code             String   @db.VarChar(50)
   branchIdentifier String?  @map("branch_identifier") @db.VarChar(80)
   address          String?  @db.Text
+  area             String?  @db.VarChar(120)
   city             String?  @db.VarChar(100)
   district         String?  @db.VarChar(100)
   state            String?  @db.VarChar(100)
   pinCode          String?  @map("pin_code") @db.VarChar(20)
   country          String   @default("India") @db.VarChar(100)
+  latitude         Float?
+  longitude        Float?
   contactNumber    String?  @map("contact_number") @db.VarChar(30)
   email            String?  @db.VarChar(255)
   coverImageUrl    String?  @map("cover_image_url") @db.Text
   trainingInfo     String?  @map("training_info") @db.Text
+  entryFeeInr      Decimal? @map("entry_fee_inr") @db.Decimal(12, 2)
+  monthlyFeeInr    Decimal? @map("monthly_fee_inr") @db.Decimal(12, 2)
   isActive         Boolean  @default(true) @map("is_active")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)

@@ -84,7 +84,9 @@ import com.koms.app.feature.publicportal.DojoDetailsScreen
 import com.koms.app.feature.publicportal.DojoDirectoryScreen
 import com.koms.app.feature.publicportal.EventDetailsScreen
 import com.koms.app.feature.publicportal.PublicEventsScreen
+import com.koms.app.feature.publicportal.PublicGalleryScreen
 import com.koms.app.feature.publicportal.PublicHomeScreen
+import com.koms.app.feature.publicportal.PublicMoreScreen
 import com.koms.app.feature.publicportal.PublicTournamentsScreen
 import com.koms.app.feature.publicportal.RegistrationConfirmationScreen
 import com.koms.app.feature.publicportal.StudentRegistrationScreen
@@ -154,7 +156,8 @@ fun KomsNavHost(
             PublicBottomTab.HOME -> KomsRoute.PublicPortal
             PublicBottomTab.DOJOS -> KomsRoute.DojoDirectory
             PublicBottomTab.EVENTS -> KomsRoute.PublicEvents
-            PublicBottomTab.TOURNAMENTS -> KomsRoute.PublicTournaments
+            PublicBottomTab.GALLERY -> KomsRoute.PublicGallery
+            PublicBottomTab.MORE -> KomsRoute.PublicMore
         }
         navController.navigate(route) {
             popUpTo<KomsRoute.PublicPortal> { saveState = true }
@@ -254,6 +257,22 @@ fun KomsNavHost(
                 onNavigateToHostDojo = { dojoId ->
                     navController.navigate(KomsRoute.DojoDetails(dojoId))
                 },
+            )
+        }
+
+        composable<KomsRoute.PublicGallery> {
+            PublicGalleryScreen(
+                onTabSelected = onPublicTabSelected,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<KomsRoute.PublicMore> {
+            PublicMoreScreen(
+                onTabSelected = onPublicTabSelected,
+                onNavigateToTournaments = { navController.navigate(KomsRoute.PublicTournaments) },
+                onNavigateToLogin = { navController.navigate(KomsRoute.Login) },
+                onNavigateBack = { navController.popBackStack() },
             )
         }
 

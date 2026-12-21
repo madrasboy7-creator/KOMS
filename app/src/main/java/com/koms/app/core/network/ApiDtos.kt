@@ -102,10 +102,31 @@ data class PublicDojoSummaryDto(
     val name: String,
     val code: String,
     val address: String? = null,
+    val area: String? = null,
     val city: String? = null,
+    val district: String? = null,
     val state: String? = null,
+    val pinCode: String? = null,
     val country: String = "India",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val distanceKm: Double? = null,
+    val coverImageUrl: String? = null,
+    val trainingInfo: String? = null,
+    val entryFeeInr: Double? = null,
+    val monthlyFeeInr: Double? = null,
+    val masterName: String? = null,
     val karateStyles: List<PublicKarateStyleDto> = emptyList(),
+)
+
+@Serializable
+data class PublicDojoMasterDto(
+    val fullName: String,
+    val rank: String? = null,
+    val experienceYears: Int? = null,
+    val trainedUnder: String? = null,
+    val achievements: String? = null,
+    val avatarUrl: String? = null,
 )
 
 @Serializable
@@ -131,11 +152,37 @@ data class PublicDojoDetailDto(
     val name: String,
     val code: String,
     val address: String? = null,
+    val area: String? = null,
     val city: String? = null,
+    val district: String? = null,
     val state: String? = null,
+    val pinCode: String? = null,
     val country: String = "India",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val distanceKm: Double? = null,
+    val coverImageUrl: String? = null,
+    val trainingInfo: String? = null,
+    val entryFeeInr: Double? = null,
+    val monthlyFeeInr: Double? = null,
+    val masterName: String? = null,
+    val contactNumber: String? = null,
+    val email: String? = null,
+    val master: PublicDojoMasterDto? = null,
     val karateStyles: List<PublicKarateStyleDto> = emptyList(),
     val upcomingEvents: List<PublicEventItemDto> = emptyList(),
+)
+
+@Serializable
+data class PublicGalleryItemDto(
+    val id: String,
+    val organisationId: String,
+    val dojoId: String? = null,
+    val dojoName: String? = null,
+    val title: String,
+    val imageUrl: String,
+    val mimeType: String,
+    val createdAt: String,
 )
 
 @Serializable

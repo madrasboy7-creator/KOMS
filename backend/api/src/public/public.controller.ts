@@ -19,7 +19,9 @@ import {
   PublicDojoSummary,
   PublicEventItem,
   PublicEventQueryDto,
+  PublicGalleryItem,
   PublicHomeResponse,
+  PublicPaginationQueryDto,
   PublicTournamentItem,
   PublicTournamentQueryDto,
   StudentApplicationAcknowledgement,
@@ -93,6 +95,15 @@ export class PublicController {
     @Param('tournamentId', ParseUUIDPipe) tournamentId: string,
   ): Promise<PublicTournamentItem> {
     return this.publicService.getTournamentDetail(tournamentId);
+  }
+
+  @Get('gallery')
+  @ApiOperation({ summary: 'List public gallery media assets' })
+  @ApiResponse({ status: 200, description: 'Paginated list of public gallery items' })
+  listGallery(
+    @Query() query: PublicPaginationQueryDto,
+  ): Promise<PaginatedResponse<PublicGalleryItem>> {
+    return this.publicService.listGallery(query);
   }
 
   @Post('applications')

@@ -1,5 +1,7 @@
 package com.koms.app.feature.publicportal
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -12,12 +14,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SportsMartialArts
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -25,6 +31,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +39,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -179,6 +188,113 @@ fun DojoDetailsScreen(
                                         ).joinToString("\n").ifBlank { dojo.country },
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
+                                }
+                                val context = LocalContext.current
+                                val mapQuery = if (dojo.latitude != null && dojo.longitude != null) {
+                                    "geo:${dojo.latitude},${dojo.longitude}?q=${dojo.latitude},${dojo.longitude}(${Uri.encode(dojo.name)})"
+                                } else {
+                                    val addressQuery = listOfNotNull(dojo.name, dojo.address, dojo.formattedLocation)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(", ")
+                                    "geo:0,0?q=${Uri.encode(addressQuery)}"
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mapQuery)))
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(imageVector = Icons.Default.Directions, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Get Directions")
+                                }
+                            }
+                        }
+                    }
+
+                    detail.master?.let { master ->
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Person,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = "Chief Instructor / Master",
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                    }
+                                    Text(
+                                        text = master.fullName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    master.rank?.takeIf { it.isNotBlank() }?.let {
+                                        Text("Rank: $it", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    master.experienceYears?.let {
+                                        Text("Experience: $it years", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    master.trainedUnder?.takeIf { it.isNotBlank() }?.let {
+                                        Text("Trained under: $it", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    master.achievements?.takeIf { it.isNotBlank() }?.let {
+                                        Text("Achievements: $it", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!dojo.trainingInfo.isNullOrBlank() || dojo.entryFeeInr != null || dojo.monthlyFeeInr != null) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Schedule,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Text(
+                                            text = "Training & Published Fees",
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                    }
+                                    dojo.trainingInfo?.takeIf { it.isNotBlank() }?.let {
+                                        Text("Schedule: $it", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    dojo.entryFeeInr?.let {
+                                        Text("Entry Fee: ₹${it.toInt()}", style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    dojo.monthlyFeeInr?.let {
+                                        Text("Monthly Fee: ₹${it.toInt()}", style = MaterialTheme.typography.bodyMedium)
+                                    }
                                 }
                             }
                         }
