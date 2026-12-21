@@ -190,7 +190,9 @@ fun DojoDetailsScreen(
                                     )
                                 }
                                 val context = LocalContext.current
-                                val mapQuery = if (dojo.latitude != null && dojo.longitude != null) {
+                                val mapQuery = if (!dojo.googleMapsUrl.isNullOrBlank()) {
+                                    dojo.googleMapsUrl
+                                } else if (dojo.latitude != null && dojo.longitude != null) {
                                     "geo:${dojo.latitude},${dojo.longitude}?q=${dojo.latitude},${dojo.longitude}(${Uri.encode(dojo.name)})"
                                 } else {
                                     val addressQuery = listOfNotNull(dojo.name, dojo.address, dojo.formattedLocation)
@@ -198,6 +200,18 @@ fun DojoDetailsScreen(
                                         .joinToString(", ")
                                     "geo:0,0?q=${Uri.encode(addressQuery)}"
                                 }
+                                detail.contactNumber?.takeIf { it.isNotBlank() }?.let { phone ->
+                                    Text("Contact: $phone", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                Text(
+                                    text = if (dojo.approvalStatus.equals("PENDING", ignoreCase = true)) {
+                                        "Approval Status: Pending Grand Master Approval"
+                                    } else {
+                                        "Approval Status: ${dojo.approvalStatus}"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
                                 OutlinedButton(
                                     onClick = {
                                         runCatching {
@@ -208,7 +222,7 @@ fun DojoDetailsScreen(
                                 ) {
                                     Icon(imageVector = Icons.Default.Directions, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Get Directions")
+                                    Text("Open in Google Maps")
                                 }
                             }
                         }
@@ -250,11 +264,48 @@ fun DojoDetailsScreen(
                                     master.experienceYears?.let {
                                         Text("Experience: $it years", style = MaterialTheme.typography.bodyMedium)
                                     }
+                                    master.age?.let {
+                                        Text("Age: $it", style = MaterialTheme.typography.bodyMedium)
+                                    }
                                     master.trainedUnder?.takeIf { it.isNotBlank() }?.let {
                                         Text("Trained under: $it", style = MaterialTheme.typography.bodySmall)
                                     }
+                                    master.professionalWork?.takeIf { it.isNotBlank() }?.let {
+                                        Text("Profession: $it", style = MaterialTheme.typography.bodySmall)
+                                    }
                                     master.achievements?.takeIf { it.isNotBlank() }?.let {
                                         Text("Achievements: $it", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (detail.instructors.isNotEmpty()) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = "Instructors",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    detail.instructors.forEach { inst ->
+                                        Text(
+                                            text = buildString {
+                                                append(inst.fullName)
+                                                if (inst.isPrimary) append(" (Primary)")
+                                                inst.beltRank?.let { append(" • $it") }
+                                                inst.experienceYears?.let { append(" • ${it}y") }
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
                                     }
                                 }
                             }

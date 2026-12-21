@@ -153,6 +153,7 @@ export class PublicService {
 
     const where: Prisma.DojoWhereInput = {
       isActive: true,
+      approvalStatus: { in: ['APPROVED', 'PENDING'] },
       organisation: { isActive: true },
     };
 
@@ -205,6 +206,11 @@ export class PublicService {
             user: { select: { fullName: true } },
           },
           orderBy: { assignedAt: 'asc' as const },
+          take: 1,
+        },
+        instructors: {
+          where: { status: 'ACTIVE', isPrimary: true },
+          select: { fullName: true, beltRank: true, experienceYears: true },
           take: 1,
         },
       };
@@ -295,11 +301,18 @@ export class PublicService {
                 select: {
                   id: true,
                   fullName: true,
+                  avatarUrl: true,
+                  age: true,
+                  professionalWork: true,
                 },
               },
             },
             orderBy: { assignedAt: 'asc' },
             take: 1,
+          },
+          instructors: {
+            where: { status: 'ACTIVE' },
+            orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
           },
           events: {
             where: { isPublic: true, endsAt: { gte: now } },
@@ -324,6 +337,9 @@ export class PublicService {
             experienceYears: true,
             trainedUnder: true,
             achievements: true,
+            age: true,
+            professionalWork: true,
+            profileImageUrl: true,
           },
         });
         master = {
@@ -332,7 +348,9 @@ export class PublicService {
           experienceYears: masterAuth?.experienceYears ?? null,
           trainedUnder: masterAuth?.trainedUnder ?? null,
           achievements: masterAuth?.achievements ?? null,
-          avatarUrl: null,
+          age: masterAuth?.age ?? masterUser.age ?? null,
+          professionalWork: masterAuth?.professionalWork ?? masterUser.professionalWork ?? null,
+          avatarUrl: masterAuth?.profileImageUrl ?? masterUser.avatarUrl ?? null,
         };
       }
 
@@ -341,6 +359,15 @@ export class PublicService {
         contactNumber: dojo.contactNumber ?? null,
         email: dojo.email ?? null,
         master,
+        instructors: (dojo.instructors ?? []).map((inst) => ({
+          id: inst.id,
+          fullName: inst.fullName,
+          beltRank: inst.beltRank ?? null,
+          experienceYears: inst.experienceYears ?? null,
+          profileImageUrl: inst.profileImageUrl ?? null,
+          isPrimary: inst.isPrimary,
+          status: inst.status,
+        })),
         upcomingEvents: dojo.events.map((event) => this.mapEvent(event)),
       };
     });
@@ -651,7 +678,12 @@ export class PublicService {
       trainingInfo?: string | null;
       entryFeeInr?: Prisma.Decimal | number | null;
       monthlyFeeInr?: Prisma.Decimal | number | null;
+      approvalStatus?: string;
+      googleMapsUrl?: string | null;
+      classDays?: Prisma.JsonValue;
+      contactNumber?: string | null;
       roleAssignments?: Array<{ user: { fullName: string } }>;
+      instructors?: Array<{ fullName: string; beltRank: string | null; experienceYears: number | null }>;
       organisation: {
         id: string;
         name: string;
@@ -660,6 +692,10 @@ export class PublicService {
     },
     distanceKm: number | null = null,
   ): PublicDojoSummary {
+    const primaryInstructor = dojo.instructors?.[0];
+    const classDaysList = Array.isArray(dojo.classDays)
+      ? dojo.classDays.filter((d): d is string => typeof d === 'string')
+      : [];
     return {
       id: dojo.id,
       organisationId: dojo.organisationId,
@@ -680,7 +716,13 @@ export class PublicService {
       trainingInfo: dojo.trainingInfo ?? null,
       entryFeeInr: dojo.entryFeeInr != null ? Number(dojo.entryFeeInr) : null,
       monthlyFeeInr: dojo.monthlyFeeInr != null ? Number(dojo.monthlyFeeInr) : null,
-      masterName: dojo.roleAssignments?.[0]?.user?.fullName ?? null,
+      masterName: primaryInstructor?.fullName ?? dojo.roleAssignments?.[0]?.user?.fullName ?? null,
+      masterBeltRank: primaryInstructor?.beltRank ?? null,
+      masterExperienceYears: primaryInstructor?.experienceYears ?? null,
+      approvalStatus: dojo.approvalStatus ?? 'APPROVED',
+      googleMapsUrl: dojo.googleMapsUrl ?? null,
+      classDays: classDaysList,
+      contactNumber: dojo.contactNumber ?? null,
       karateStyles: dojo.organisation.karateStyles.map(this.mapKarateStyle),
     };
   }

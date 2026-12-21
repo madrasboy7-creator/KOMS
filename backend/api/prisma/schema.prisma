@@ -136,9 +136,15 @@ model Dojo {
   email            String?  @db.VarChar(255)
   coverImageUrl    String?  @map("cover_image_url") @db.Text
   trainingInfo     String?  @map("training_info") @db.Text
-  entryFeeInr      Decimal? @map("entry_fee_inr") @db.Decimal(12, 2)
-  monthlyFeeInr    Decimal? @map("monthly_fee_inr") @db.Decimal(12, 2)
-  isActive         Boolean  @default(true) @map("is_active")
+  entryFeeInr      Decimal?  @map("entry_fee_inr") @db.Decimal(12, 2)
+  monthlyFeeInr    Decimal?  @map("monthly_fee_inr") @db.Decimal(12, 2)
+  approvalStatus   String    @default("APPROVED") @map("approval_status") @db.VarChar(32)
+  googleMapsUrl    String?   @map("google_maps_url") @db.Text
+  classDays        Json      @default("[]") @map("class_days")
+  rejectionReason  String?   @map("rejection_reason") @db.Text
+  approvedByUserId String?   @map("approved_by_user_id") @db.Uuid
+  approvedAt       DateTime? @map("approved_at") @db.Timestamptz(6)
+  isActive         Boolean   @default(true) @map("is_active")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -167,6 +173,7 @@ model Dojo {
   notifications         Notification[]
   mediaObjects          MediaObject[]
   auditLogs             AuditLog[]
+  instructors           DojoInstructor[]
 
   @@unique([organisationId, id])
   @@unique([organisationId, code])
@@ -196,12 +203,18 @@ model DojoSetting {
 // ============================================================================
 
 model Profile {
-  id            String   @id @db.Uuid
-  fullName      String   @map("full_name") @db.VarChar(200)
-  email         String   @unique @db.VarChar(255)
-  phone         String?  @db.VarChar(30)
-  avatarMediaId String?  @map("avatar_media_id") @db.Uuid
-  isActive      Boolean  @default(true) @map("is_active")
+  id                 String   @id @db.Uuid
+  fullName           String   @map("full_name") @db.VarChar(200)
+  email              String   @unique @db.VarChar(255)
+  phone              String?  @db.VarChar(30)
+  avatarMediaId      String?  @map("avatar_media_id") @db.Uuid
+  avatarUrl          String?  @map("avatar_url") @db.Text
+  age                Int?
+  professionalWork   String?  @map("professional_work") @db.VarChar(200)
+  accountCode        String?  @unique @map("account_code") @db.VarChar(40)
+  passwordHash       String?  @map("password_hash") @db.Text
+  mustChangePassword Boolean  @default(false) @map("must_change_password")
+  isActive           Boolean  @default(true) @map("is_active")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1211,11 +1224,15 @@ model MasterAuthorisation {
   id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organisationId   String    @map("organisation_id") @db.Uuid
   userId           String    @map("user_id") @db.Uuid
+  masterCode       String?   @map("master_code") @db.VarChar(40)
   status           String    @default("PENDING") @db.VarChar(32)
   qualification    String?   @db.Text
   experienceYears  Int?      @map("experience_years")
   trainedUnder     String?   @map("trained_under") @db.VarChar(200)
   achievements     String?   @db.Text
+  age              Int?
+  professionalWork String?   @map("professional_work") @db.VarChar(200)
+  profileImageUrl  String?   @map("profile_image_url") @db.Text
   notes            String?   @db.Text
   reviewedByUserId String?   @map("reviewed_by_user_id") @db.Uuid
   reviewedAt       DateTime? @map("reviewed_at") @db.Timestamptz(6)
@@ -1253,6 +1270,8 @@ model DojoApplication {
   trainingTimings       String?   @map("training_timings") @db.Text
   entryFeeInr           Decimal?  @map("entry_fee_inr") @db.Decimal(12, 2)
   monthlyFeeInr         Decimal?  @map("monthly_fee_inr") @db.Decimal(12, 2)
+  googleMapsUrl         String?   @map("google_maps_url") @db.Text
+  classDays             Json      @default("[]") @map("class_days")
   photoUrls             Json      @default("[]") @map("photo_urls")
   status                String    @default("PENDING") @db.VarChar(32)
   reviewNotes           String?   @map("review_notes") @db.Text
@@ -1271,4 +1290,26 @@ model DojoApplication {
   @@index([organisationId, status])
   @@index([applicantUserId])
   @@map("dojo_applications")
+}
+
+model DojoInstructor {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId  String   @map("organisation_id") @db.Uuid
+  dojoId          String   @map("dojo_id") @db.Uuid
+  userId          String?  @map("user_id") @db.Uuid
+  fullName        String   @map("full_name") @db.VarChar(200)
+  phone           String?  @db.VarChar(30)
+  beltRank        String?  @map("belt_rank") @db.VarChar(80)
+  experienceYears Int?     @map("experience_years")
+  profileImageUrl String?  @map("profile_image_url") @db.Text
+  isPrimary       Boolean  @default(false) @map("is_primary")
+  status          String   @default("ACTIVE") @db.VarChar(32)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  dojo Dojo @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Cascade)
+
+  @@index([dojoId])
+  @@index([organisationId, dojoId, isPrimary])
+  @@map("dojo_instructors")
 }

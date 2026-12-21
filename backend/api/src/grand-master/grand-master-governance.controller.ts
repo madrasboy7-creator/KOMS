@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -16,7 +17,11 @@ import { FcmDispatcherService } from './fcm-dispatcher.service';
 import {
   CreateMasterAuthorisationDto,
   DojoAppQueryDto,
+  DojoInstructorInputDto,
   MasterAuthQueryDto,
+  RegisterCandidateAccountDto,
+  RegisterDojoDto,
+  RegisterMasterAccountDto,
   RejectDojoApplicationDto,
   ReviewDojoApplicationDto,
   UpdateMasterAuthStatusDto,
@@ -51,6 +56,54 @@ export class GrandMasterGovernanceController {
     @Body() dto: CreateMasterAuthorisationDto,
   ) {
     return this.governanceService.createOrGrantAuthorisation(user, dto);
+  }
+
+  @Post('masters/register')
+  @ApiOperation({ summary: 'Create a Master account with generated MASTER-KOMS ID and one-time password' })
+  registerMasterAccount(
+    @CurrentUser() user: AuthUserSession,
+    @Body() dto: RegisterMasterAccountDto,
+  ) {
+    return this.governanceService.registerMasterAccount(user, dto);
+  }
+
+  @Post('dojos/register')
+  @ApiOperation({ summary: 'Register a dojo with instructors, schedule, fees, and Pending GM approval' })
+  registerDojoWithMaster(
+    @CurrentUser() user: AuthUserSession,
+    @Body() dto: RegisterDojoDto,
+  ) {
+    return this.governanceService.registerDojoWithMaster(user, dto);
+  }
+
+  @Post('dojos/:dojoId/instructors')
+  @ApiOperation({ summary: 'Add an additional instructor to a dojo' })
+  addDojoInstructor(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Body() dto: DojoInstructorInputDto,
+  ) {
+    return this.governanceService.addDojoInstructor(user, dojoId, dto);
+  }
+
+  @Delete('dojos/:dojoId/instructors/:instructorId')
+  @ApiOperation({ summary: 'Remove an additional instructor from a dojo' })
+  removeDojoInstructor(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Param('instructorId', ParseUUIDPipe) instructorId: string,
+  ) {
+    return this.governanceService.removeDojoInstructor(user, dojoId, instructorId);
+  }
+
+  @Post('dojos/:dojoId/candidates')
+  @ApiOperation({ summary: 'Generate a unique KOMS-CAND account and one-time password for a student' })
+  registerCandidateAccount(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Body() dto: RegisterCandidateAccountDto,
+  ) {
+    return this.governanceService.registerCandidateAccount(user, dojoId, dto);
   }
 
   @Patch('authorisations/:authId/status')

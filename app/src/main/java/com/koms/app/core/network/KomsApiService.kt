@@ -897,4 +897,20 @@ interface KomsApiService {
 
     @POST("grand-master/notifications/dispatch")
     suspend fun dispatchGmNotifications(): FcmOutboxDispatchResponseDto
+
+    @POST("grand-master/masters/register")
+    suspend fun registerGmMasterAccount(
+        @Body request: RegisterMasterAccountRequestDto,
+    ): RegisterMasterAccountResponseDto
+
+    @POST("grand-master/dojos/register")
+    suspend fun registerGmDojoWithMaster(
+        @Body request: RegisterDojoRequestDto,
+    ): RegisterDojoResponseDto
+
+    @POST("grand-master/dojos/{dojoId}/candidates")
+    suspend fun registerGmCandidateAccount(
+        @Path("dojoId") dojoId: String,
+        @Body request: RegisterCandidateRequestDto,
+    ): RegisterCandidateResponseDto
 }

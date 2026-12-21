@@ -114,3 +114,95 @@ data class FcmOutboxDispatchResponseDto(
     val failed: Int = 0,
     val status: String = "",
 )
+
+@Serializable
+data class RegisterMasterAccountRequestDto(
+    val fullName: String,
+    val phone: String,
+    val email: String? = null,
+    val experienceYears: Int,
+    val beltRank: String,
+    val age: Int,
+    val trainedUnder: String? = null,
+    val achievements: String? = null,
+    val professionalWork: String? = null,
+    val profileImageUrl: String? = null,
+)
+
+@Serializable
+data class RegisterMasterAccountResponseDto(
+    val userId: String,
+    val authorisationId: String,
+    val masterCode: String,
+    val fullName: String,
+    val email: String,
+    val phone: String? = null,
+    val beltRank: String,
+    val experienceYears: Int,
+    val temporaryPassword: String,
+    val mustChangePassword: Boolean = true,
+    val authProvisioningMode: String = "LOCAL_PROVISIONED",
+)
+
+@Serializable
+data class DojoInstructorRequestDto(
+    val fullName: String,
+    val phone: String? = null,
+    val beltRank: String? = null,
+    val experienceYears: Int? = null,
+    val profileImageUrl: String? = null,
+    val status: String = "ACTIVE",
+)
+
+@Serializable
+data class RegisterDojoRequestDto(
+    val dojoName: String,
+    val dojoCode: String? = null,
+    val primaryMasterUserId: String,
+    val classDays: List<String>,
+    val entryFeeInr: Double,
+    val monthlyFeeInr: Double,
+    val googleMapsUrl: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val address: String? = null,
+    val area: String? = null,
+    val city: String? = null,
+    val contactNumber: String,
+    val coverImageUrl: String? = null,
+    val additionalInstructors: List<DojoInstructorRequestDto> = emptyList(),
+)
+
+@Serializable
+data class RegisterDojoResponseDto(
+    val dojoId: String,
+    val dojoName: String,
+    val dojoCode: String,
+    val approvalStatus: String,
+    val applicationId: String,
+    val primaryMasterUserId: String,
+    val primaryMasterName: String,
+)
+
+@Serializable
+data class RegisterCandidateRequestDto(
+    val fullName: String,
+    val phone: String,
+    val email: String? = null,
+)
+
+@Serializable
+data class RegisterCandidateResponseDto(
+    val userId: String,
+    val membershipId: String,
+    val candidateCode: String,
+    val dojoId: String,
+    val dojoName: String,
+    val fullName: String,
+    val email: String,
+    val phone: String? = null,
+    val temporaryPassword: String,
+    val mustChangePassword: Boolean = true,
+    val status: String,
+    val authProvisioningMode: String = "LOCAL_PROVISIONED",
+)

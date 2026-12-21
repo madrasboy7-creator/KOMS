@@ -182,6 +182,7 @@ class GrandMasterMastersViewModel @Inject constructor(
 @Composable
 fun GrandMasterMastersScreen(
     onNavigateBack: () -> Unit,
+    onRegisterMaster: () -> Unit = {},
     viewModel: GrandMasterMastersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -193,6 +194,11 @@ fun GrandMasterMastersScreen(
                 title = "Masters",
                 subtitle = "Appointments & Dojo Assignments",
                 onNavigateBack = onNavigateBack,
+                actions = {
+                    TextButton(onClick = onRegisterMaster) {
+                        Text("Create New", color = KomsWarmGold, fontWeight = FontWeight.Bold)
+                    }
+                },
             )
         },
         floatingActionButton = {

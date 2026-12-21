@@ -203,6 +203,12 @@ sealed interface KomsRoute {
     data object GrandMasterMasters : KomsRoute
 
     @Serializable
+    data object GrandMasterMasterRegister : KomsRoute
+
+    @Serializable
+    data class GrandMasterDojoRegister(val masterUserId: String? = null) : KomsRoute
+
+    @Serializable
     data object GrandMasterAnalytics : KomsRoute
 
     @Serializable

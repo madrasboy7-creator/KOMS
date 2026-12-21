@@ -173,6 +173,7 @@ class GrandMasterDojosViewModel @Inject constructor(
 fun GrandMasterDojosScreen(
     onNavigateBack: () -> Unit,
     onOpenDojoDetail: (String) -> Unit,
+    onRegisterDojo: () -> Unit = {},
     viewModel: GrandMasterDojosViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -184,6 +185,11 @@ fun GrandMasterDojosScreen(
                 title = "Dojos",
                 subtitle = "${state.total} registered branches",
                 onNavigateBack = onNavigateBack,
+                actions = {
+                    TextButton(onClick = onRegisterDojo) {
+                        Text("Register", color = KomsWarmGold, fontWeight = FontWeight.Bold)
+                    }
+                },
             )
         },
         floatingActionButton = {

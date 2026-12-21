@@ -194,6 +194,12 @@ export interface PublicDojoSummary {
   entryFeeInr: number | null;
   monthlyFeeInr: number | null;
   masterName: string | null;
+  masterBeltRank: string | null;
+  masterExperienceYears: number | null;
+  approvalStatus: string;
+  googleMapsUrl: string | null;
+  classDays: string[];
+  contactNumber: string | null;
   karateStyles: PublicKarateStyleSummary[];
 }
 
@@ -203,7 +209,19 @@ export interface PublicDojoMasterSummary {
   experienceYears: number | null;
   trainedUnder: string | null;
   achievements: string | null;
+  age: number | null;
+  professionalWork: string | null;
   avatarUrl: string | null;
+}
+
+export interface PublicDojoInstructorItem {
+  id: string;
+  fullName: string;
+  beltRank: string | null;
+  experienceYears: number | null;
+  profileImageUrl: string | null;
+  isPrimary: boolean;
+  status: string;
 }
 
 export interface PublicEventItem {
@@ -224,6 +242,7 @@ export interface PublicDojoDetail extends PublicDojoSummary {
   contactNumber: string | null;
   email: string | null;
   master: PublicDojoMasterSummary | null;
+  instructors: PublicDojoInstructorItem[];
   upcomingEvents: PublicEventItem[];
 }
 

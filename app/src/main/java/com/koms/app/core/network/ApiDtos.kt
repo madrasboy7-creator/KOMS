@@ -116,6 +116,12 @@ data class PublicDojoSummaryDto(
     val entryFeeInr: Double? = null,
     val monthlyFeeInr: Double? = null,
     val masterName: String? = null,
+    val masterBeltRank: String? = null,
+    val masterExperienceYears: Int? = null,
+    val approvalStatus: String = "APPROVED",
+    val googleMapsUrl: String? = null,
+    val classDays: List<String> = emptyList(),
+    val contactNumber: String? = null,
     val karateStyles: List<PublicKarateStyleDto> = emptyList(),
 )
 
@@ -126,7 +132,20 @@ data class PublicDojoMasterDto(
     val experienceYears: Int? = null,
     val trainedUnder: String? = null,
     val achievements: String? = null,
+    val age: Int? = null,
+    val professionalWork: String? = null,
     val avatarUrl: String? = null,
+)
+
+@Serializable
+data class PublicDojoInstructorDto(
+    val id: String,
+    val fullName: String,
+    val beltRank: String? = null,
+    val experienceYears: Int? = null,
+    val profileImageUrl: String? = null,
+    val isPrimary: Boolean = false,
+    val status: String = "ACTIVE",
 )
 
 @Serializable
@@ -166,9 +185,15 @@ data class PublicDojoDetailDto(
     val entryFeeInr: Double? = null,
     val monthlyFeeInr: Double? = null,
     val masterName: String? = null,
+    val masterBeltRank: String? = null,
+    val masterExperienceYears: Int? = null,
+    val approvalStatus: String = "APPROVED",
+    val googleMapsUrl: String? = null,
+    val classDays: List<String> = emptyList(),
     val contactNumber: String? = null,
     val email: String? = null,
     val master: PublicDojoMasterDto? = null,
+    val instructors: List<PublicDojoInstructorDto> = emptyList(),
     val karateStyles: List<PublicKarateStyleDto> = emptyList(),
     val upcomingEvents: List<PublicEventItemDto> = emptyList(),
 )

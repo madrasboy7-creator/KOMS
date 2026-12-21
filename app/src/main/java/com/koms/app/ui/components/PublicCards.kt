@@ -318,6 +318,22 @@ fun DojoCard(
                         }
                     }
 
+                    if (dojo.approvalStatus.equals("PENDING", ignoreCase = true)) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = KomsWarmGold.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, KomsWarmGold.copy(alpha = 0.7f)),
+                        ) {
+                            Text(
+                                text = "Pending Grand Master Approval",
+                                color = KomsWarmGold,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+
                     Text(
                         text = buildString {
                             append("— ")
@@ -330,13 +346,33 @@ fun DojoCard(
                         overflow = TextOverflow.Ellipsis,
                     )
 
-                    if (!dojo.masterName.isNullOrBlank() || dojo.monthlyFeeInr != null) {
+                    if (!dojo.masterName.isNullOrBlank() || dojo.monthlyFeeInr != null || dojo.entryFeeInr != null) {
                         Text(
                             text = listOfNotNull(
-                                dojo.masterName?.takeIf { it.isNotBlank() }?.let { "Master: $it" },
+                                dojo.masterName?.takeIf { it.isNotBlank() }?.let { name ->
+                                    buildString {
+                                        append("Master: $name")
+                                        dojo.masterBeltRank?.let { append(" ($it)") }
+                                        dojo.masterExperienceYears?.let { append(" • ${it}y") }
+                                    }
+                                },
+                                dojo.entryFeeInr?.let { "Entry ₹${it.toInt()}" },
                                 dojo.monthlyFeeInr?.let { "₹${it.toInt()}/mo" },
                             ).joinToString(" • "),
                             color = KomsWarmGold,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    if (dojo.classDays.isNotEmpty() || !dojo.contactNumber.isNullOrBlank()) {
+                        Text(
+                            text = listOfNotNull(
+                                dojo.classDays.takeIf { it.isNotEmpty() }?.joinToString(", "),
+                                dojo.contactNumber?.takeIf { it.isNotBlank() }?.let { "Ph: $it" },
+                            ).joinToString(" • "),
+                            color = Color(0xFFB8C2D1),
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

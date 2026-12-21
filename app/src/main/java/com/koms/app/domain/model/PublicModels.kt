@@ -41,6 +41,12 @@ data class PublicDojoSummary(
     val entryFeeInr: Double? = null,
     val monthlyFeeInr: Double? = null,
     val masterName: String? = null,
+    val masterBeltRank: String? = null,
+    val masterExperienceYears: Int? = null,
+    val approvalStatus: String = "APPROVED",
+    val googleMapsUrl: String? = null,
+    val classDays: List<String> = emptyList(),
+    val contactNumber: String? = null,
     val karateStyles: List<PublicKarateStyle>,
 ) {
     val formattedLocation: String
@@ -56,7 +62,19 @@ data class PublicDojoMaster(
     val experienceYears: Int? = null,
     val trainedUnder: String? = null,
     val achievements: String? = null,
+    val age: Int? = null,
+    val professionalWork: String? = null,
     val avatarUrl: String? = null,
+)
+
+data class PublicDojoInstructor(
+    val id: String,
+    val fullName: String,
+    val beltRank: String? = null,
+    val experienceYears: Int? = null,
+    val profileImageUrl: String? = null,
+    val isPrimary: Boolean = false,
+    val status: String = "ACTIVE",
 )
 
 data class PublicEvent(
@@ -78,6 +96,7 @@ data class PublicDojoDetail(
     val contactNumber: String? = null,
     val email: String? = null,
     val master: PublicDojoMaster? = null,
+    val instructors: List<PublicDojoInstructor> = emptyList(),
     val upcomingEvents: List<PublicEvent>,
 )
 

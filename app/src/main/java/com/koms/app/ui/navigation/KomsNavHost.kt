@@ -43,8 +43,10 @@ import com.koms.app.feature.grandmaster.cms.GrandMasterCmsScreen
 import com.koms.app.feature.grandmaster.dashboard.GrandMasterDashboardScreen
 import com.koms.app.feature.grandmaster.dojoapprovals.GrandMasterDojoApprovalsScreen
 import com.koms.app.feature.grandmaster.dojos.GrandMasterDojoDetailScreen
+import com.koms.app.feature.grandmaster.dojos.GrandMasterDojoRegisterScreen
 import com.koms.app.feature.grandmaster.dojos.GrandMasterDojosScreen
 import com.koms.app.feature.grandmaster.events.GrandMasterEventsScreen
+import com.koms.app.feature.grandmaster.masters.GrandMasterMasterRegisterScreen
 import com.koms.app.feature.grandmaster.masters.GrandMasterMastersScreen
 import com.koms.app.feature.grandmaster.organisation.GrandMasterOrganisationScreen
 import com.koms.app.feature.grandmaster.settings.GrandMasterProfileScreen
@@ -969,6 +971,7 @@ fun KomsNavHost(
                     onOpenDojoDetail = { dojoId ->
                         navController.navigate(KomsRoute.GrandMasterDojoDetail(dojoId))
                     },
+                    onRegisterDojo = { navController.navigate(KomsRoute.GrandMasterDojoRegister()) },
                 )
             }
         }
@@ -985,7 +988,31 @@ fun KomsNavHost(
 
         composable<KomsRoute.GrandMasterMasters> {
             ProtectedGrandMasterContent(uiState.sessionState, navController) {
-                GrandMasterMastersScreen(onNavigateBack = { navController.popBackStack() })
+                GrandMasterMastersScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onRegisterMaster = { navController.navigate(KomsRoute.GrandMasterMasterRegister) },
+                )
+            }
+        }
+
+        composable<KomsRoute.GrandMasterMasterRegister> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterMasterRegisterScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onProceedToRegisterDojo = { masterUserId ->
+                        navController.navigate(KomsRoute.GrandMasterDojoRegister(masterUserId = masterUserId))
+                    },
+                )
+            }
+        }
+
+        composable<KomsRoute.GrandMasterDojoRegister> { entry ->
+            val route = entry.toRoute<KomsRoute.GrandMasterDojoRegister>()
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterDojoRegisterScreen(
+                    preselectedMasterUserId = route.masterUserId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
             }
         }
 

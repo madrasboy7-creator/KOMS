@@ -24,6 +24,7 @@ import com.koms.app.domain.model.PaginatedList
 import com.koms.app.domain.model.PublicAnnouncement
 import com.koms.app.domain.model.PublicDataResult
 import com.koms.app.domain.model.PublicDojoDetail
+import com.koms.app.domain.model.PublicDojoInstructor
 import com.koms.app.domain.model.PublicDojoMaster
 import com.koms.app.domain.model.PublicDojoSummary
 import com.koms.app.domain.model.PublicEvent
@@ -177,6 +178,12 @@ class PublicPortalRepositoryImpl @Inject constructor(
                     entryFeeInr = dto.entryFeeInr,
                     monthlyFeeInr = dto.monthlyFeeInr,
                     masterName = dto.masterName ?: dto.master?.fullName,
+                    masterBeltRank = dto.masterBeltRank ?: dto.master?.rank,
+                    masterExperienceYears = dto.masterExperienceYears ?: dto.master?.experienceYears,
+                    approvalStatus = dto.approvalStatus,
+                    googleMapsUrl = dto.googleMapsUrl,
+                    classDays = dto.classDays,
+                    contactNumber = dto.contactNumber,
                     karateStyles = dto.karateStyles.map(::mapStyle),
                 )
                 val master = dto.master?.let {
@@ -186,7 +193,20 @@ class PublicPortalRepositoryImpl @Inject constructor(
                         experienceYears = it.experienceYears,
                         trainedUnder = it.trainedUnder,
                         achievements = it.achievements,
+                        age = it.age,
+                        professionalWork = it.professionalWork,
                         avatarUrl = it.avatarUrl,
+                    )
+                }
+                val instructors = dto.instructors.map {
+                    PublicDojoInstructor(
+                        id = it.id,
+                        fullName = it.fullName,
+                        beltRank = it.beltRank,
+                        experienceYears = it.experienceYears,
+                        profileImageUrl = it.profileImageUrl,
+                        isPrimary = it.isPrimary,
+                        status = it.status,
                     )
                 }
                 val events = dto.upcomingEvents.map(::mapEvent)
@@ -200,6 +220,7 @@ class PublicPortalRepositoryImpl @Inject constructor(
                         contactNumber = dto.contactNumber,
                         email = dto.email,
                         master = master,
+                        instructors = instructors,
                         upcomingEvents = events,
                     ),
                     isFromCache = false,
@@ -559,6 +580,12 @@ class PublicPortalRepositoryImpl @Inject constructor(
         entryFeeInr = dto.entryFeeInr,
         monthlyFeeInr = dto.monthlyFeeInr,
         masterName = dto.masterName,
+        masterBeltRank = dto.masterBeltRank,
+        masterExperienceYears = dto.masterExperienceYears,
+        approvalStatus = dto.approvalStatus,
+        googleMapsUrl = dto.googleMapsUrl,
+        classDays = dto.classDays,
+        contactNumber = dto.contactNumber,
         karateStyles = dto.karateStyles.map(::mapStyle),
     )
 

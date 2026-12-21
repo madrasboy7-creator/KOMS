@@ -41,21 +41,28 @@ describe('GrandMasterGovernanceService (Authorisations & Dojo Approvals)', () =>
 
   beforeEach(() => {
     mockTx = {
-      userRoleAssignment: { findFirst: jest.fn().mockResolvedValue({ id: 'gm-1' }), create: jest.fn() },
-      profile: { findUnique: jest.fn() },
+      userRoleAssignment: { findFirst: jest.fn().mockResolvedValue({ id: 'gm-1' }), findMany: jest.fn().mockResolvedValue([{ userId: gmUserId }]), create: jest.fn() },
+      profile: { findUnique: jest.fn(), create: jest.fn() },
       masterAuthorisation: {
         findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
         upsert: jest.fn(),
         findFirst: jest.fn(),
         findUnique: jest.fn(),
+        create: jest.fn(),
         update: jest.fn(),
       },
       dojoApplication: {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn(),
+        create: jest.fn(),
         update: jest.fn(),
       },
-      dojo: { findUnique: jest.fn(), create: jest.fn() },
+      dojo: { findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+      dojoInstructor: { create: jest.fn(), findFirst: jest.fn(), delete: jest.fn() },
+      membership: { count: jest.fn().mockResolvedValue(0), create: jest.fn() },
+      notification: { create: jest.fn().mockResolvedValue({ id: 'notif-1', title: 'New Dojo Registration Request', body: 'body' }) },
+      notificationOutbox: { create: jest.fn() },
       dojoSetting: { create: jest.fn() },
       role: { findUnique: jest.fn() },
       auditLog: { create: jest.fn() },
@@ -128,5 +135,86 @@ describe('GrandMasterGovernanceService (Authorisations & Dojo Approvals)', () =>
     await expect(
       service.rejectDojoApplication(gmSession, 'app-1', { reviewNotes: 'Late' }),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('registers Master account with MASTER-KOMS ID and hashed temporary password', async () => {
+    mockTx.profile.create.mockImplementation(({ data }: { data: any }) => Promise.resolve(data));
+    mockTx.masterAuthorisation.create.mockResolvedValue({ id: 'auth-1' });
+
+    const res = await service.registerMasterAccount(gmSession, {
+      fullName: 'Rubeshwaren',
+      phone: '8838343872',
+      experienceYears: 16,
+      beltRank: '2nd Dan',
+      age: 24,
+      trainedUnder: 'Kubendren - 3rd Dan',
+      professionalWork: 'Full Stack Developer',
+    });
+
+    expect(res.masterCode).toBe('MASTER-KOMS-000001');
+    expect(res.temporaryPassword).toMatch(/^Koms@/);
+    expect(res.mustChangePassword).toBe(true);
+    expect(mockTx.profile.create.mock.calls[0][0].data.passwordHash).toMatch(/^scrypt:/);
+    expect(mockTx.auditLog.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers Ranga Nagar Dojo with PENDING status, instructors, schedule, fees, and GM notification', async () => {
+    mockTx.profile.findUnique.mockResolvedValue({
+      id: applicantId,
+      fullName: 'Rubeshwaren',
+      phone: '8838343872',
+      avatarUrl: null,
+    });
+    mockTx.masterAuthorisation.findUnique.mockResolvedValue({
+      id: 'auth-1',
+      qualification: '2nd Dan',
+      experienceYears: 16,
+      trainedUnder: 'Kubendren - 3rd Dan',
+      achievements: null,
+      profileImageUrl: null,
+    });
+    mockTx.dojo.create.mockResolvedValue({
+      id: 'dojo-ranga',
+      name: 'Ranga Nagar Dojo',
+      code: 'RANGAN',
+      approvalStatus: 'PENDING',
+      googleMapsUrl: 'https://maps.google.com/?q=13.0827,80.2707',
+    });
+    mockTx.role.findUnique.mockResolvedValue({ id: 'role-master' });
+    mockTx.dojoApplication.create.mockResolvedValue({ id: 'app-ranga' });
+
+    const res = await service.registerDojoWithMaster(gmSession, {
+      dojoName: 'Ranga Nagar Dojo',
+      primaryMasterUserId: applicantId,
+      classDays: ['Saturday', 'Sunday'],
+      entryFeeInr: 700,
+      monthlyFeeInr: 200,
+      googleMapsUrl: 'https://maps.google.com/?q=13.0827,80.2707',
+      contactNumber: '8838343872',
+      additionalInstructors: [{ fullName: 'Arjun', beltRank: '1st Dan', experienceYears: 5 }],
+    });
+
+    expect(res.dojoName).toBe('Ranga Nagar Dojo');
+    expect(res.approvalStatus).toBe('PENDING');
+    expect(mockTx.dojoInstructor.create).toHaveBeenCalledTimes(2);
+    expect(mockTx.notification.create).toHaveBeenCalledTimes(1);
+    expect(mockTx.notificationOutbox.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers candidate account with KOMS-CAND ID and hashed temporary password', async () => {
+    mockTx.dojo.findFirst.mockResolvedValue({ id: 'dojo-ranga', name: 'Ranga Nagar Dojo' });
+    mockTx.profile.create.mockImplementation(({ data }: { data: any }) => Promise.resolve(data));
+    mockTx.membership.create.mockResolvedValue({ id: 'mem-1', status: 'ACTIVE' });
+    mockTx.role.findUnique.mockResolvedValue({ id: 'role-student' });
+
+    const res = await service.registerCandidateAccount(gmSession, 'dojo-ranga', {
+      fullName: 'Aarav Kumar',
+      phone: '9876543210',
+    });
+
+    expect(res.candidateCode).toBe('KOMS-CAND-000001');
+    expect(res.temporaryPassword).toMatch(/^Koms@/);
+    expect(res.status).toBe('ACTIVE');
+    expect(mockTx.profile.create.mock.calls[0][0].data.passwordHash).toMatch(/^scrypt:/);
   });
 });
