@@ -259,6 +259,9 @@ sealed interface KomsRoute {
     data object GrandMasterTournaments : KomsRoute
 
     @Serializable
+    data object GrandMasterGradings : KomsRoute
+
+    @Serializable
     data object GrandMasterAuthorisations : KomsRoute
 
     @Serializable

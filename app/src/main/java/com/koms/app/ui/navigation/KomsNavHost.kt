@@ -56,6 +56,7 @@ import com.koms.app.feature.grandmaster.masters.GrandMasterOnboardingWizardScree
 import com.koms.app.feature.grandmaster.organisation.GrandMasterOrganisationScreen
 import com.koms.app.feature.grandmaster.settings.GrandMasterProfileScreen
 import com.koms.app.feature.grandmaster.settings.GrandMasterSettingsScreen
+import com.koms.app.feature.grandmaster.gradings.GrandMasterGradingsScreen
 import com.koms.app.feature.grandmaster.tournaments.GrandMasterTournamentsScreen
 import com.koms.app.feature.masterportal.MasterAchievementsCertificatesScreen
 import com.koms.app.feature.masterportal.MasterAnnouncementsScreen
@@ -1024,6 +1025,7 @@ fun KomsNavHost(
                     onNavigateToCms = { navController.navigate(KomsRoute.GrandMasterCms) },
                     onNavigateToEvents = { navController.navigate(KomsRoute.GrandMasterEvents) },
                     onNavigateToTournaments = { navController.navigate(KomsRoute.GrandMasterTournaments) },
+                    onNavigateToGradings = { navController.navigate(KomsRoute.GrandMasterGradings) },
                     onNavigateToAuthorisations = { navController.navigate(KomsRoute.GrandMasterAuthorisations) },
                     onNavigateToDojoApprovals = { navController.navigate(KomsRoute.GrandMasterDojoApprovals) },
                     onNavigateToOnboardingHub = { navController.navigate(KomsRoute.GrandMasterOnboardingHub) },
@@ -1236,6 +1238,12 @@ fun KomsNavHost(
         composable<KomsRoute.GrandMasterTournaments> {
             ProtectedGrandMasterContent(uiState.sessionState, navController) {
                 GrandMasterTournamentsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterGradings> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterGradingsScreen(onNavigateBack = { navController.popBackStack() })
             }
         }
 

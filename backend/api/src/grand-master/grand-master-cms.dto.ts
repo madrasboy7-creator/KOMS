@@ -15,6 +15,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -430,4 +431,72 @@ export class SendGmNotificationDto {
   @IsUrl({ protocols: ['https'], require_protocol: true })
   @MaxLength(1000)
   imageUrl?: string;
+}
+
+export class TournamentCandidateDecisionDto {
+  @ApiProperty({ enum: ['APPROVED', 'REJECTED', 'CHANGES_REQUESTED'] })
+  @IsIn(['APPROVED', 'REJECTED', 'CHANGES_REQUESTED'])
+  decision!: 'APPROVED' | 'REJECTED' | 'CHANGES_REQUESTED';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  remarks?: string;
+}
+
+export class CreateGmGradingEventDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(200)
+  title!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  location?: string;
+
+  @ApiProperty()
+  @IsDateString()
+  startsAt!: string;
+
+  @ApiProperty()
+  @IsDateString()
+  endsAt!: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  isPublic?: boolean = false;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  sendNotification?: boolean = true;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('all', { each: true })
+  targetDojoIds?: string[];
+}
+
+export class ApproveGradingProgressionDto {
+  @ApiProperty()
+  @IsBoolean()
+  approve!: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  remarks?: string;
 }

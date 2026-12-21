@@ -46,8 +46,10 @@ import androidx.lifecycle.viewModelScope
 import com.koms.app.core.network.AddGmTournamentCategoryRequestDto
 import com.koms.app.core.network.ApiErrorParser
 import com.koms.app.core.network.CreateGmTournamentRequestDto
+import com.koms.app.core.network.GmTournamentCandidateItemDto
 import com.koms.app.core.network.GmTournamentItemDto
 import com.koms.app.core.network.KomsApiService
+import com.koms.app.core.network.TournamentCandidateDecisionRequestDto
 import com.koms.app.feature.grandmaster.GmBlackTopBar
 import com.koms.app.feature.grandmaster.GmSoftCardBorder
 import com.koms.app.feature.grandmaster.GmStatusBadge
@@ -73,6 +75,10 @@ data class GmTournamentsUiState(
     val items: List<GmTournamentItemDto> = emptyList(),
     val showCreate: Boolean = false,
     val addCategoryForId: String? = null,
+    val candidatesTournamentId: String? = null,
+    val candidatesTitle: String = "",
+    val candidates: List<GmTournamentCandidateItemDto> = emptyList(),
+    val isLoadingCandidates: Boolean = false,
     val message: String? = null,
     val error: String? = null,
 )
@@ -101,6 +107,42 @@ class GrandMasterTournamentsViewModel @Inject constructor(
 
     fun toggleCreate(show: Boolean) = _uiState.update { it.copy(showCreate = show, error = null) }
     fun setCategoryTarget(id: String?) = _uiState.update { it.copy(addCategoryForId = id, error = null) }
+    fun closeCandidates() = _uiState.update { it.copy(candidatesTournamentId = null, candidates = emptyList()) }
+
+    fun openCandidates(tournamentId: String, title: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(candidatesTournamentId = tournamentId, candidatesTitle = title, isLoadingCandidates = true, error = null) }
+            try {
+                val res = apiService.getGmTournamentCandidates(tournamentId)
+                _uiState.update { it.copy(isLoadingCandidates = false, candidates = res.items) }
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isLoadingCandidates = false, error = errorParser.parse(t).message) }
+            }
+        }
+    }
+
+    fun decideCandidate(tournamentId: String, participantId: String, decision: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, error = null, message = null) }
+            try {
+                apiService.decideGmTournamentCandidate(
+                    tournamentId,
+                    participantId,
+                    TournamentCandidateDecisionRequestDto(decision = decision),
+                )
+                val res = apiService.getGmTournamentCandidates(tournamentId)
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        candidates = res.items,
+                        message = "Candidate updated to $decision.",
+                    )
+                }
+            } catch (t: Throwable) {
+                _uiState.update { it.copy(isBusy = false, error = errorParser.parse(t).message) }
+            }
+        }
+    }
 
     fun create(title: String, venue: String, dateIso: String, desc: String, isPublic: Boolean, notify: Boolean) {
         if (title.isBlank()) {
@@ -209,8 +251,13 @@ fun GrandMasterTournamentsScreen(
                                         color = KomsWarmGold,
                                     )
                                 }
-                                TextButton(onClick = { viewModel.setCategoryTarget(t.id) }) {
-                                    Text("+ Add Category / Kobudo Division")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { viewModel.setCategoryTarget(t.id) }) {
+                                        Text("+ Add Category")
+                                    }
+                                    TextButton(onClick = { viewModel.openCandidates(t.id, t.title) }) {
+                                        Text("Review Candidates")
+                                    }
                                 }
                             }
                         }
@@ -275,6 +322,42 @@ fun GrandMasterTournamentsScreen(
                 TextButton(enabled = !state.isBusy && division.isNotBlank(), onClick = { viewModel.addCategory(tid, type, if (type == "KOBUDO") equipment else null, division) }) { Text("Add Division") }
             },
             dismissButton = { TextButton(onClick = { viewModel.setCategoryTarget(null) }) { Text("Cancel") } },
+        )
+    }
+
+    state.candidatesTournamentId?.let { tid ->
+        AlertDialog(
+            onDismissRequest = { viewModel.closeCandidates() },
+            title = { Text("Candidates • ${state.candidatesTitle}") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        state.isLoadingCandidates -> Text("Loading submitted candidates...")
+                        state.candidates.isEmpty() -> Text("No candidates submitted for this tournament yet.")
+                        else -> state.candidates.forEach { c ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, GmSoftCardBorder),
+                                color = Color.White,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("${c.studentName} (${c.beltName})", fontWeight = FontWeight.Bold, color = KomsObsidian)
+                                    Text("${c.dojoName} • ${c.divisionName} [${c.status}]", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4A5568))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        TextButton(enabled = !state.isBusy, onClick = { viewModel.decideCandidate(tid, c.id, "APPROVED") }) { Text("Approve") }
+                                        TextButton(enabled = !state.isBusy, onClick = { viewModel.decideCandidate(tid, c.id, "CHANGES_REQUESTED") }) { Text("Changes") }
+                                        TextButton(enabled = !state.isBusy, onClick = { viewModel.decideCandidate(tid, c.id, "REJECTED") }) { Text("Reject") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.closeCandidates() }) { Text("Close") }
+            },
         )
     }
 }

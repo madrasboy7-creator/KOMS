@@ -2,10 +2,22 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
 
+const ALLOWED_BUCKETS = [
+  'koms-public',
+  'koms-private',
+  'dojo-documents',
+  'master-certificates',
+  'tournament-assets',
+  'organisation-assets',
+  'grading-certificates',
+] as const;
+
+export type AllowedMediaBucket = (typeof ALLOWED_BUCKETS)[number];
+
 export class CreateSignedUploadDto {
-  @ApiProperty({ enum: ['koms-public', 'koms-private'] })
-  @IsIn(['koms-public', 'koms-private'])
-  bucketName!: 'koms-public' | 'koms-private';
+  @ApiProperty({ enum: ALLOWED_BUCKETS })
+  @IsIn(ALLOWED_BUCKETS)
+  bucketName!: AllowedMediaBucket;
 
   @ApiProperty({ example: 'dojos/ranga-nagar/cover.jpg' })
   @IsString()

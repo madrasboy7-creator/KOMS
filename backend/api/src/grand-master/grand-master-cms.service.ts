@@ -13,13 +13,16 @@ import { PrismaService } from '../database/prisma.service';
 import {
   ALLOWED_CMS_PAGE_KEYS,
   AddGmTournamentCategoryDto,
+  ApproveGradingProgressionDto,
   AssignGmJudgeDto,
   CreateGmEventDto,
+  CreateGmGradingEventDto,
   CreateGmTournamentDto,
   PublishCmsPageDto,
   RegisterMediaAssetDto,
   SaveCmsDraftDto,
   SendGmNotificationDto,
+  TournamentCandidateDecisionDto,
   UpdateGmEventDto,
   UpdateGmTournamentDto,
 } from './grand-master-cms.dto';
@@ -971,6 +974,372 @@ export class GrandMasterCmsService {
       });
 
       return assignment;
+    });
+  }
+
+  async listTournamentCandidates(session: AuthUserSession, tournamentId: string) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const tournament = await tx.tournament.findFirst({
+        where: { id: tournamentId, organisationId: orgId },
+        select: { id: true, title: true },
+      });
+      if (!tournament) throw new NotFoundException('Tournament not found');
+
+      const participants = await tx.tournamentParticipant.findMany({
+        where: { organisationId: orgId, tournamentId },
+        orderBy: [{ createdAt: 'desc' }],
+        include: {
+          dojo: { select: { name: true } },
+          category: { select: { divisionName: true, categoryType: true } },
+          membership: {
+            select: {
+              id: true,
+              membershipNumber: true,
+              user: { select: { fullName: true } },
+              currentBeltRank: { select: { name: true } },
+            },
+          },
+        },
+      });
+
+      return {
+        tournamentId: tournament.id,
+        tournamentTitle: tournament.title,
+        items: participants.map((p) => ({
+          id: p.id,
+          tournamentId: p.tournamentId,
+          categoryId: p.categoryId,
+          divisionName: p.category.divisionName,
+          categoryType: p.category.categoryType,
+          dojoId: p.dojoId,
+          dojoName: p.dojo.name,
+          membershipId: p.membership.id,
+          membershipNumber: p.membership.membershipNumber,
+          studentName: p.membership.user.fullName,
+          beltName: p.membership.currentBeltRank?.name ?? 'White Belt',
+          status: p.status,
+          seedNumber: p.seedNumber,
+          createdAt: p.createdAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  async decideTournamentCandidate(
+    session: AuthUserSession,
+    tournamentId: string,
+    participantId: string,
+    dto: TournamentCandidateDecisionDto,
+  ) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const participant = await tx.tournamentParticipant.findFirst({
+        where: { id: participantId, tournamentId, organisationId: orgId },
+        include: {
+          dojo: { select: { id: true, name: true } },
+          category: { select: { divisionName: true } },
+          membership: {
+            select: {
+              userId: true,
+              membershipNumber: true,
+              user: { select: { fullName: true } },
+            },
+          },
+        },
+      });
+      if (!participant) throw new NotFoundException('Tournament candidate not found');
+
+      const updated = await tx.tournamentParticipant.update({
+        where: { id: participant.id },
+        data: { status: dto.decision },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          dojoId: participant.dojoId,
+          action: 'TOURNAMENT_CANDIDATE_DECISION',
+          entityType: 'TOURNAMENT_PARTICIPANT',
+          entityId: participant.id,
+          metadata: {
+            tournamentId,
+            decision: dto.decision,
+            remarks: dto.remarks ?? null,
+          },
+        },
+      });
+
+      const masters = await tx.userRoleAssignment.findMany({
+        where: {
+          organisationId: orgId,
+          dojoId: participant.dojoId,
+          role: { code: PortalRole.MASTER },
+          isActive: true,
+          revokedAt: null,
+        },
+        select: { userId: true },
+      });
+      const recipientIds = Array.from(
+        new Set([participant.membership.userId, ...masters.map((m) => m.userId)]),
+      );
+      const bodyText =
+        `${participant.membership.user.fullName} (${participant.category.divisionName}): ${dto.decision}` +
+        (dto.remarks ? ` — ${dto.remarks}` : '');
+
+      for (const recipientUserId of recipientIds) {
+        const notification = await tx.notification.create({
+          data: {
+            organisationId: orgId,
+            dojoId: participant.dojoId,
+            recipientUserId,
+            title: 'Tournament Candidate Review',
+            body: bodyText,
+            notificationType: 'TOURNAMENT_CANDIDATE_DECISION',
+            referenceType: 'TOURNAMENT',
+            referenceId: tournamentId,
+          },
+        });
+        await tx.notificationOutbox.create({
+          data: {
+            organisationId: orgId,
+            notificationId: notification.id,
+            status: 'PENDING',
+            payload: {
+              notificationId: notification.id,
+              notificationType: 'TOURNAMENT_CANDIDATE_DECISION',
+              referenceType: 'TOURNAMENT',
+              referenceId: tournamentId,
+              participantId: participant.id,
+              decision: dto.decision,
+              title: notification.title,
+              body: notification.body,
+            },
+          },
+        });
+      }
+
+      return {
+        id: updated.id,
+        status: updated.status,
+        decision: dto.decision,
+      };
+    });
+  }
+
+  async listGradingsOverview(session: AuthUserSession) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const [events, records] = await Promise.all([
+        tx.event.findMany({
+          where: { organisationId: orgId, eventType: 'GRADING' },
+          orderBy: { startsAt: 'desc' },
+          take: 30,
+          include: {
+            dojo: { select: { name: true } },
+            _count: { select: { registrations: true } },
+          },
+        }),
+        tx.gradingRecord.findMany({
+          where: { organisationId: orgId },
+          orderBy: [{ gradingDate: 'desc' }, { createdAt: 'desc' }],
+          take: 40,
+          include: {
+            dojo: { select: { name: true } },
+            membership: {
+              select: {
+                id: true,
+                membershipNumber: true,
+                currentBeltRankId: true,
+                user: { select: { fullName: true } },
+              },
+            },
+            fromBeltRank: { select: { name: true } },
+            toBeltRank: { select: { id: true, name: true } },
+            assessedBy: { select: { fullName: true } },
+          },
+        }),
+      ]);
+
+      return {
+        gradingEvents: events.map((ev) => ({
+          id: ev.id,
+          title: ev.title,
+          description: ev.description,
+          location: ev.location,
+          dojoName: ev.dojo?.name ?? 'All Dojos',
+          startsAt: ev.startsAt.toISOString(),
+          endsAt: ev.endsAt.toISOString(),
+          isPublic: ev.isPublic,
+          registrationsCount: ev._count.registrations,
+        })),
+        gradingRecords: records.map((rec) => ({
+          id: rec.id,
+          dojoId: rec.dojoId,
+          dojoName: rec.dojo.name,
+          membershipId: rec.membership.id,
+          membershipNumber: rec.membership.membershipNumber,
+          studentName: rec.membership.user.fullName,
+          fromBeltName: rec.fromBeltRank?.name ?? 'Unranked',
+          toBeltId: rec.toBeltRank.id,
+          toBeltName: rec.toBeltRank.name,
+          isPromoted: rec.membership.currentBeltRankId === rec.toBeltRankId,
+          passed: rec.passed,
+          assessedByName: rec.assessedBy.fullName,
+          gradingDate: rec.gradingDate.toISOString().slice(0, 10),
+          remarks: rec.remarks,
+        })),
+      };
+    });
+  }
+
+  async createGradingEvent(session: AuthUserSession, dto: CreateGmGradingEventDto) {
+    const startsAt = new Date(dto.startsAt);
+    const endsAt = new Date(dto.endsAt);
+    if (endsAt < startsAt) {
+      throw new BadRequestException('Grading event end time must be after start time');
+    }
+
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const event = await tx.event.create({
+        data: {
+          organisationId: orgId,
+          title: dto.title.trim(),
+          description: dto.description?.trim() || null,
+          eventType: 'GRADING',
+          location: dto.location?.trim() || null,
+          startsAt,
+          endsAt,
+          isPublic: dto.isPublic ?? false,
+          createdByUserId: session.userId,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'GRADING_EVENT_CREATED',
+          entityType: 'EVENT',
+          entityId: event.id,
+          metadata: { title: event.title, startsAt: event.startsAt.toISOString() },
+        },
+      });
+
+      const notificationSummary =
+        dto.sendNotification === false
+          ? null
+          : await this.enqueueAudienceNotifications(tx, orgId, {
+              title: `Grading Notice: ${event.title}`,
+              body: event.description || 'New organisation grading examination scheduled.',
+              notificationType: 'GRADING_EVENT',
+              referenceType: 'EVENT',
+              referenceId: event.id,
+              dojoIds: dto.targetDojoIds,
+            });
+
+      return {
+        id: event.id,
+        title: event.title,
+        startsAt: event.startsAt.toISOString(),
+        notificationSummary,
+      };
+    });
+  }
+
+  async approveGradingProgression(
+    session: AuthUserSession,
+    gradingRecordId: string,
+    dto: ApproveGradingProgressionDto,
+  ) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const record = await tx.gradingRecord.findFirst({
+        where: { id: gradingRecordId, organisationId: orgId },
+        include: {
+          dojo: { select: { id: true, name: true } },
+          toBeltRank: { select: { id: true, name: true } },
+          membership: {
+            select: {
+              id: true,
+              userId: true,
+              membershipNumber: true,
+              currentBeltRankId: true,
+              user: { select: { fullName: true } },
+            },
+          },
+        },
+      });
+      if (!record) throw new NotFoundException('Grading record not found');
+
+      const updated = await tx.gradingRecord.update({
+        where: { id: record.id },
+        data: {
+          passed: dto.approve,
+          remarks: dto.remarks?.trim() || record.remarks,
+        },
+      });
+
+      if (dto.approve) {
+        await tx.membership.update({
+          where: { id: record.membership.id },
+          data: { currentBeltRankId: record.toBeltRankId },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          dojoId: record.dojoId,
+          action: dto.approve ? 'GRADING_PROGRESSION_APPROVED' : 'GRADING_PROGRESSION_REJECTED',
+          entityType: 'GRADING_RECORD',
+          entityId: record.id,
+          metadata: {
+            membershipId: record.membership.id,
+            toBeltRankId: record.toBeltRankId,
+            approved: dto.approve,
+            remarks: dto.remarks ?? null,
+          },
+        },
+      });
+
+      const notification = await tx.notification.create({
+        data: {
+          organisationId: orgId,
+          dojoId: record.dojoId,
+          recipientUserId: record.membership.userId,
+          title: dto.approve ? 'Belt Progression Approved' : 'Grading Review Update',
+          body: dto.approve
+            ? `Congratulations! Your promotion to ${record.toBeltRank.name} has been approved by the Grand Master.`
+            : `Your grading for ${record.toBeltRank.name} was not approved.${dto.remarks ? ` Remarks: ${dto.remarks}` : ''}`,
+          notificationType: 'GRADING_PROGRESSION',
+          referenceType: 'GRADING_RECORD',
+          referenceId: record.id,
+        },
+      });
+      await tx.notificationOutbox.create({
+        data: {
+          organisationId: orgId,
+          notificationId: notification.id,
+          status: 'PENDING',
+          payload: {
+            notificationId: notification.id,
+            notificationType: 'GRADING_PROGRESSION',
+            referenceType: 'GRADING_RECORD',
+            referenceId: record.id,
+            title: notification.title,
+            body: notification.body,
+          },
+        },
+      });
+
+      return {
+        id: updated.id,
+        passed: updated.passed,
+        toBeltName: record.toBeltRank.name,
+        studentName: record.membership.user.fullName,
+      };
     });
   }
 }

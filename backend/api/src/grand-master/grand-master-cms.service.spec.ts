@@ -50,7 +50,10 @@ describe('GrandMasterCmsService & Events/Tournaments', () => {
       event: { findMany: jest.fn(), create: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
       tournament: { findMany: jest.fn(), create: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
       tournamentCategory: { create: jest.fn(), findFirst: jest.fn() },
+      tournamentParticipant: { findMany: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
       judgeAssignment: { findFirst: jest.fn(), create: jest.fn() },
+      gradingRecord: { findMany: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
+      membership: { update: jest.fn() },
       dojo: { findFirst: jest.fn() },
       auditLog: { create: jest.fn() },
     };
@@ -142,5 +145,60 @@ describe('GrandMasterCmsService & Events/Tournaments', () => {
     expect(res.notificationSummary?.recipientCount).toBe(2);
     expect(res.notificationSummary?.outboxQueued).toBe(2);
     expect(mockTx.notificationOutbox.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('approves tournament candidate and notifies student and master', async () => {
+    mockTx.tournamentParticipant.findFirst.mockResolvedValue({
+      id: 'part-1',
+      dojoId: 'd-1',
+      dojo: { id: 'd-1', name: 'Ranga Nagar Dojo' },
+      category: { divisionName: 'Senior Kata' },
+      membership: { userId: 'stu-1', membershipNumber: 'KOMS-001', user: { fullName: 'Karthik' } },
+    });
+    mockTx.tournamentParticipant.update.mockResolvedValue({ id: 'part-1', status: 'APPROVED' });
+    mockTx.userRoleAssignment.findMany.mockResolvedValue([{ userId: 'master-1' }]);
+
+    const res = await service.decideTournamentCandidate(gmSession, 't-1', 'part-1', {
+      decision: 'APPROVED',
+      remarks: 'Verified eligibility',
+    });
+
+    expect(res.status).toBe('APPROVED');
+    expect(mockTx.notification.create).toHaveBeenCalledTimes(2);
+    expect(mockTx.notificationOutbox.create).toHaveBeenCalledTimes(2);
+    expect(mockTx.auditLog.create).toHaveBeenCalled();
+  });
+
+  it('approves grading progression and updates membership belt rank', async () => {
+    mockTx.gradingRecord.findFirst.mockResolvedValue({
+      id: 'gr-1',
+      dojoId: 'd-1',
+      toBeltRankId: 'belt-brown',
+      remarks: null,
+      dojo: { id: 'd-1', name: 'Ranga Nagar Dojo' },
+      toBeltRank: { id: 'belt-brown', name: 'Brown Belt' },
+      membership: {
+        id: 'mem-1',
+        userId: 'stu-1',
+        membershipNumber: 'KOMS-001',
+        currentBeltRankId: 'belt-blue',
+        user: { fullName: 'Karthik' },
+      },
+    });
+    mockTx.gradingRecord.update.mockResolvedValue({ id: 'gr-1', passed: true });
+
+    const res = await service.approveGradingProgression(gmSession, 'gr-1', {
+      approve: true,
+      remarks: 'Strong kata performance',
+    });
+
+    expect(res.passed).toBe(true);
+    expect(res.toBeltName).toBe('Brown Belt');
+    expect(mockTx.membership.update).toHaveBeenCalledWith({
+      where: { id: 'mem-1' },
+      data: { currentBeltRankId: 'belt-brown' },
+    });
+    expect(mockTx.notificationOutbox.create).toHaveBeenCalledTimes(1);
+    expect(mockTx.auditLog.create).toHaveBeenCalled();
   });
 });

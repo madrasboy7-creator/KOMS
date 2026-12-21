@@ -872,6 +872,32 @@ interface KomsApiService {
         @Body request: AddGmTournamentCategoryRequestDto,
     ): GmTournamentCategoryItemDto
 
+    @GET("grand-master/tournaments/{tournamentId}/candidates")
+    suspend fun getGmTournamentCandidates(
+        @Path("tournamentId") tournamentId: String,
+    ): GmTournamentCandidatesListDto
+
+    @POST("grand-master/tournaments/{tournamentId}/candidates/{participantId}/decision")
+    suspend fun decideGmTournamentCandidate(
+        @Path("tournamentId") tournamentId: String,
+        @Path("participantId") participantId: String,
+        @Body request: TournamentCandidateDecisionRequestDto,
+    ): TournamentCandidateDecisionResponseDto
+
+    @GET("grand-master/gradings")
+    suspend fun getGmGradings(): GmGradingsOverviewDto
+
+    @POST("grand-master/gradings")
+    suspend fun createGmGradingEvent(
+        @Body request: CreateGmGradingEventRequestDto,
+    ): GmGradingEventCreatedDto
+
+    @POST("grand-master/gradings/{gradingRecordId}/approve")
+    suspend fun approveGmGradingProgression(
+        @Path("gradingRecordId") gradingRecordId: String,
+        @Body request: ApproveGradingProgressionRequestDto,
+    ): ApproveGradingProgressionResponseDto
+
     // --- GRAND MASTER AUTHORISATIONS, DOJO APPROVALS & FCM DISPATCH ---
 
     @GET("grand-master/authorisations")

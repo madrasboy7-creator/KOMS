@@ -249,3 +249,111 @@ data class PublicPublishedCmsPageDto(
 data class PublicPublishedCmsResponseDto(
     val pages: List<PublicPublishedCmsPageDto> = emptyList(),
 )
+
+@Serializable
+data class GmTournamentCandidateItemDto(
+    val id: String,
+    val tournamentId: String,
+    val categoryId: String,
+    val divisionName: String,
+    val categoryType: String,
+    val dojoId: String,
+    val dojoName: String,
+    val membershipId: String,
+    val membershipNumber: String,
+    val studentName: String,
+    val beltName: String = "White Belt",
+    val status: String = "REGISTERED",
+    val seedNumber: Int? = null,
+    val createdAt: String = "",
+)
+
+@Serializable
+data class GmTournamentCandidatesListDto(
+    val tournamentId: String = "",
+    val tournamentTitle: String = "",
+    val items: List<GmTournamentCandidateItemDto> = emptyList(),
+)
+
+@Serializable
+data class TournamentCandidateDecisionRequestDto(
+    val decision: String,
+    val remarks: String? = null,
+)
+
+@Serializable
+data class TournamentCandidateDecisionResponseDto(
+    val id: String,
+    val status: String,
+    val decision: String,
+)
+
+@Serializable
+data class GmGradingEventItemDto(
+    val id: String,
+    val title: String,
+    val description: String? = null,
+    val location: String? = null,
+    val dojoName: String = "All Dojos",
+    val startsAt: String,
+    val endsAt: String,
+    val isPublic: Boolean = false,
+    val registrationsCount: Int = 0,
+)
+
+@Serializable
+data class GmGradingRecordItemDto(
+    val id: String,
+    val dojoId: String,
+    val dojoName: String,
+    val membershipId: String,
+    val membershipNumber: String,
+    val studentName: String,
+    val fromBeltName: String = "Unranked",
+    val toBeltId: String,
+    val toBeltName: String,
+    val isPromoted: Boolean = false,
+    val passed: Boolean = false,
+    val assessedByName: String = "",
+    val gradingDate: String = "",
+    val remarks: String? = null,
+)
+
+@Serializable
+data class GmGradingsOverviewDto(
+    val gradingEvents: List<GmGradingEventItemDto> = emptyList(),
+    val gradingRecords: List<GmGradingRecordItemDto> = emptyList(),
+)
+
+@Serializable
+data class CreateGmGradingEventRequestDto(
+    val title: String,
+    val description: String? = null,
+    val location: String? = null,
+    val startsAt: String,
+    val endsAt: String,
+    val isPublic: Boolean = false,
+    val sendNotification: Boolean = true,
+)
+
+@Serializable
+data class GmGradingEventCreatedDto(
+    val id: String,
+    val title: String,
+    val startsAt: String,
+    val notificationSummary: GmNotificationSummaryDto? = null,
+)
+
+@Serializable
+data class ApproveGradingProgressionRequestDto(
+    val approve: Boolean,
+    val remarks: String? = null,
+)
+
+@Serializable
+data class ApproveGradingProgressionResponseDto(
+    val id: String,
+    val passed: Boolean,
+    val toBeltName: String,
+    val studentName: String,
+)

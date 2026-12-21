@@ -142,6 +142,7 @@ fun GrandMasterDashboardScreen(
     onNavigateToCms: () -> Unit,
     onNavigateToEvents: () -> Unit,
     onNavigateToTournaments: () -> Unit,
+    onNavigateToGradings: () -> Unit = {},
     onNavigateToAuthorisations: () -> Unit,
     onNavigateToDojoApprovals: () -> Unit,
     onNavigateToOnboardingHub: () -> Unit = {},
@@ -211,6 +212,7 @@ fun GrandMasterDashboardScreen(
                 item { GmNavActionRow("Public Portal CMS", "Edit homepage, sections, media & publish live", Icons.Default.EditNote, KomsAccentCrimson, onNavigateToCms) }
                 item { GmNavActionRow("Organisation Events", "Create seminars, camps & notify members", Icons.Default.Event, KomsWarmGold, onNavigateToEvents) }
                 item { GmNavActionRow("Tournaments & Kobudo", "Categories, Nunchaku/Sai/Bo/Tekko & 5-judge slots", Icons.Default.EmojiEvents, Color(0xFF1A4B84), onNavigateToTournaments) }
+                item { GmNavActionRow("Grading Management", "Grading events, notices & belt progression approvals", Icons.Default.Shield, KomsWarmGold, onNavigateToGradings) }
                 item { GmNavActionRow("Organisation Profile", "Name, motto, emblem & HQ contact", Icons.Default.AccountBalance, KomsWarmGold, onNavigateToOrganisation) }
                 item { GmNavActionRow("Announcements", "Broadcast global policies & updates", Icons.Default.Campaign, KomsAccentCrimson, onNavigateToAnnouncements) }
                 item { GmNavActionRow("Audit Logs", "Append-only governance history", Icons.Default.History, Color(0xFF1A4B84), onNavigateToAuditLogs) }

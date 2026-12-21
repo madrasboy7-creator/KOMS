@@ -14,13 +14,16 @@ import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import {
   AddGmTournamentCategoryDto,
+  ApproveGradingProgressionDto,
   AssignGmJudgeDto,
   CreateGmEventDto,
+  CreateGmGradingEventDto,
   CreateGmTournamentDto,
   PublishCmsPageDto,
   RegisterMediaAssetDto,
   SaveCmsDraftDto,
   SendGmNotificationDto,
+  TournamentCandidateDecisionDto,
   UpdateGmEventDto,
   UpdateGmTournamentDto,
 } from './grand-master-cms.dto';
@@ -160,5 +163,50 @@ export class GrandMasterCmsController {
     @Body() dto: AssignGmJudgeDto,
   ) {
     return this.cmsService.assignJudge(user, tournamentId, dto);
+  }
+
+  @Get('tournaments/:tournamentId/candidates')
+  @ApiOperation({ summary: 'List tournament candidates submitted across dojos' })
+  listTournamentCandidates(
+    @CurrentUser() user: AuthUserSession,
+    @Param('tournamentId', ParseUUIDPipe) tournamentId: string,
+  ) {
+    return this.cmsService.listTournamentCandidates(user, tournamentId);
+  }
+
+  @Post('tournaments/:tournamentId/candidates/:participantId/decision')
+  @ApiOperation({ summary: 'Approve, reject, or request changes for a tournament candidate' })
+  decideTournamentCandidate(
+    @CurrentUser() user: AuthUserSession,
+    @Param('tournamentId', ParseUUIDPipe) tournamentId: string,
+    @Param('participantId', ParseUUIDPipe) participantId: string,
+    @Body() dto: TournamentCandidateDecisionDto,
+  ) {
+    return this.cmsService.decideTournamentCandidate(user, tournamentId, participantId, dto);
+  }
+
+  @Get('gradings')
+  @ApiOperation({ summary: 'List organisation grading events and student grading records' })
+  listGradingsOverview(@CurrentUser() user: AuthUserSession) {
+    return this.cmsService.listGradingsOverview(user);
+  }
+
+  @Post('gradings')
+  @ApiOperation({ summary: 'Create an organisation grading event and publish notices' })
+  createGradingEvent(
+    @CurrentUser() user: AuthUserSession,
+    @Body() dto: CreateGmGradingEventDto,
+  ) {
+    return this.cmsService.createGradingEvent(user, dto);
+  }
+
+  @Post('gradings/:gradingRecordId/approve')
+  @ApiOperation({ summary: 'Approve or reject belt progression for a grading record' })
+  approveGradingProgression(
+    @CurrentUser() user: AuthUserSession,
+    @Param('gradingRecordId', ParseUUIDPipe) gradingRecordId: string,
+    @Body() dto: ApproveGradingProgressionDto,
+  ) {
+    return this.cmsService.approveGradingProgression(user, gradingRecordId, dto);
   }
 }

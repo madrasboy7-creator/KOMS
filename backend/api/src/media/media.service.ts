@@ -18,7 +18,12 @@ export class MediaService {
       throw new ServiceUnavailableException('Database is not configured');
     }
 
-    const visibility = dto.bucketName === 'koms-public' ? 'PUBLIC' : (dto.visibility ?? 'PRIVATE');
+    const visibility =
+      dto.bucketName === 'koms-public'
+        ? 'PUBLIC'
+        : dto.bucketName === 'organisation-assets' || dto.bucketName === 'tournament-assets'
+          ? (dto.visibility ?? 'PUBLIC')
+          : (dto.visibility ?? 'PRIVATE');
     if (session.portalRole === PortalRole.STUDENT && visibility === 'PUBLIC') {
       throw new ForbiddenException('Students cannot upload directly to public buckets');
     }
