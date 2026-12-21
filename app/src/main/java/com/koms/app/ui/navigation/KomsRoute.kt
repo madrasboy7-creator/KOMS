@@ -98,6 +98,12 @@ sealed interface KomsRoute {
     @Serializable
     data object StudentNotifications : KomsRoute
 
+    @Serializable
+    data object StudentEventsTournaments : KomsRoute
+
+    @Serializable
+    data object StudentSettings : KomsRoute
+
     // Master Portal sub-destinations (Authenticated MASTER with verified dojo assignment)
     @Serializable
     data class MasterApplications(val dojoId: String) : KomsRoute

@@ -36,9 +36,11 @@ import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
 import com.koms.app.ui.components.KomsPrimaryButton
 import com.koms.app.ui.components.KomsSecondaryButton
+import com.koms.app.ui.components.KomsStudentBottomNavigation
 import com.koms.app.ui.components.KomsTextField
 import com.koms.app.ui.components.KomsTopBar
 import com.koms.app.ui.components.ProfileInfoLine
+import com.koms.app.ui.components.StudentBottomTab
 import com.koms.app.ui.components.StudentProfileCard
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsSuccessContainer
@@ -46,12 +48,24 @@ import com.koms.app.ui.theme.KomsSuccessContainer
 @Composable
 fun StudentProfileScreen(
     onNavigateBack: () -> Unit,
+    onTabSelected: (StudentBottomTab) -> Unit = {},
+    onNavigateToEventsTournaments: () -> Unit = {},
+    onNavigateToCertificates: () -> Unit = {},
+    onNavigateToAnnouncements: () -> Unit = {},
+    onNavigateToNotifications: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
     onSignOut: () -> Unit,
     viewModel: StudentProfileViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        bottomBar = {
+            KomsStudentBottomNavigation(
+                selectedTab = StudentBottomTab.PROFILE,
+                onTabSelected = onTabSelected,
+            )
+        },
         topBar = {
             KomsTopBar(
                 title = "My Profile",
@@ -201,6 +215,29 @@ fun StudentProfileScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(12.dp),
                             )
+                        }
+                    }
+
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "More Student Modules",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                KomsSecondaryButton(text = "Events & Tournaments", onClick = onNavigateToEventsTournaments)
+                                KomsSecondaryButton(text = "Certificates Gallery", onClick = onNavigateToCertificates)
+                                KomsSecondaryButton(text = "Announcements", onClick = onNavigateToAnnouncements)
+                                KomsSecondaryButton(text = "Notifications Centre", onClick = onNavigateToNotifications)
+                                KomsSecondaryButton(text = "Settings & Preferences", onClick = onNavigateToSettings)
+                            }
                         }
                     }
 

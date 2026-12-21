@@ -181,6 +181,12 @@ interface KomsApiService {
         @Query("limit") limit: Int = 20,
     ): StudentFeesResponseDto
 
+    @GET("student/tournaments")
+    suspend fun getStudentTournaments(): List<StudentTournamentParticipationDto>
+
+    @GET("student/events")
+    suspend fun getStudentEvents(): List<StudentEventRegistrationDto>
+
     @GET("student/announcements")
     suspend fun getStudentAnnouncements(
         @Query("page") page: Int = 1,

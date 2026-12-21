@@ -9,6 +9,7 @@ import com.koms.app.domain.model.StudentCertificate
 import com.koms.app.domain.model.StudentCertificateFile
 import com.koms.app.domain.model.StudentDashboardData
 import com.koms.app.domain.model.StudentDataResult
+import com.koms.app.domain.model.StudentEventRegistration
 import com.koms.app.domain.model.StudentFeesData
 import com.koms.app.domain.model.StudentGradingData
 import com.koms.app.domain.model.StudentNotification
@@ -16,6 +17,7 @@ import com.koms.app.domain.model.StudentNotificationsData
 import com.koms.app.domain.model.StudentProfile
 import com.koms.app.domain.model.StudentQrToken
 import com.koms.app.domain.model.StudentQrVerificationResult
+import com.koms.app.domain.model.StudentTournamentParticipation
 
 interface StudentPortalRepository {
     suspend fun loadDashboard(): Result<StudentDataResult<StudentDashboardData>>
@@ -77,6 +79,10 @@ interface StudentPortalRepository {
     suspend fun markNotificationRead(notificationId: String): Result<StudentNotification>
 
     suspend fun markAllNotificationsRead(): Result<Int>
+
+    suspend fun loadTournaments(): Result<List<StudentTournamentParticipation>>
+
+    suspend fun loadEvents(): Result<List<StudentEventRegistration>>
 
     suspend fun clearStudentCache()
 }

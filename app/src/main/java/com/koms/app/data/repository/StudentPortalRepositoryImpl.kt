@@ -12,12 +12,14 @@ import com.koms.app.core.network.StudentAttendanceResponseDto
 import com.koms.app.core.network.StudentBeltRankDto
 import com.koms.app.core.network.StudentCertificateItemDto
 import com.koms.app.core.network.StudentDashboardDto
+import com.koms.app.core.network.StudentEventRegistrationDto
 import com.koms.app.core.network.StudentFeesResponseDto
 import com.koms.app.core.network.StudentGradingResponseDto
 import com.koms.app.core.network.StudentNotificationItemDto
 import com.koms.app.core.network.StudentNotificationsResponseDto
 import com.koms.app.core.network.StudentProfileDto
 import com.koms.app.core.network.StudentQrTokenDto
+import com.koms.app.core.network.StudentTournamentParticipationDto
 import com.koms.app.core.network.UpdateStudentProfileRequestDto
 import com.koms.app.core.network.VerifyStudentQrRequestDto
 import com.koms.app.data.local.CachedStudentSnapshotEntity
@@ -36,6 +38,7 @@ import com.koms.app.domain.model.StudentCertificate
 import com.koms.app.domain.model.StudentCertificateFile
 import com.koms.app.domain.model.StudentDashboardData
 import com.koms.app.domain.model.StudentDataResult
+import com.koms.app.domain.model.StudentEventRegistration
 import com.koms.app.domain.model.StudentFeeAssessment
 import com.koms.app.domain.model.StudentFeeSummary
 import com.koms.app.domain.model.StudentFeesData
@@ -44,6 +47,8 @@ import com.koms.app.domain.model.StudentGradingRecord
 import com.koms.app.domain.model.StudentMonthlyAttendance
 import com.koms.app.domain.model.StudentNotification
 import com.koms.app.domain.model.StudentNotificationsData
+import com.koms.app.domain.model.StudentTournamentParticipation
+import com.koms.app.domain.model.StudentTournamentResult
 import com.koms.app.domain.model.StudentProfile
 import com.koms.app.domain.model.StudentQrToken
 import com.koms.app.domain.model.StudentQrVerificationResult
@@ -520,6 +525,59 @@ class StudentPortalRepositoryImpl @Inject constructor(
             apiService.markAllStudentNotificationsRead().updatedCount
         }.recoverCatching { throw wrapError(it) }
     }
+
+    override suspend fun loadTournaments(): Result<List<StudentTournamentParticipation>> =
+        withContext(dispatchers.io) {
+            runCatching {
+                requireActiveStudentUserId()
+                apiService.getStudentTournaments().map { dto: StudentTournamentParticipationDto ->
+                    StudentTournamentParticipation(
+                        participantId = dto.participantId,
+                        tournamentId = dto.tournamentId,
+                        tournamentTitle = dto.tournamentTitle,
+                        venue = dto.venue,
+                        tournamentDate = dto.tournamentDate,
+                        tournamentStatus = dto.tournamentStatus,
+                        categoryId = dto.categoryId,
+                        categoryType = dto.categoryType,
+                        kobudoEquipment = dto.kobudoEquipment,
+                        divisionName = dto.divisionName,
+                        seedNumber = dto.seedNumber,
+                        participationStatus = dto.participationStatus,
+                        scoresSubmittedCount = dto.scoresSubmittedCount,
+                        result = dto.result?.let {
+                            StudentTournamentResult(
+                                judgeCount = it.judgeCount,
+                                droppedLowestScore = it.droppedLowestScore,
+                                droppedHighestScore = it.droppedHighestScore,
+                                finalScore = it.finalScore,
+                                placementRank = it.placementRank,
+                            )
+                        },
+                    )
+                }
+            }.recoverCatching { throw wrapError(it) }
+        }
+
+    override suspend fun loadEvents(): Result<List<StudentEventRegistration>> =
+        withContext(dispatchers.io) {
+            runCatching {
+                requireActiveStudentUserId()
+                apiService.getStudentEvents().map { dto: StudentEventRegistrationDto ->
+                    StudentEventRegistration(
+                        registrationId = dto.registrationId,
+                        eventId = dto.eventId,
+                        title = dto.title,
+                        eventType = dto.eventType,
+                        location = dto.location,
+                        startsAtIso = dto.startsAt,
+                        endsAtIso = dto.endsAt,
+                        status = dto.status,
+                        registeredAtIso = dto.registeredAt,
+                    )
+                }
+            }.recoverCatching { throw wrapError(it) }
+        }
 
     override suspend fun clearStudentCache() = withContext(dispatchers.io) {
         studentCacheDao.clearAllStudentSnapshots()

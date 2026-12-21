@@ -250,3 +250,40 @@ data class StudentDataResult<T>(
     val isFromCache: Boolean,
     val lastSyncedEpochMs: Long? = null,
 )
+
+data class StudentTournamentResult(
+    val judgeCount: Int,
+    val droppedLowestScore: String,
+    val droppedHighestScore: String,
+    val finalScore: String,
+    val placementRank: Int?,
+)
+
+data class StudentTournamentParticipation(
+    val participantId: String,
+    val tournamentId: String,
+    val tournamentTitle: String,
+    val venue: String?,
+    val tournamentDate: String,
+    val tournamentStatus: String,
+    val categoryId: String,
+    val categoryType: String,
+    val kobudoEquipment: String?,
+    val divisionName: String,
+    val seedNumber: Int?,
+    val participationStatus: String,
+    val scoresSubmittedCount: Int,
+    val result: StudentTournamentResult?,
+)
+
+data class StudentEventRegistration(
+    val registrationId: String,
+    val eventId: String,
+    val title: String,
+    val eventType: String,
+    val location: String?,
+    val startsAtIso: String,
+    val endsAtIso: String,
+    val status: String,
+    val registeredAtIso: String,
+)

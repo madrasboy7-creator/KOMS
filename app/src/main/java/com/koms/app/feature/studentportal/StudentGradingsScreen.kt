@@ -41,17 +41,26 @@ import com.koms.app.ui.components.KomsDateFormatter
 import com.koms.app.ui.components.KomsEmptyState
 import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
+import com.koms.app.ui.components.KomsStudentBottomNavigation
 import com.koms.app.ui.components.KomsTopBar
+import com.koms.app.ui.components.StudentBottomTab
 import com.koms.app.ui.components.parseHexColorOrDefault
 
 @Composable
 fun StudentGradingsScreen(
     onNavigateBack: () -> Unit,
+    onTabSelected: (StudentBottomTab) -> Unit = {},
     viewModel: StudentGradingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        bottomBar = {
+            KomsStudentBottomNavigation(
+                selectedTab = StudentBottomTab.PROGRESS,
+                onTabSelected = onTabSelected,
+            )
+        },
         topBar = {
             KomsTopBar(
                 title = "Belt & Grading",

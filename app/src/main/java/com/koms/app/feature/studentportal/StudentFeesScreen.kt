@@ -13,16 +13,22 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.koms.app.core.common.AsyncResource
+import com.koms.app.domain.model.StudentFeeAssessment
 import com.koms.app.ui.components.FeeHistoryItem
 import com.koms.app.ui.components.FeeSummaryCard
 import com.koms.app.ui.components.KomsCachedDataBanner
@@ -30,26 +36,36 @@ import com.koms.app.ui.components.KomsDateFormatter
 import com.koms.app.ui.components.KomsEmptyState
 import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
+import com.koms.app.ui.components.KomsStudentBottomNavigation
 import com.koms.app.ui.components.KomsTopBar
+import com.koms.app.ui.components.StudentBottomTab
 
 @Composable
 fun StudentFeesScreen(
     onNavigateBack: () -> Unit,
+    onTabSelected: (StudentBottomTab) -> Unit = {},
     viewModel: StudentFeesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var selectedFeeTab by rememberSaveable { mutableIntStateOf(0) }
 
     Scaffold(
         topBar = {
             KomsTopBar(
                 title = "Fee History (INR)",
-                subtitle = "Manual dojo records • Read-only",
+                subtitle = "Entry & Monthly records • Read-only",
                 onNavigateBack = onNavigateBack,
                 actions = {
                     IconButton(onClick = { viewModel.onEvent(StudentFeesEvent.Refresh) }) {
                         Icon(imageVector = Icons.Default.Refresh, contentDescription = "Refresh fee history")
                     }
                 },
+            )
+        },
+        bottomBar = {
+            KomsStudentBottomNavigation(
+                selectedTab = StudentBottomTab.FEES,
+                onTabSelected = onTabSelected,
             )
         },
     ) { innerPadding ->
@@ -90,7 +106,21 @@ fun StudentFeesScreen(
                         FeeSummaryCard(summary = data.summary)
                     }
 
-                    if (data.assessments.items.isEmpty()) {
+                    item {
+                        PrimaryTabRow(selectedTabIndex = selectedFeeTab) {
+                            Tab(selected = selectedFeeTab == 0, onClick = { selectedFeeTab = 0 }, text = { Text("All") })
+                            Tab(selected = selectedFeeTab == 1, onClick = { selectedFeeTab = 1 }, text = { Text("Entry Fee") })
+                            Tab(selected = selectedFeeTab == 2, onClick = { selectedFeeTab = 2 }, text = { Text("Monthly Fees") })
+                        }
+                    }
+
+                    val filteredFees = when (selectedFeeTab) {
+                        1 -> data.assessments.items.filter(::isEntryFee)
+                        2 -> data.assessments.items.filterNot(::isEntryFee)
+                        else -> data.assessments.items
+                    }
+
+                    if (filteredFees.isEmpty()) {
                         item {
                             KomsEmptyState(
                                 title = "No fee assessments recorded",
@@ -99,7 +129,7 @@ fun StudentFeesScreen(
                             )
                         }
                     } else {
-                        items(data.assessments.items, key = { it.id }) { fee ->
+                        items(filteredFees, key = { it.id }) { fee ->
                             FeeHistoryItem(
                                 fee = fee,
                                 onClick = { viewModel.onEvent(StudentFeesEvent.SelectFee(fee)) },
@@ -135,4 +165,15 @@ fun StudentFeesScreen(
             },
         )
     }
+}
+
+private fun isEntryFee(fee: StudentFeeAssessment): Boolean {
+    val cycle = fee.billingCycle.uppercase()
+    val code = fee.feeTypeCode.uppercase()
+    val name = fee.feeTypeName.uppercase()
+    return cycle == "ONE_TIME" ||
+        code.contains("ENTRY") ||
+        code.contains("ADMISSION") ||
+        name.contains("ENTRY") ||
+        name.contains("ADMISSION")
 }

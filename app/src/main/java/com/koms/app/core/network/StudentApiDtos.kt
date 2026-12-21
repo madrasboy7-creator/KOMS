@@ -287,3 +287,43 @@ data class StudentDashboardDto(
     val unreadNotificationsCount: Int,
     val recentActivities: List<StudentRecentActivityDto> = emptyList(),
 )
+
+@Serializable
+data class StudentTournamentResultDto(
+    val judgeCount: Int,
+    val droppedLowestScore: String,
+    val droppedHighestScore: String,
+    val finalScore: String,
+    val placementRank: Int? = null,
+)
+
+@Serializable
+data class StudentTournamentParticipationDto(
+    val participantId: String,
+    val tournamentId: String,
+    val tournamentTitle: String,
+    val venue: String? = null,
+    val tournamentDate: String,
+    val tournamentStatus: String,
+    val categoryId: String,
+    val categoryType: String,
+    val kobudoEquipment: String? = null,
+    val divisionName: String,
+    val seedNumber: Int? = null,
+    val participationStatus: String,
+    val scoresSubmittedCount: Int,
+    val result: StudentTournamentResultDto? = null,
+)
+
+@Serializable
+data class StudentEventRegistrationDto(
+    val registrationId: String,
+    val eventId: String,
+    val title: String,
+    val eventType: String,
+    val location: String? = null,
+    val startsAt: String,
+    val endsAt: String,
+    val status: String,
+    val registeredAt: String,
+)

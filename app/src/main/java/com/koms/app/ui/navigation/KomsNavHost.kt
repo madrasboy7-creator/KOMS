@@ -97,11 +97,14 @@ import com.koms.app.feature.studentportal.StudentAnnouncementsScreen
 import com.koms.app.feature.studentportal.StudentAttendanceScreen
 import com.koms.app.feature.studentportal.StudentCertificatesScreen
 import com.koms.app.feature.studentportal.StudentDashboardScreen
+import com.koms.app.feature.studentportal.StudentEventsTournamentsScreen
 import com.koms.app.feature.studentportal.StudentFeesScreen
 import com.koms.app.feature.studentportal.StudentGradingsScreen
 import com.koms.app.feature.studentportal.StudentNotificationsScreen
 import com.koms.app.feature.studentportal.StudentProfileScreen
 import com.koms.app.feature.studentportal.StudentQrIdScreen
+import com.koms.app.feature.studentportal.StudentSettingsScreen
+import com.koms.app.ui.components.StudentBottomTab
 import com.koms.app.ui.components.KomsLoadingState
 import com.koms.app.ui.components.KomsPrimaryButton
 import com.koms.app.ui.components.KomsTopBar
@@ -161,6 +164,21 @@ fun KomsNavHost(
         }
         navController.navigate(route) {
             popUpTo<KomsRoute.PublicPortal> { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val onStudentTabSelected: (StudentBottomTab) -> Unit = { tab ->
+        val route = when (tab) {
+            StudentBottomTab.HOME -> KomsRoute.StudentPortal
+            StudentBottomTab.ATTENDANCE -> KomsRoute.StudentAttendance
+            StudentBottomTab.FEES -> KomsRoute.StudentFees
+            StudentBottomTab.PROGRESS -> KomsRoute.StudentGradings
+            StudentBottomTab.PROFILE -> KomsRoute.StudentProfile
+        }
+        navController.navigate(route) {
+            popUpTo<KomsRoute.StudentPortal> { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
@@ -351,6 +369,9 @@ fun KomsNavHost(
                     onNavigateToFees = { navController.navigate(KomsRoute.StudentFees) },
                     onNavigateToAnnouncements = { navController.navigate(KomsRoute.StudentAnnouncements) },
                     onNavigateToNotifications = { navController.navigate(KomsRoute.StudentNotifications) },
+                    onNavigateToEventsTournaments = { navController.navigate(KomsRoute.StudentEventsTournaments) },
+                    onNavigateToSettings = { navController.navigate(KomsRoute.StudentSettings) },
+                    onTabSelected = onStudentTabSelected,
                     onSignOut = {
                         viewModel.onEvent(KomsRootEvent.SignOutRequested)
                         navigateToPublicRoot()
@@ -366,6 +387,12 @@ fun KomsNavHost(
             ) {
                 StudentProfileScreen(
                     onNavigateBack = { navController.popBackStack() },
+                    onTabSelected = onStudentTabSelected,
+                    onNavigateToEventsTournaments = { navController.navigate(KomsRoute.StudentEventsTournaments) },
+                    onNavigateToCertificates = { navController.navigate(KomsRoute.StudentCertificates) },
+                    onNavigateToAnnouncements = { navController.navigate(KomsRoute.StudentAnnouncements) },
+                    onNavigateToNotifications = { navController.navigate(KomsRoute.StudentNotifications) },
+                    onNavigateToSettings = { navController.navigate(KomsRoute.StudentSettings) },
                     onSignOut = {
                         viewModel.onEvent(KomsRootEvent.SignOutRequested)
                         navigateToPublicRoot()
@@ -392,6 +419,7 @@ fun KomsNavHost(
             ) {
                 StudentAttendanceScreen(
                     onNavigateBack = { navController.popBackStack() },
+                    onTabSelected = onStudentTabSelected,
                 )
             }
         }
@@ -403,6 +431,7 @@ fun KomsNavHost(
             ) {
                 StudentGradingsScreen(
                     onNavigateBack = { navController.popBackStack() },
+                    onTabSelected = onStudentTabSelected,
                 )
             }
         }
@@ -450,6 +479,33 @@ fun KomsNavHost(
             ) {
                 StudentFeesScreen(
                     onNavigateBack = { navController.popBackStack() },
+                    onTabSelected = onStudentTabSelected,
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentEventsTournaments> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentEventsTournamentsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.StudentSettings> {
+            ProtectedStudentContent(
+                sessionState = uiState.sessionState,
+                navController = navController,
+            ) {
+                StudentSettingsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onSignOut = {
+                        viewModel.onEvent(KomsRootEvent.SignOutRequested)
+                        navigateToPublicRoot()
+                    },
                 )
             }
         }

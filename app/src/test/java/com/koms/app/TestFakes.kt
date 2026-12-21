@@ -63,6 +63,8 @@ import com.koms.app.domain.model.SeniorIdentity
 import com.koms.app.domain.model.SeniorStudentDetail
 import com.koms.app.domain.model.TournamentCalculatedResult
 import com.koms.app.domain.model.TournamentCategoryDetail
+import com.koms.app.domain.model.StudentEventRegistration
+import com.koms.app.domain.model.StudentTournamentParticipation
 import com.koms.app.domain.model.TournamentJudgeSlot
 import com.koms.app.domain.model.TournamentParticipantDetail
 import com.koms.app.domain.model.PublicAnnouncement
@@ -659,6 +661,8 @@ class FakeStudentPortalRepository : StudentPortalRepository {
     override suspend fun loadNotifications(unreadOnly: Boolean, page: Int, limit: Int) = notificationsResult
     override suspend fun markNotificationRead(notificationId: String) = markReadResult
     override suspend fun markAllNotificationsRead() = Result.success(1)
+    override suspend fun loadTournaments(): Result<List<StudentTournamentParticipation>> = Result.success(emptyList())
+    override suspend fun loadEvents(): Result<List<StudentEventRegistration>> = Result.success(emptyList())
     override suspend fun clearStudentCache() = Unit
 }
 

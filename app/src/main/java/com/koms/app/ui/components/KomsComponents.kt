@@ -22,6 +22,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -71,6 +75,88 @@ enum class PublicBottomTab(
     EVENTS("Events", Icons.Default.Event),
     GALLERY("Gallery", Icons.Default.PhotoLibrary),
     MORE("More", Icons.Default.MoreHoriz),
+}
+
+enum class StudentBottomTab(
+    val label: String,
+    val icon: ImageVector,
+) {
+    HOME("Home", Icons.Default.Home),
+    ATTENDANCE("Attendance", Icons.Default.EventAvailable),
+    FEES("Fees", Icons.Default.CurrencyRupee),
+    PROGRESS("Progress", Icons.Default.MilitaryTech),
+    PROFILE("Profile", Icons.Default.Person),
+}
+
+@Composable
+fun KomsStudentBottomNavigation(
+    selectedTab: StudentBottomTab,
+    onTabSelected: (StudentBottomTab) -> Unit,
+) {
+    Surface(
+        color = com.koms.app.ui.theme.KomsObsidianNav,
+        tonalElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(64.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudentBottomTab.entries.forEach { tab ->
+                val selected = tab == selectedTab
+                val contentColor = if (selected) {
+                    com.koms.app.ui.theme.KomsAccentCrimson
+                } else {
+                    androidx.compose.ui.graphics.Color(0xFF9AA5B4)
+                }
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clickableNoRipple { onTabSelected(tab) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = contentColor,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (selected) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(0.75f)
+                                .height(3.dp)
+                                .background(
+                                    com.koms.app.ui.theme.KomsAccentCrimson,
+                                    shape = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp),
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

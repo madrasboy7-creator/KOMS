@@ -17,12 +17,14 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,7 +46,9 @@ import com.koms.app.ui.components.KomsDateFormatter
 import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
 import com.koms.app.ui.components.KomsSecondaryButton
+import com.koms.app.ui.components.KomsStudentBottomNavigation
 import com.koms.app.ui.components.KomsTopBar
+import com.koms.app.ui.components.StudentBottomTab
 import com.koms.app.ui.components.StudentDashboardHeader
 import com.koms.app.ui.components.StudentQRIDCard
 import com.koms.app.ui.components.StudentQuickActionCard
@@ -60,12 +64,21 @@ fun StudentDashboardScreen(
     onNavigateToFees: () -> Unit,
     onNavigateToAnnouncements: () -> Unit,
     onNavigateToNotifications: () -> Unit,
+    onNavigateToEventsTournaments: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
+    onTabSelected: (StudentBottomTab) -> Unit = {},
     onSignOut: () -> Unit,
     viewModel: StudentDashboardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        bottomBar = {
+            KomsStudentBottomNavigation(
+                selectedTab = StudentBottomTab.HOME,
+                onTabSelected = onTabSelected,
+            )
+        },
         topBar = {
             KomsTopBar(
                 title = "Student Portal",
@@ -260,6 +273,25 @@ fun StudentDashboardScreen(
                                     subtitle = "Org & dojo",
                                     icon = Icons.Default.Campaign,
                                     onClick = onNavigateToAnnouncements,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                StudentQuickActionCard(
+                                    title = "Events & Tournaments",
+                                    subtitle = "Registrations & scores",
+                                    icon = Icons.Default.Event,
+                                    onClick = onNavigateToEventsTournaments,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                StudentQuickActionCard(
+                                    title = "Settings",
+                                    subtitle = "Alerts & security",
+                                    icon = Icons.Default.Settings,
+                                    onClick = onNavigateToSettings,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
