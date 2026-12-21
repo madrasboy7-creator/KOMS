@@ -35,11 +35,12 @@ import androidx.lifecycle.viewModelScope
 import com.koms.app.core.network.ApiException
 import com.koms.app.domain.model.GmAuditLogEntry
 import com.koms.app.domain.repository.GrandMasterPortalRepository
+import com.koms.app.feature.grandmaster.GmBlackTopBar
 import com.koms.app.ui.components.KomsDateFormatter
 import com.koms.app.ui.components.KomsEmptyState
 import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
-import com.koms.app.ui.components.KomsTopBar
+import com.koms.app.ui.theme.KomsLightCanvas
 import com.koms.app.ui.theme.KomsWarmGold
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,8 +91,9 @@ fun GrandMasterAuditLogsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        containerColor = KomsLightCanvas,
         topBar = {
-            KomsTopBar(
+            GmBlackTopBar(
                 title = "Audit Logs",
                 subtitle = "Append-Only Governance Trail",
                 onNavigateBack = onNavigateBack,

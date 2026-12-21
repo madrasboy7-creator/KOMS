@@ -1,5 +1,7 @@
 package com.koms.app.feature.grandmaster.dashboard
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,18 +14,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.SupervisorAccount
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,7 +34,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -47,16 +50,22 @@ import com.koms.app.domain.model.GmDashboardData
 import com.koms.app.domain.model.SessionState
 import com.koms.app.domain.repository.AuthRepository
 import com.koms.app.domain.repository.GrandMasterPortalRepository
-import com.koms.app.feature.grandmaster.GmHeroBanner
+import com.koms.app.feature.grandmaster.GmBarChart
+import com.koms.app.feature.grandmaster.GmBlackTopBar
+import com.koms.app.feature.grandmaster.GmBottomNavigation
+import com.koms.app.feature.grandmaster.GmBottomTab
 import com.koms.app.feature.grandmaster.GmMetricBarRow
 import com.koms.app.feature.grandmaster.GmNavActionRow
-import com.koms.app.feature.grandmaster.GmStatCard
+import com.koms.app.feature.grandmaster.GmReferenceStatTile
+import com.koms.app.feature.grandmaster.GmSoftCardBorder
 import com.koms.app.ui.components.KomsDateFormatter
 import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
-import com.koms.app.ui.components.KomsTopBar
 import com.koms.app.ui.theme.KomsAccentCrimson
-import com.koms.app.ui.theme.KomsSecondary
+import com.koms.app.ui.theme.KomsAccentCrimsonSoft
+import com.koms.app.ui.theme.KomsGoldSoft
+import com.koms.app.ui.theme.KomsLightCanvas
+import com.koms.app.ui.theme.KomsObsidian
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsWarmGold
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -104,9 +113,7 @@ class GrandMasterDashboardViewModel @Inject constructor(
             }
             repository.getDashboard()
                 .onSuccess { dashboard ->
-                    _uiState.update {
-                        it.copy(isLoading = false, isRefreshing = false, data = dashboard, errorMessage = null)
-                    }
+                    _uiState.update { it.copy(isLoading = false, isRefreshing = false, data = dashboard, errorMessage = null) }
                 }
                 .onFailure { err ->
                     val msg = (err as? ApiException)?.apiError?.message
@@ -133,36 +140,78 @@ fun GrandMasterDashboardScreen(
     viewModel: GrandMasterDashboardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showMoreTab by remember { mutableStateOf(false) }
 
     Scaffold(
+        containerColor = KomsLightCanvas,
         topBar = {
-            KomsTopBar(
-                title = "Grand Master",
-                subtitle = "Organisation Authority",
+            GmBlackTopBar(
+                title = if (showMoreTab) "Settings & Tools" else "Dashboard",
+                subtitle = state.data?.orgName ?: "Grand Master Portal",
+                showEmblem = true,
                 actions = {
                     IconButton(onClick = viewModel::refresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh")
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Color.White)
                     }
                     IconButton(onClick = onSignOut) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout")
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout", tint = Color.White)
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            GmBottomNavigation(
+                selectedTab = if (showMoreTab) GmBottomTab.MORE else GmBottomTab.HOME,
+                onTabSelected = { tab ->
+                    when (tab) {
+                        GmBottomTab.HOME -> showMoreTab = false
+                        GmBottomTab.DOJOS -> onNavigateToDojos()
+                        GmBottomTab.MASTERS -> onNavigateToMasters()
+                        GmBottomTab.ANALYTICS -> onNavigateToAnalytics()
+                        GmBottomTab.MORE -> showMoreTab = true
                     }
                 },
             )
         },
     ) { innerPadding ->
+        if (showMoreTab) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(KomsLightCanvas)
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = KomsObsidian),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("GRAND MASTER", style = MaterialTheme.typography.labelSmall, color = KomsWarmGold, fontWeight = FontWeight.Bold)
+                            Text(state.grandMasterName, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text(state.data?.orgName.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
+                        }
+                    }
+                }
+                item { GmNavActionRow("Organisation Profile", "Name, motto, emblem & HQ contact", Icons.Default.AccountBalance, KomsWarmGold, onNavigateToOrganisation) }
+                item { GmNavActionRow("Announcements", "Broadcast global policies & updates", Icons.Default.Campaign, KomsAccentCrimson, onNavigateToAnnouncements) }
+                item { GmNavActionRow("Audit Logs", "Append-only governance history", Icons.Default.History, Color(0xFF1A4B84), onNavigateToAuditLogs) }
+                item { GmNavActionRow("Organisation Settings", "Governance policy configuration", Icons.Default.Settings, KomsObsidian, onNavigateToSettings) }
+                item { GmNavActionRow("My Profile", "Account details & active scope", Icons.Default.Person, KomsSuccess, onNavigateToProfile) }
+                item { GmNavActionRow("Logout", "Sign out securely from KOMS", Icons.AutoMirrored.Filled.Logout, KomsAccentCrimson, onSignOut) }
+            }
+            return@Scaffold
+        }
+
         when {
             state.isLoading && state.data == null -> {
-                KomsLoadingState(
-                    message = "Loading organisation dashboard...",
-                    modifier = Modifier.padding(innerPadding),
-                )
+                KomsLoadingState("Loading organisation overview...", Modifier.padding(innerPadding))
             }
             state.errorMessage != null && state.data == null -> {
-                KomsErrorState(
-                    message = state.errorMessage!!,
-                    onRetry = viewModel::refresh,
-                    modifier = Modifier.padding(innerPadding),
-                )
+                KomsErrorState(state.errorMessage!!, viewModel::refresh, Modifier.padding(innerPadding))
             }
             state.data != null -> {
                 val data = state.data!!
@@ -178,106 +227,83 @@ fun GrandMasterDashboardScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item {
-                            GmHeroBanner(
-                                organisationName = data.orgName,
-                                motto = data.orgMotto,
-                                grandMasterName = state.grandMasterName,
-                                isActive = data.orgActive,
-                            )
-                        }
-
-                        item {
-                            Text(
-                                text = "Organisation Overview",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-
-                        item {
-                            Row(
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                border = BorderStroke(1.dp, GmSoftCardBorder),
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                GmStatCard(
-                                    label = "Total Dojos",
-                                    value = data.stats.totalDojos.toString(),
-                                    subtitle = "${data.stats.activeDojos} active • ${data.stats.inactiveDojos} inactive",
-                                    accent = KomsWarmGold,
-                                    icon = Icons.Default.Apartment,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                GmStatCard(
-                                    label = "Active Students",
-                                    value = data.stats.activeStudents.toString(),
-                                    subtitle = "${data.stats.totalStudents} total members",
-                                    accent = KomsSecondary,
-                                    icon = Icons.Default.Groups,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                GmStatCard(
-                                    label = "Masters",
-                                    value = data.stats.totalMasters.toString(),
-                                    subtitle = "${data.stats.totalSeniors} seniors",
-                                    accent = KomsAccentCrimson,
-                                    icon = Icons.Default.Shield,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                GmStatCard(
-                                    label = "Pending Apps",
-                                    value = data.stats.pendingApplications.toString(),
-                                    subtitle = "${data.stats.upcomingEvents} upcoming events",
-                                    accent = KomsSuccess,
-                                    icon = Icons.Default.PendingActions,
-                                    modifier = Modifier.weight(1f),
-                                )
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = "Organization Overview",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = KomsObsidian,
+                                    )
+                                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                                        GmReferenceStatTile(
+                                            label = "Total Dojos",
+                                            value = data.stats.totalDojos.toString(),
+                                            accent = KomsAccentCrimson,
+                                            tintBg = KomsAccentCrimsonSoft.copy(alpha = 0.65f),
+                                            icon = Icons.Default.Apartment,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        GmReferenceStatTile(
+                                            label = "Total Masters",
+                                            value = data.stats.totalMasters.toString(),
+                                            accent = KomsWarmGold,
+                                            tintBg = KomsGoldSoft,
+                                            icon = Icons.Default.Shield,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                                        GmReferenceStatTile(
+                                            label = "Total Students",
+                                            value = data.stats.activeStudents.toString(),
+                                            accent = Color(0xFF1A4B84),
+                                            tintBg = Color(0xFFEAF1F9),
+                                            icon = Icons.Default.Groups,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        GmReferenceStatTile(
+                                            label = "Fees Received",
+                                            value = "₹${data.feeSummary.totalReceivedInr}",
+                                            accent = KomsSuccess,
+                                            tintBg = Color(0xFFE4F6EC),
+                                            icon = Icons.Default.CurrencyRupee,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
                             }
                         }
 
                         item {
                             Card(
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                border = BorderStroke(1.dp, GmSoftCardBorder),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text(
-                                        text = "Attendance & Fee Summary (INR)",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        text = "Student Growth",
+                                        style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
+                                        color = KomsObsidian,
                                     )
-                                    GmMetricBarRow(
-                                        label = "Organisation Attendance Rate",
-                                        valueLabel = "${data.stats.overallAttendancePercent}%",
-                                        fraction = (data.stats.overallAttendancePercent / 100.0).toFloat(),
-                                        color = KomsSuccess,
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            "Received: ₹${data.feeSummary.totalReceivedInr}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = KomsSuccess,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        Text(
-                                            "Outstanding: ₹${data.feeSummary.totalOutstandingInr}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = KomsAccentCrimson,
-                                            fontWeight = FontWeight.SemiBold,
+                                    val points = data.monthlyGrowth
+                                    if (points.isEmpty()) {
+                                        Text("No monthly growth records yet.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7280))
+                                    } else {
+                                        GmBarChart(
+                                            labels = points.map { it.month },
+                                            values = points.map { it.newMembers },
                                         )
                                     }
                                 }
@@ -287,26 +313,20 @@ fun GrandMasterDashboardScreen(
                         if (data.dojoDistribution.isNotEmpty()) {
                             item {
                                 Card(
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, GmSoftCardBorder),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Text(
-                                            text = "Dojo Distribution",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                        val maxStudents = data.dojoDistribution.maxOf { it.activeStudents }.coerceAtLeast(1)
-                                        data.dojoDistribution.take(6).forEach { branch ->
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("Branch Performance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = KomsObsidian)
+                                        val maxS = data.dojoDistribution.maxOf { it.activeStudents }.coerceAtLeast(1)
+                                        data.dojoDistribution.take(5).forEach { branch ->
                                             GmMetricBarRow(
                                                 label = "${branch.dojoName} (${branch.dojoCode})",
-                                                valueLabel = "${branch.activeStudents} students",
-                                                fraction = branch.activeStudents.toFloat() / maxStudents.toFloat(),
-                                                color = if (branch.isActive) KomsWarmGold else KomsAccentCrimson,
+                                                valueLabel = "${branch.activeStudents} students • ${branch.attendancePercent}%",
+                                                fraction = branch.activeStudents.toFloat() / maxS.toFloat(),
+                                                color = if (branch.isActive) KomsAccentCrimson else Color(0xFF9CA3AF),
                                             )
                                         }
                                     }
@@ -314,47 +334,21 @@ fun GrandMasterDashboardScreen(
                             }
                         }
 
-                        item {
-                            Text(
-                                text = "Management Modules",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-
-                        item {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                GmNavActionRow("Organisation Profile", "Identity, motto, logo & HQ contact", Icons.Default.AccountBalance, KomsWarmGold, onNavigateToOrganisation)
-                                GmNavActionRow("Dojo Management", "Add, edit, activate or deactivate branches", Icons.Default.Apartment, KomsSecondary, onNavigateToDojos)
-                                GmNavActionRow("Master Management", "Appoint, reassign or revoke Dojo Masters", Icons.Default.SupervisorAccount, KomsAccentCrimson, onNavigateToMasters)
-                                GmNavActionRow("Organisation Analytics", "Growth, attendance & INR fee reporting", Icons.Default.Analytics, KomsSuccess, onNavigateToAnalytics)
-                                GmNavActionRow("Announcements", "Broadcast policies and global updates", Icons.Default.Campaign, KomsWarmGold, onNavigateToAnnouncements)
-                                GmNavActionRow("Audit Logs", "Append-only governance history", Icons.Default.History, KomsSecondary, onNavigateToAuditLogs)
-                                GmNavActionRow("Organisation Settings", "Governance policy configuration", Icons.Default.Settings, KomsAccentCrimson, onNavigateToSettings)
-                                GmNavActionRow("Profile & Session", "View account details or sign out", Icons.Default.Person, KomsSuccess, onNavigateToProfile)
-                            }
-                        }
-
                         if (data.recentAudits.isNotEmpty()) {
                             item {
                                 Card(
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, GmSoftCardBorder),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Icon(Icons.Default.Event, contentDescription = null, tint = KomsWarmGold)
-                                            Text("Recent Governance Activity", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        }
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Recent Activity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = KomsObsidian)
                                         data.recentAudits.take(5).forEach { log ->
                                             Text(
                                                 text = "• ${log.action} — ${log.actorName} (${KomsDateFormatter.formatIsoTimestamp(log.createdAt)})",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = Color(0xFF4A5568),
                                             )
                                         }
                                     }

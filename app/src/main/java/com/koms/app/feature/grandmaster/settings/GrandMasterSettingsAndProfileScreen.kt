@@ -28,9 +28,10 @@ import com.koms.app.domain.model.AuthenticatedSession
 import com.koms.app.domain.model.SessionState
 import com.koms.app.domain.repository.AuthRepository
 import com.koms.app.domain.repository.GrandMasterPortalRepository
+import com.koms.app.feature.grandmaster.GmBlackTopBar
 import com.koms.app.ui.components.KomsLoadingState
 import com.koms.app.ui.components.KomsPrimaryButton
-import com.koms.app.ui.components.KomsTopBar
+import com.koms.app.ui.theme.KomsLightCanvas
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsSuccessContainer
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -115,8 +116,9 @@ fun GrandMasterSettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        containerColor = KomsLightCanvas,
         topBar = {
-            KomsTopBar(
+            GmBlackTopBar(
                 title = "Organisation Settings",
                 subtitle = "Policies & Defaults",
                 onNavigateBack = onNavigateBack,
@@ -165,8 +167,9 @@ fun GrandMasterProfileScreen(
     onSignOut: () -> Unit,
 ) {
     Scaffold(
+        containerColor = KomsLightCanvas,
         topBar = {
-            KomsTopBar(
+            GmBlackTopBar(
                 title = "Profile & Session",
                 subtitle = "Grand Master Account",
                 onNavigateBack = onNavigateBack,

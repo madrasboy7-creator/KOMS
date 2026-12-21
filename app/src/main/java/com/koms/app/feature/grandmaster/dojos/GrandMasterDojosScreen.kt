@@ -47,6 +47,8 @@ import com.koms.app.core.network.ApiException
 import com.koms.app.domain.model.GmDojoDetailData
 import com.koms.app.domain.model.GmDojoItem
 import com.koms.app.domain.repository.GrandMasterPortalRepository
+import com.koms.app.feature.grandmaster.GmBlackTopBar
+import com.koms.app.feature.grandmaster.GmSoftCardBorder
 import com.koms.app.feature.grandmaster.GmStatusBadge
 import com.koms.app.ui.components.KomsDateFormatter
 import com.koms.app.ui.components.KomsEmptyState
@@ -54,8 +56,9 @@ import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
 import com.koms.app.ui.components.KomsPrimaryButton
 import com.koms.app.ui.components.KomsSecondaryButton
-import com.koms.app.ui.components.KomsTopBar
 import com.koms.app.ui.theme.KomsAccentCrimson
+import com.koms.app.ui.theme.KomsLightCanvas
+import com.koms.app.ui.theme.KomsObsidian
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsSuccessContainer
 import com.koms.app.ui.theme.KomsWarmGold
@@ -175,20 +178,23 @@ fun GrandMasterDojosScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        containerColor = KomsLightCanvas,
         topBar = {
-            KomsTopBar(
-                title = "Dojo Management",
+            GmBlackTopBar(
+                title = "Dojos",
                 subtitle = "${state.total} registered branches",
                 onNavigateBack = onNavigateBack,
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = { viewModel.toggleAddDialog(true) },
-                containerColor = KomsWarmGold,
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Add dojo")
-            }
+                containerColor = KomsObsidian,
+                contentColor = androidx.compose.ui.graphics.Color.White,
+                shape = RoundedCornerShape(999.dp),
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text("Add Dojo", fontWeight = FontWeight.Bold) },
+            )
         },
     ) { innerPadding ->
         Column(
@@ -433,8 +439,9 @@ fun GrandMasterDojoDetailScreen(
     androidx.compose.runtime.LaunchedEffect(dojoId) { viewModel.load(dojoId) }
 
     Scaffold(
+        containerColor = KomsLightCanvas,
         topBar = {
-            KomsTopBar(
+            GmBlackTopBar(
                 title = state.detail?.dojo?.name ?: "Dojo Details",
                 subtitle = state.detail?.dojo?.code ?: "",
                 onNavigateBack = onNavigateBack,

@@ -1,5 +1,7 @@
 package com.koms.app.feature.grandmaster.analytics
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,10 +19,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -30,12 +38,17 @@ import androidx.lifecycle.viewModelScope
 import com.koms.app.core.network.ApiException
 import com.koms.app.domain.model.GmAnalyticsData
 import com.koms.app.domain.repository.GrandMasterPortalRepository
+import com.koms.app.feature.grandmaster.GmAreaLineChart
+import com.koms.app.feature.grandmaster.GmBarBlue
+import com.koms.app.feature.grandmaster.GmBlackTopBar
 import com.koms.app.feature.grandmaster.GmMetricBarRow
+import com.koms.app.feature.grandmaster.GmProgressRingCard
+import com.koms.app.feature.grandmaster.GmSoftCardBorder
 import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
-import com.koms.app.ui.components.KomsTopBar
 import com.koms.app.ui.theme.KomsAccentCrimson
-import com.koms.app.ui.theme.KomsSecondary
+import com.koms.app.ui.theme.KomsLightCanvas
+import com.koms.app.ui.theme.KomsObsidian
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsWarmGold
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -79,19 +92,37 @@ fun GrandMasterAnalyticsScreen(
     viewModel: GrandMasterAnalyticsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val tabs = listOf("Overview", "Attendance", "Finance")
 
     Scaffold(
+        containerColor = KomsLightCanvas,
         topBar = {
-            KomsTopBar(
-                title = "Organisation Analytics",
-                subtitle = "Aggregated Privacy-Safe Reports",
-                onNavigateBack = onNavigateBack,
-                actions = {
-                    IconButton(onClick = viewModel::load) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh analytics")
+            Column {
+                GmBlackTopBar(
+                    title = "Analytics",
+                    subtitle = "Aggregated Organisation Reports",
+                    onNavigateBack = onNavigateBack,
+                    actions = {
+                        IconButton(onClick = viewModel::load) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Color.White)
+                        }
+                    },
+                )
+                TabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = Color.White,
+                    contentColor = KomsObsidian,
+                ) {
+                    tabs.forEachIndexed { idx, label ->
+                        Tab(
+                            selected = selectedTab == idx,
+                            onClick = { selectedTab = idx },
+                            text = { Text(label, fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Medium) },
+                        )
                     }
-                },
-            )
+                }
+            }
         },
     ) { innerPadding ->
         when {
@@ -99,74 +130,106 @@ fun GrandMasterAnalyticsScreen(
             state.data == null -> KomsErrorState(state.error ?: "Unable to load analytics.", viewModel::load, Modifier.padding(innerPadding))
             else -> {
                 val d = state.data!!
+                val due = d.feeSummary.totalDueInr.toDoubleOrNull() ?: 0.0
+                val rec = d.feeSummary.totalReceivedInr.toDoubleOrNull() ?: 0.0
+                val collectionRatio = if (due > 0) (rec / due).toFloat() else 0f
+                val totalMembers = (d.activeMemberships + d.inactiveMemberships + d.suspendedMemberships + d.transferredMemberships).coerceAtLeast(1)
+                val activeRatio = d.activeMemberships.toFloat() / totalMembers.toFloat()
+
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(KomsLightCanvas)
+                        .padding(innerPadding),
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    item {
-                        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Membership & Branch Summary", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text("Dojos: ${d.activeDojos} active / ${d.totalDojos} total (${d.inactiveDojos} inactive)", style = MaterialTheme.typography.bodyMedium)
-                                Text("Active: ${d.activeMemberships} • Inactive: ${d.inactiveMemberships} • Suspended: ${d.suspendedMemberships} • Transferred: ${d.transferredMemberships}", style = MaterialTheme.typography.bodySmall)
-                                Text("Upcoming Events: ${d.upcomingEvents} • Upcoming Tournaments: ${d.upcomingTournaments}", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-
-                    item {
-                        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Fee Reporting Summary (INR — Reporting Only)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text("Total Assessed: ₹${d.feeSummary.totalDueInr}", style = MaterialTheme.typography.bodyMedium)
-                                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                    Text("Received: ₹${d.feeSummary.totalReceivedInr}", color = KomsSuccess, fontWeight = FontWeight.SemiBold)
-                                    Text("Outstanding: ₹${d.feeSummary.totalOutstandingInr}", color = KomsAccentCrimson, fontWeight = FontWeight.SemiBold)
-                                }
-                                Text("Paid: ${d.feeSummary.paidCount} • Pending: ${d.feeSummary.pendingCount} • Partial: ${d.feeSummary.partialCount} • Waived: ${d.feeSummary.waivedCount}", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-
-                    item {
-                        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Attendance Breakdown", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                GmMetricBarRow("Overall Attendance", "${d.attendanceOverallPercent}%", (d.attendanceOverallPercent / 100.0).toFloat(), KomsSuccess)
-                                Text("Present: ${d.attendancePresent} • Late: ${d.attendanceLate} • Absent: ${d.attendanceAbsent} • Excused: ${d.attendanceExcused} (Total: ${d.attendanceTotalRecords})", style = MaterialTheme.typography.bodySmall)
-                                d.attendanceTrends.forEach { (month, pct) ->
-                                    GmMetricBarRow(month, "$pct%", (pct / 100.0).toFloat(), KomsSecondary)
+                    if (selectedTab == 0) {
+                        item {
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, GmSoftCardBorder), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Student Growth", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = KomsObsidian)
+                                    if (d.monthlyRegistrations.isEmpty()) {
+                                        Text("No registrations recorded yet.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7280))
+                                    } else {
+                                        GmAreaLineChart(
+                                            labels = d.monthlyRegistrations.map { it.month },
+                                            values = d.monthlyRegistrations.map { it.newMembers.toFloat() },
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    item {
-                        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Grading & Belt Distribution", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text("Assessments: ${d.gradingTotal} (Passed: ${d.gradingPassed}, Failed: ${d.gradingFailed})", style = MaterialTheme.typography.bodySmall)
-                                val maxBelt = (d.beltDistribution.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
-                                d.beltDistribution.forEach { (belt, count) ->
-                                    GmMetricBarRow(belt, "$count students", count.toFloat() / maxBelt.toFloat(), KomsWarmGold)
+                        // Three circular rings matching reference Analytics screen
+                        item {
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, GmSoftCardBorder), modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(18.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                ) {
+                                    GmProgressRingCard("Attendance", "${d.attendanceOverallPercent.toInt()}%", (d.attendanceOverallPercent / 100.0).toFloat(), KomsSuccess)
+                                    GmProgressRingCard("Collected", "${(collectionRatio * 100).toInt()}%", collectionRatio, GmBarBlue)
+                                    GmProgressRingCard("Active", "${(activeRatio * 100).toInt()}%", activeRatio, KomsWarmGold)
+                                }
+                            }
+                        }
+
+                        item {
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, GmSoftCardBorder), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Grading & Belt Distribution", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = KomsObsidian)
+                                    Text("Assessments: ${d.gradingTotal} (Passed: ${d.gradingPassed}, Failed: ${d.gradingFailed})", style = MaterialTheme.typography.bodySmall, color = Color(0xFF4A5568))
+                                    val maxBelt = (d.beltDistribution.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
+                                    d.beltDistribution.forEach { (belt, count) ->
+                                        GmMetricBarRow(belt, "$count students", count.toFloat() / maxBelt.toFloat(), KomsWarmGold)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (selectedTab == 1) {
+                        item {
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, GmSoftCardBorder), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Attendance Trend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = KomsObsidian)
+                                    GmMetricBarRow("Overall Rate", "${d.attendanceOverallPercent}%", (d.attendanceOverallPercent / 100.0).toFloat(), KomsSuccess)
+                                    Text("Present: ${d.attendancePresent} • Late: ${d.attendanceLate} • Absent: ${d.attendanceAbsent} • Excused: ${d.attendanceExcused}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF4A5568))
+                                    if (d.attendanceTrends.isNotEmpty()) {
+                                        GmAreaLineChart(
+                                            labels = d.attendanceTrends.map { it.first },
+                                            values = d.attendanceTrends.map { it.second.toFloat() },
+                                            lineColor = KomsSuccess,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        item {
+                            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, GmSoftCardBorder), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Manual Fee Reporting (INR)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = KomsObsidian)
+                                    Text("Total Assessed: ₹${d.feeSummary.totalDueInr}", style = MaterialTheme.typography.bodyMedium, color = KomsObsidian)
+                                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                        Text("Received: ₹${d.feeSummary.totalReceivedInr}", color = KomsSuccess, fontWeight = FontWeight.Bold)
+                                        Text("Outstanding: ₹${d.feeSummary.totalOutstandingInr}", color = KomsAccentCrimson, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text("Paid: ${d.feeSummary.paidCount} • Pending: ${d.feeSummary.pendingCount} • Partial: ${d.feeSummary.partialCount} • Waived: ${d.feeSummary.waivedCount}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF4A5568))
                                 }
                             }
                         }
                     }
 
                     item {
-                        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                        Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White), border = BorderStroke(1.dp, GmSoftCardBorder), modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Dojo-Wise Comparison", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                if (d.dojoComparison.isEmpty()) {
-                                    Text("No dojo records yet.", style = MaterialTheme.typography.bodySmall)
-                                } else {
-                                    d.dojoComparison.forEach { dojo ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text("${dojo.dojoName} (${dojo.dojoCode})${if (!dojo.isActive) " [INACTIVE]" else ""}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                                            Text("Students: ${dojo.activeStudents}/${dojo.totalStudents} • Attendance: ${dojo.attendancePercent}% • Outstanding: ₹${dojo.outstandingFeesInr}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
+                                Text("Dojo Comparison", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = KomsObsidian)
+                                d.dojoComparison.forEach { dojo ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("${dojo.dojoName} (${dojo.dojoCode})${if (!dojo.isActive) " [INACTIVE]" else ""}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, color = KomsObsidian)
+                                        Text("Students: ${dojo.activeStudents}/${dojo.totalStudents} • Attendance: ${dojo.attendancePercent}% • Outstanding: ₹${dojo.outstandingFeesInr}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF6B7280))
                                     }
                                 }
                             }

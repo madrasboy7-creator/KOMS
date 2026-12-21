@@ -99,8 +99,9 @@ class GrandMasterPortalTest {
         val state = vm.uiState.value
         assertFalse(state.isLoading)
         assertNotNull(state.data)
-        assertEquals(2, state.data!!.stats.totalDojos)
-        assertEquals(42, state.data!!.stats.activeStudents)
+        val data = requireNotNull(state.data)
+        assertEquals(2, data.stats.totalDojos)
+        assertEquals(42, data.stats.activeStudents)
         assertEquals("Grand Master Test", state.grandMasterName)
     }
 

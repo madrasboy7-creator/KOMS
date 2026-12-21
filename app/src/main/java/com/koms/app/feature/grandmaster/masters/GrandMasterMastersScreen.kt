@@ -47,13 +47,15 @@ import com.koms.app.domain.model.GmDojoItem
 import com.koms.app.domain.model.GmEligibleUser
 import com.koms.app.domain.model.GmMasterAssignmentItem
 import com.koms.app.domain.repository.GrandMasterPortalRepository
+import com.koms.app.feature.grandmaster.GmBlackTopBar
 import com.koms.app.feature.grandmaster.GmStatusBadge
 import com.koms.app.ui.components.KomsDateFormatter
 import com.koms.app.ui.components.KomsEmptyState
 import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
-import com.koms.app.ui.components.KomsTopBar
 import com.koms.app.ui.theme.KomsAccentCrimson
+import com.koms.app.ui.theme.KomsLightCanvas
+import com.koms.app.ui.theme.KomsObsidian
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsSuccessContainer
 import com.koms.app.ui.theme.KomsWarmGold
@@ -185,20 +187,23 @@ fun GrandMasterMastersScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        containerColor = KomsLightCanvas,
         topBar = {
-            KomsTopBar(
-                title = "Master Management",
+            GmBlackTopBar(
+                title = "Masters",
                 subtitle = "Appointments & Dojo Assignments",
                 onNavigateBack = onNavigateBack,
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = viewModel::openAssignDialog,
-                containerColor = KomsAccentCrimson,
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Assign Master")
-            }
+                containerColor = KomsObsidian,
+                contentColor = androidx.compose.ui.graphics.Color.White,
+                shape = RoundedCornerShape(999.dp),
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text("Add Master", fontWeight = FontWeight.Bold) },
+            )
         },
     ) { innerPadding ->
         Column(

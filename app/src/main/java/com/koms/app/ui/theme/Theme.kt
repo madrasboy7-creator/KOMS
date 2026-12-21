@@ -22,14 +22,14 @@ private val DarkColorScheme = darkColorScheme(
 private val LightColorScheme = lightColorScheme(
     primary = KomsPrimary,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD3E7F3),
-    onPrimaryContainer = KomsPrimaryDark,
-    secondary = KomsSecondary,
-    onSecondary = KomsPrimaryDark,
-    tertiary = KomsTertiary,
-    background = KomsSurface,
+    primaryContainer = Color(0xFFECEFF3),
+    onPrimaryContainer = KomsObsidian,
+    secondary = KomsAccentCrimson,
+    onSecondary = Color.White,
+    tertiary = KomsWarmGold,
+    background = KomsLightCanvas,
     surface = Color.White,
-    surfaceVariant = KomsSurfaceVariant,
+    surfaceVariant = Color(0xFFEDF0F4),
 )
 
 @Composable

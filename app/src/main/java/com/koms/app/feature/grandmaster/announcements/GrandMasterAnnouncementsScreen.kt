@@ -45,11 +45,13 @@ import androidx.lifecycle.viewModelScope
 import com.koms.app.core.network.ApiException
 import com.koms.app.domain.model.GmAnnouncement
 import com.koms.app.domain.repository.GrandMasterPortalRepository
+import com.koms.app.feature.grandmaster.GmBlackTopBar
 import com.koms.app.feature.grandmaster.GmStatusBadge
 import com.koms.app.ui.components.KomsDateFormatter
 import com.koms.app.ui.components.KomsEmptyState
 import com.koms.app.ui.components.KomsLoadingState
-import com.koms.app.ui.components.KomsTopBar
+import com.koms.app.ui.theme.KomsLightCanvas
+import com.koms.app.ui.theme.KomsObsidian
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsSuccessContainer
 import com.koms.app.ui.theme.KomsWarmGold
@@ -144,20 +146,23 @@ fun GrandMasterAnnouncementsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        containerColor = KomsLightCanvas,
         topBar = {
-            KomsTopBar(
-                title = "Organisation Announcements",
+            GmBlackTopBar(
+                title = "Announcements",
                 subtitle = "Global Notices & Policies",
                 onNavigateBack = onNavigateBack,
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            androidx.compose.material3.ExtendedFloatingActionButton(
                 onClick = { viewModel.toggleCreate(true) },
-                containerColor = KomsWarmGold,
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Create announcement")
-            }
+                containerColor = KomsObsidian,
+                contentColor = androidx.compose.ui.graphics.Color.White,
+                shape = RoundedCornerShape(999.dp),
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text("New Notice", fontWeight = FontWeight.Bold) },
+            )
         },
     ) { innerPadding ->
         Column(

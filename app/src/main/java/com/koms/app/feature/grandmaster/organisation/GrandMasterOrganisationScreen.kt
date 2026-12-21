@@ -24,10 +24,11 @@ import androidx.lifecycle.viewModelScope
 import com.koms.app.core.network.ApiException
 import com.koms.app.domain.model.GmOrganisation
 import com.koms.app.domain.repository.GrandMasterPortalRepository
+import com.koms.app.feature.grandmaster.GmBlackTopBar
 import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
 import com.koms.app.ui.components.KomsPrimaryButton
-import com.koms.app.ui.components.KomsTopBar
+import com.koms.app.ui.theme.KomsLightCanvas
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsSuccessContainer
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -151,8 +152,9 @@ fun GrandMasterOrganisationScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
+        containerColor = KomsLightCanvas,
         topBar = {
-            KomsTopBar(
+            GmBlackTopBar(
                 title = "Organisation Profile",
                 subtitle = state.organisation?.slug ?: "Identity & Contact",
                 onNavigateBack = onNavigateBack,
