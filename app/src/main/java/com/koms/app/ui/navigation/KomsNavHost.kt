@@ -38,13 +38,16 @@ import com.koms.app.feature.auth.LoginScreen
 import com.koms.app.feature.grandmaster.analytics.GrandMasterAnalyticsScreen
 import com.koms.app.feature.grandmaster.announcements.GrandMasterAnnouncementsScreen
 import com.koms.app.feature.grandmaster.audit.GrandMasterAuditLogsScreen
+import com.koms.app.feature.grandmaster.cms.GrandMasterCmsScreen
 import com.koms.app.feature.grandmaster.dashboard.GrandMasterDashboardScreen
 import com.koms.app.feature.grandmaster.dojos.GrandMasterDojoDetailScreen
 import com.koms.app.feature.grandmaster.dojos.GrandMasterDojosScreen
+import com.koms.app.feature.grandmaster.events.GrandMasterEventsScreen
 import com.koms.app.feature.grandmaster.masters.GrandMasterMastersScreen
 import com.koms.app.feature.grandmaster.organisation.GrandMasterOrganisationScreen
 import com.koms.app.feature.grandmaster.settings.GrandMasterProfileScreen
 import com.koms.app.feature.grandmaster.settings.GrandMasterSettingsScreen
+import com.koms.app.feature.grandmaster.tournaments.GrandMasterTournamentsScreen
 import com.koms.app.feature.masterportal.MasterAchievementsCertificatesScreen
 import com.koms.app.feature.masterportal.MasterAnnouncementsScreen
 import com.koms.app.feature.masterportal.MasterApplicationDetailScreen
@@ -863,6 +866,9 @@ fun KomsNavHost(
                     onNavigateToAuditLogs = { navController.navigate(KomsRoute.GrandMasterAuditLogs) },
                     onNavigateToSettings = { navController.navigate(KomsRoute.GrandMasterSettings) },
                     onNavigateToProfile = { navController.navigate(KomsRoute.GrandMasterProfile) },
+                    onNavigateToCms = { navController.navigate(KomsRoute.GrandMasterCms) },
+                    onNavigateToEvents = { navController.navigate(KomsRoute.GrandMasterEvents) },
+                    onNavigateToTournaments = { navController.navigate(KomsRoute.GrandMasterTournaments) },
                     onSignOut = {
                         viewModel.onEvent(KomsRootEvent.SignOutRequested)
                         navigateToPublicRoot()
@@ -938,6 +944,24 @@ fun KomsNavHost(
                         navigateToPublicRoot()
                     },
                 )
+            }
+        }
+
+        composable<KomsRoute.GrandMasterCms> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterCmsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterEvents> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterEventsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterTournaments> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterTournamentsScreen(onNavigateBack = { navController.popBackStack() })
             }
         }
     }

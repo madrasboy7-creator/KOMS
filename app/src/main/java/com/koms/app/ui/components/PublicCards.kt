@@ -71,6 +71,9 @@ import com.koms.app.ui.theme.KomsWarmGold
  */
 @Composable
 fun KomsMartialHeroHeader(
+    title: String = "KOMS",
+    subtitle: String = "KARATE ORGANIZATION SYSTEM",
+    motto: String = "Discipline · Strength · Internal Peace",
     onLoginClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -135,14 +138,16 @@ fun KomsMartialHeroHeader(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "KOMS",
+                    text = title,
                     color = Color.White,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "KARATE ORGANIZATION SYSTEM",
+                    text = subtitle,
                     color = KomsWarmGold,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -152,7 +157,7 @@ fun KomsMartialHeroHeader(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Discipline · Strength · Internal Peace",
+                    text = motto,
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 11.sp,
                     fontStyle = FontStyle.Italic,

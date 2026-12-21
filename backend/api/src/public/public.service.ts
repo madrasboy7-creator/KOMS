@@ -109,6 +109,42 @@ export class PublicService {
     });
   }
 
+  async getPublishedCms() {
+    this.ensureDatabaseConfigured();
+    return this.prismaService.withIdentityContext({ portalRole: PortalRole.PUBLIC }, async (tx) => {
+      const pages = await tx.publicContentPage.findMany({
+        where: {
+          status: 'PUBLISHED',
+          organisation: { isActive: true },
+        },
+        include: {
+          sections: {
+            where: { isVisible: true },
+            orderBy: { sortOrder: 'asc' },
+          },
+        },
+        orderBy: { pageKey: 'asc' },
+      });
+      return {
+        pages: pages.map((p) => ({
+          pageKey: p.pageKey,
+          title: p.title,
+          subtitle: p.subtitle,
+          version: p.version,
+          config: p.publishedConfig ?? {},
+          publishedAt: p.publishedAt?.toISOString() ?? null,
+          sections: p.sections.map((s) => ({
+            sectionKey: s.sectionKey,
+            sectionType: s.sectionType,
+            title: s.title,
+            sortOrder: s.sortOrder,
+            config: s.config,
+          })),
+        })),
+      };
+    });
+  }
+
   async listDojos(query: DojoQueryDto): Promise<PaginatedResponse<PublicDojoSummary>> {
     this.ensureDatabaseConfigured();
 

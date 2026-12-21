@@ -204,6 +204,15 @@ sealed interface KomsRoute {
 
     @Serializable
     data object GrandMasterProfile : KomsRoute
+
+    @Serializable
+    data object GrandMasterCms : KomsRoute
+
+    @Serializable
+    data object GrandMasterEvents : KomsRoute
+
+    @Serializable
+    data object GrandMasterTournaments : KomsRoute
 }
 
 object PortalDestinationResolver {

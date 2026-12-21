@@ -110,6 +110,7 @@ model Organisation {
   mediaObjects       MediaObject[]
   notifications      Notification[]
   notificationOutbox NotificationOutbox[]
+  publicContentPages PublicContentPage[]
 
   @@map("organisations")
 }
@@ -223,6 +224,8 @@ model Profile {
   uploadedMedia               MediaObject[]
   auditLogs                   AuditLog[]
   appSettingsUpdated          AppSetting[]
+  cmsPagesUpdated             PublicContentPage[]
+  contentRevisionsCreated     ContentRevision[]
 
   @@map("profiles")
 }
@@ -1122,4 +1125,69 @@ model AppSetting {
   @@unique([organisationId, key])
   @@index([organisationId])
   @@map("app_settings")
+}
+
+// ============================================================================
+// NATIVE PUBLIC PORTAL CMS MODULE (Structured JSON only — NO HTML/CSS/JS)
+// ============================================================================
+
+model PublicContentPage {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId  String    @map("organisation_id") @db.Uuid
+  pageKey         String    @map("page_key") @db.VarChar(80)
+  title           String    @db.VarChar(200)
+  subtitle        String?   @db.VarChar(300)
+  status          String    @default("DRAFT") @db.VarChar(32)
+  draftConfig     Json      @default("{}") @map("draft_config")
+  publishedConfig Json?     @map("published_config")
+  version         Int       @default(1)
+  updatedByUserId String?   @map("updated_by_user_id") @db.Uuid
+  publishedAt     DateTime? @map("published_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation Organisation           @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  updatedBy    Profile?               @relation(fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  sections     PublicContentSection[]
+  revisions    ContentRevision[]
+
+  @@unique([organisationId, pageKey])
+  @@index([organisationId, status])
+  @@map("public_content_pages")
+}
+
+model PublicContentSection {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pageId      String   @map("page_id") @db.Uuid
+  sectionKey  String   @map("section_key") @db.VarChar(80)
+  sectionType String   @map("section_type") @db.VarChar(48)
+  title       String?  @db.VarChar(200)
+  sortOrder   Int      @default(0) @map("sort_order")
+  isVisible   Boolean  @default(true) @map("is_visible")
+  config      Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  page PublicContentPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, sectionKey])
+  @@index([pageId, sortOrder])
+  @@map("public_content_sections")
+}
+
+model ContentRevision {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pageId          String   @map("page_id") @db.Uuid
+  version         Int
+  snapshot        Json
+  changeNote      String?  @map("change_note") @db.VarChar(500)
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  page      PublicContentPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  createdBy Profile?          @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([pageId, version])
+  @@index([pageId])
+  @@map("content_revisions")
 }

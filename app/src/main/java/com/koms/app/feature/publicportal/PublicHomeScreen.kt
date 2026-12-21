@@ -73,9 +73,15 @@ fun PublicHomeScreen(
     onNavigateToRegistration: () -> Unit,
     onNavigateToLogin: () -> Unit,
     viewModel: PublicHomeViewModel = hiltViewModel(),
+    cmsViewModel: PublicCmsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val cmsHome by cmsViewModel.homePage.collectAsStateWithLifecycle()
     var selectedCity by remember { mutableStateOf<String?>(null) }
+    val heroTitle = cmsHome?.title?.takeIf { it.isNotBlank() } ?: "KOMS"
+    val heroSubtitle = cmsHome?.subtitle?.takeIf { it.isNotBlank() } ?: "KARATE ORGANIZATION SYSTEM"
+    val heroMotto = (cmsHome?.config?.get("motto") as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+        ?: "Discipline · Strength · Internal Peace"
 
     Scaffold(
         containerColor = KomsObsidian,
@@ -92,7 +98,12 @@ fun PublicHomeScreen(
                 .background(KomsObsidian)
                 .padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
-            KomsMartialHeroHeader(onLoginClick = onNavigateToLogin)
+            KomsMartialHeroHeader(
+                title = heroTitle,
+                subtitle = heroSubtitle,
+                motto = heroMotto,
+                onLoginClick = onNavigateToLogin,
+            )
 
             // Search bar matching reference design
             Surface(
@@ -193,6 +204,16 @@ fun PublicHomeScreen(
                                 KomsCachedDataBanner(
                                     lastSyncedEpochMs = payload.lastSyncedEpochMs,
                                     onRefresh = { viewModel.onEvent(PublicHomeEvent.Refresh) },
+                                )
+                            }
+                        }
+
+                        if (cmsHome != null && cmsHome!!.sections.isNotEmpty()) {
+                            items(cmsHome!!.sections, key = { "cms_${it.sectionKey}" }) { sec ->
+                                NativeCmsSectionCard(
+                                    title = sec.title,
+                                    sectionType = sec.sectionType,
+                                    bodyElement = sec.config["body"],
                                 )
                             }
                         }

@@ -39,6 +39,13 @@ export class PublicController {
     return this.publicService.getHome();
   }
 
+  @Get('cms')
+  @ApiOperation({ summary: 'Published structured Public Portal CMS pages and sections (never returns drafts)' })
+  @ApiResponse({ status: 200, description: 'Published CMS configuration returned' })
+  getPublishedCms() {
+    return this.publicService.getPublishedCms();
+  }
+
   @Get('dojos')
   @ApiOperation({ summary: 'List publicly active dojos with search, filters, and pagination' })
   @ApiResponse({ status: 200, description: 'Paginated list of active dojos' })

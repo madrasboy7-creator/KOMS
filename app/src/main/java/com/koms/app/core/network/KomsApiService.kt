@@ -771,4 +771,64 @@ interface KomsApiService {
     suspend fun updateGrandMasterSettings(
         @Body request: UpdateGmSettingsRequestDto,
     ): GmSettingsResponseDto
+
+    // --- GRAND MASTER NATIVE PUBLIC CMS, MEDIA, EVENTS & TOURNAMENTS ---
+
+    @Headers(AuthInterceptor.NO_AUTH_HEADER)
+    @GET("public/cms")
+    suspend fun getPublicPublishedCms(): PublicPublishedCmsResponseDto
+
+    @GET("grand-master/cms/pages")
+    suspend fun getGmCmsPages(): CmsPagesListDto
+
+    @GET("grand-master/cms/pages/{pageKey}")
+    suspend fun getGmCmsPage(@Path("pageKey") pageKey: String): CmsPageDetailDto
+
+    @PUT("grand-master/cms/pages/{pageKey}/draft")
+    suspend fun saveGmCmsDraft(
+        @Path("pageKey") pageKey: String,
+        @Body request: SaveCmsDraftRequestDto,
+    ): CmsPageDetailDto
+
+    @POST("grand-master/cms/pages/{pageKey}/publish")
+    suspend fun publishGmCmsPage(
+        @Path("pageKey") pageKey: String,
+        @Body request: PublishCmsPageRequestDto,
+    ): PublishCmsPageResponseDto
+
+    @POST("grand-master/cms/pages/{pageKey}/archive")
+    suspend fun archiveGmCmsPage(@Path("pageKey") pageKey: String): LogoutResponseDto
+
+    @GET("grand-master/cms/pages/{pageKey}/revisions")
+    suspend fun getGmCmsRevisions(@Path("pageKey") pageKey: String): CmsRevisionsListDto
+
+    @POST("grand-master/cms/pages/{pageKey}/revisions/{revisionId}/restore")
+    suspend fun restoreGmCmsRevision(
+        @Path("pageKey") pageKey: String,
+        @Path("revisionId") revisionId: String,
+    ): LogoutResponseDto
+
+    @GET("grand-master/media")
+    suspend fun getGmMedia(): GmMediaListDto
+
+    @POST("grand-master/media")
+    suspend fun registerGmMedia(@Body request: RegisterGmMediaRequestDto): GmMediaItemDto
+
+    @GET("grand-master/events")
+    suspend fun getGmEvents(): GmEventsListDto
+
+    @POST("grand-master/events")
+    suspend fun createGmEvent(@Body request: CreateGmEventRequestDto): GmEventCreatedDto
+
+    @GET("grand-master/tournaments")
+    suspend fun getGmTournaments(): GmTournamentsListDto
+
+    @POST("grand-master/tournaments")
+    suspend fun createGmTournament(@Body request: CreateGmTournamentRequestDto): GmTournamentCreatedDto
+
+    @POST("grand-master/tournaments/{tournamentId}/categories")
+    suspend fun addGmTournamentCategory(
+        @Path("tournamentId") tournamentId: String,
+        @Body request: AddGmTournamentCategoryRequestDto,
+    ): GmTournamentCategoryItemDto
 }

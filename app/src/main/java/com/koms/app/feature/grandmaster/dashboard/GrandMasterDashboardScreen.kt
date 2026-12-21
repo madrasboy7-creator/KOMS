@@ -17,6 +17,9 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
@@ -136,6 +139,9 @@ fun GrandMasterDashboardScreen(
     onNavigateToAuditLogs: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToProfile: () -> Unit,
+    onNavigateToCms: () -> Unit,
+    onNavigateToEvents: () -> Unit,
+    onNavigateToTournaments: () -> Unit,
     onSignOut: () -> Unit,
     viewModel: GrandMasterDashboardViewModel = hiltViewModel(),
 ) {
@@ -196,6 +202,9 @@ fun GrandMasterDashboardScreen(
                         }
                     }
                 }
+                item { GmNavActionRow("Public Portal CMS", "Edit homepage, sections, media & publish live", Icons.Default.EditNote, KomsAccentCrimson, onNavigateToCms) }
+                item { GmNavActionRow("Organisation Events", "Create seminars, camps & notify members", Icons.Default.Event, KomsWarmGold, onNavigateToEvents) }
+                item { GmNavActionRow("Tournaments & Kobudo", "Categories, Nunchaku/Sai/Bo/Tekko & 5-judge slots", Icons.Default.EmojiEvents, Color(0xFF1A4B84), onNavigateToTournaments) }
                 item { GmNavActionRow("Organisation Profile", "Name, motto, emblem & HQ contact", Icons.Default.AccountBalance, KomsWarmGold, onNavigateToOrganisation) }
                 item { GmNavActionRow("Announcements", "Broadcast global policies & updates", Icons.Default.Campaign, KomsAccentCrimson, onNavigateToAnnouncements) }
                 item { GmNavActionRow("Audit Logs", "Append-only governance history", Icons.Default.History, Color(0xFF1A4B84), onNavigateToAuditLogs) }
