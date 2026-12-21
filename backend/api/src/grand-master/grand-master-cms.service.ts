@@ -574,7 +574,9 @@ export class GrandMasterCmsService {
       queued += 1;
     }
 
-    const fcmConfigured = Boolean(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+    const fcmConfigured = Boolean(
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON_BASE64 || process.env.FIREBASE_SERVICE_ACCOUNT_JSON,
+    );
     return {
       recipientCount: uniqueUsers.size,
       outboxQueued: queued,

@@ -142,6 +142,8 @@ fun GrandMasterDashboardScreen(
     onNavigateToCms: () -> Unit,
     onNavigateToEvents: () -> Unit,
     onNavigateToTournaments: () -> Unit,
+    onNavigateToAuthorisations: () -> Unit,
+    onNavigateToDojoApprovals: () -> Unit,
     onSignOut: () -> Unit,
     viewModel: GrandMasterDashboardViewModel = hiltViewModel(),
 ) {
@@ -202,6 +204,8 @@ fun GrandMasterDashboardScreen(
                         }
                     }
                 }
+                item { GmNavActionRow("Master Authorisation", "Authorise, suspend or revoke dojo registration rights", Icons.Default.Shield, KomsAccentCrimson, onNavigateToAuthorisations) }
+                item { GmNavActionRow("Dojo Approvals", "Review & approve Master-submitted dojos", Icons.Default.Apartment, KomsSuccess, onNavigateToDojoApprovals) }
                 item { GmNavActionRow("Public Portal CMS", "Edit homepage, sections, media & publish live", Icons.Default.EditNote, KomsAccentCrimson, onNavigateToCms) }
                 item { GmNavActionRow("Organisation Events", "Create seminars, camps & notify members", Icons.Default.Event, KomsWarmGold, onNavigateToEvents) }
                 item { GmNavActionRow("Tournaments & Kobudo", "Categories, Nunchaku/Sai/Bo/Tekko & 5-judge slots", Icons.Default.EmojiEvents, Color(0xFF1A4B84), onNavigateToTournaments) }

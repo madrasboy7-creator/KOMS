@@ -91,3 +91,17 @@ export interface ForgotPasswordResponse {
   success: boolean;
   message: string;
 }
+
+export class RegisterDeviceTokenDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty({ message: 'FCM token is required' })
+  @MaxLength(4096)
+  fcmToken!: string;
+
+  @ApiPropertyOptional({ default: 'ANDROID' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(32)
+  platform?: string;
+}

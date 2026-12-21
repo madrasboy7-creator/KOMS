@@ -46,6 +46,9 @@ interface KomsApiService {
     @POST("auth/forgot-password")
     suspend fun forgotPassword(@Body request: ForgotPasswordRequestDto): ForgotPasswordResponseDto
 
+    @POST("auth/device-tokens")
+    suspend fun registerDeviceToken(@Body request: RegisterDeviceTokenRequestDto): RegisterDeviceTokenResponseDto
+
     // --- Public Portal ---
 
     @Headers(AuthInterceptor.NO_AUTH_HEADER)
@@ -831,4 +834,50 @@ interface KomsApiService {
         @Path("tournamentId") tournamentId: String,
         @Body request: AddGmTournamentCategoryRequestDto,
     ): GmTournamentCategoryItemDto
+
+    // --- GRAND MASTER AUTHORISATIONS, DOJO APPROVALS & FCM DISPATCH ---
+
+    @GET("grand-master/authorisations")
+    suspend fun getGmAuthorisations(
+        @Query("status") status: String = "ALL",
+        @Query("q") query: String? = null,
+    ): GmMasterAuthorisationsListDto
+
+    @POST("grand-master/authorisations")
+    suspend fun createGmAuthorisation(
+        @Body request: CreateGmMasterAuthorisationRequestDto,
+    ): GmMasterAuthorisationItemDto
+
+    @PATCH("grand-master/authorisations/{authId}/status")
+    suspend fun updateGmAuthorisationStatus(
+        @Path("authId") authId: String,
+        @Body request: UpdateGmMasterAuthStatusRequestDto,
+    ): GmMasterAuthorisationItemDto
+
+    @GET("grand-master/dojo-applications")
+    suspend fun getGmDojoApplications(
+        @Query("status") status: String = "ALL",
+        @Query("q") query: String? = null,
+    ): GmDojoApplicationsListDto
+
+    @POST("grand-master/dojo-applications/{applicationId}/approve")
+    suspend fun approveGmDojoApplication(
+        @Path("applicationId") applicationId: String,
+        @Body request: ReviewDojoAppRequestDto,
+    ): DojoApprovalDecisionResponseDto
+
+    @POST("grand-master/dojo-applications/{applicationId}/reject")
+    suspend fun rejectGmDojoApplication(
+        @Path("applicationId") applicationId: String,
+        @Body request: RejectDojoAppRequestDto,
+    ): DojoApprovalDecisionResponseDto
+
+    @POST("grand-master/dojo-applications/{applicationId}/request-correction")
+    suspend fun requestCorrectionGmDojoApplication(
+        @Path("applicationId") applicationId: String,
+        @Body request: RejectDojoAppRequestDto,
+    ): DojoApprovalDecisionResponseDto
+
+    @POST("grand-master/notifications/dispatch")
+    suspend fun dispatchGmNotifications(): FcmOutboxDispatchResponseDto
 }

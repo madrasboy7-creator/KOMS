@@ -111,6 +111,8 @@ model Organisation {
   notifications      Notification[]
   notificationOutbox NotificationOutbox[]
   publicContentPages PublicContentPage[]
+  masterAuthorisations MasterAuthorisation[]
+  dojoApplications   DojoApplication[]
 
   @@map("organisations")
 }
@@ -226,6 +228,10 @@ model Profile {
   appSettingsUpdated          AppSetting[]
   cmsPagesUpdated             PublicContentPage[]
   contentRevisionsCreated     ContentRevision[]
+  masterAuthorisations        MasterAuthorisation[]   @relation("MasterAuthUser")
+  masterAuthorisationsReviewed MasterAuthorisation[]  @relation("MasterAuthReviewer")
+  dojoApplicationsSubmitted   DojoApplication[]       @relation("DojoAppApplicant")
+  dojoApplicationsReviewed    DojoApplication[]       @relation("DojoAppReviewer")
 
   @@map("profiles")
 }
@@ -1190,4 +1196,74 @@ model ContentRevision {
   @@unique([pageId, version])
   @@index([pageId])
   @@map("content_revisions")
+}
+
+// ============================================================================
+// MASTER AUTHORISATION & DOJO REGISTRATION APPROVAL MODULE
+// ============================================================================
+
+model MasterAuthorisation {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId   String    @map("organisation_id") @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  status           String    @default("PENDING") @db.VarChar(32)
+  qualification    String?   @db.Text
+  experienceYears  Int?      @map("experience_years")
+  trainedUnder     String?   @map("trained_under") @db.VarChar(200)
+  achievements     String?   @db.Text
+  notes            String?   @db.Text
+  reviewedByUserId String?   @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt       DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation     Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user             Profile           @relation("MasterAuthUser", fields: [userId], references: [id], onDelete: Restrict)
+  reviewedBy       Profile?          @relation("MasterAuthReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  dojoApplications DojoApplication[]
+
+  @@unique([organisationId, userId])
+  @@index([organisationId, status])
+  @@map("master_authorisations")
+}
+
+model DojoApplication {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId        String    @map("organisation_id") @db.Uuid
+  masterAuthorisationId String?   @map("master_authorisation_id") @db.Uuid
+  applicantUserId       String    @map("applicant_user_id") @db.Uuid
+  proposedName          String    @map("proposed_name") @db.VarChar(200)
+  proposedCode          String    @map("proposed_code") @db.VarChar(50)
+  address               String?   @db.Text
+  city                  String?   @db.VarChar(100)
+  area                  String?   @db.VarChar(120)
+  district              String?   @db.VarChar(100)
+  state                 String?   @db.VarChar(100)
+  pinCode               String?   @map("pin_code") @db.VarChar(20)
+  contactNumber         String?   @map("contact_number") @db.VarChar(30)
+  email                 String?   @db.VarChar(255)
+  masterExperience      String?   @map("master_experience") @db.Text
+  trainedUnder          String?   @map("trained_under") @db.VarChar(200)
+  achievements          String?   @db.Text
+  trainingTimings       String?   @map("training_timings") @db.Text
+  entryFeeInr           Decimal?  @map("entry_fee_inr") @db.Decimal(12, 2)
+  monthlyFeeInr         Decimal?  @map("monthly_fee_inr") @db.Decimal(12, 2)
+  photoUrls             Json      @default("[]") @map("photo_urls")
+  status                String    @default("PENDING") @db.VarChar(32)
+  reviewNotes           String?   @map("review_notes") @db.Text
+  approvedDojoId        String?   @map("approved_dojo_id") @db.Uuid
+  reviewedByUserId      String?   @map("reviewed_by_user_id") @db.Uuid
+  reviewedAt            DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  submittedAt           DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation        Organisation         @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  masterAuthorisation MasterAuthorisation? @relation(fields: [masterAuthorisationId], references: [id], onDelete: SetNull)
+  applicant           Profile              @relation("DojoAppApplicant", fields: [applicantUserId], references: [id], onDelete: Restrict)
+  reviewedBy          Profile?             @relation("DojoAppReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId, status])
+  @@index([applicantUserId])
+  @@map("dojo_applications")
 }

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.koms.app.core.common.UiEvent
 import com.koms.app.core.common.UiState
+import com.koms.app.core.network.KomsApiService
+import com.koms.app.core.network.RegisterDeviceTokenRequestDto
 import com.koms.app.data.local.SessionPreferencesRepository
 import com.koms.app.domain.model.PortalRole
 import com.koms.app.domain.model.SessionState
@@ -34,6 +36,9 @@ class KomsRootViewModel @Inject constructor(
     private val sessionPreferences: SessionPreferencesRepository,
 ) : ViewModel() {
 
+    @Inject
+    internal lateinit var apiService: KomsApiService
+
     private val _uiState = MutableStateFlow(KomsRootUiState())
     val uiState: StateFlow<KomsRootUiState> = _uiState.asStateFlow()
 
@@ -56,10 +61,32 @@ class KomsRootViewModel @Inject constructor(
                         ),
                     )
                 }
+                if (session is SessionState.Authenticated) {
+                    syncFcmTokenSafely()
+                }
             }
         }
         viewModelScope.launch {
             authRepository.restoreSession()
+        }
+    }
+
+    private fun syncFcmTokenSafely() {
+        if (!::apiService.isInitialized) return
+        val svc = apiService
+        runCatching {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token ->
+                    if (!token.isNullOrBlank()) {
+                        viewModelScope.launch {
+                            runCatching {
+                                svc.registerDeviceToken(
+                                    RegisterDeviceTokenRequestDto(fcmToken = token, platform = "ANDROID"),
+                                )
+                            }
+                        }
+                    }
+                }
         }
     }
 

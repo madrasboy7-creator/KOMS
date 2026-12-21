@@ -38,8 +38,10 @@ import com.koms.app.feature.auth.LoginScreen
 import com.koms.app.feature.grandmaster.analytics.GrandMasterAnalyticsScreen
 import com.koms.app.feature.grandmaster.announcements.GrandMasterAnnouncementsScreen
 import com.koms.app.feature.grandmaster.audit.GrandMasterAuditLogsScreen
+import com.koms.app.feature.grandmaster.authorisations.GrandMasterAuthorisationsScreen
 import com.koms.app.feature.grandmaster.cms.GrandMasterCmsScreen
 import com.koms.app.feature.grandmaster.dashboard.GrandMasterDashboardScreen
+import com.koms.app.feature.grandmaster.dojoapprovals.GrandMasterDojoApprovalsScreen
 import com.koms.app.feature.grandmaster.dojos.GrandMasterDojoDetailScreen
 import com.koms.app.feature.grandmaster.dojos.GrandMasterDojosScreen
 import com.koms.app.feature.grandmaster.events.GrandMasterEventsScreen
@@ -869,6 +871,8 @@ fun KomsNavHost(
                     onNavigateToCms = { navController.navigate(KomsRoute.GrandMasterCms) },
                     onNavigateToEvents = { navController.navigate(KomsRoute.GrandMasterEvents) },
                     onNavigateToTournaments = { navController.navigate(KomsRoute.GrandMasterTournaments) },
+                    onNavigateToAuthorisations = { navController.navigate(KomsRoute.GrandMasterAuthorisations) },
+                    onNavigateToDojoApprovals = { navController.navigate(KomsRoute.GrandMasterDojoApprovals) },
                     onSignOut = {
                         viewModel.onEvent(KomsRootEvent.SignOutRequested)
                         navigateToPublicRoot()
@@ -962,6 +966,18 @@ fun KomsNavHost(
         composable<KomsRoute.GrandMasterTournaments> {
             ProtectedGrandMasterContent(uiState.sessionState, navController) {
                 GrandMasterTournamentsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterAuthorisations> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterAuthorisationsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<KomsRoute.GrandMasterDojoApprovals> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterDojoApprovalsScreen(onNavigateBack = { navController.popBackStack() })
             }
         }
     }

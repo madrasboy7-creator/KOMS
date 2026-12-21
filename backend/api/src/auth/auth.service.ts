@@ -210,6 +210,25 @@ export class AuthService {
     };
   }
 
+  async registerDeviceToken(
+    userId: string,
+    portalRole: PortalRole,
+    fcmToken: string,
+    platform = 'ANDROID',
+  ): Promise<{ registered: boolean }> {
+    if (!this.prismaService.isConfigured()) {
+      throw new ServiceUnavailableException('Database is not configured');
+    }
+    return this.prismaService.withIdentityContext({ userId, portalRole }, async (tx) => {
+      await tx.deviceToken.upsert({
+        where: { fcmToken },
+        update: { userId, platform, isActive: true, lastSeenAt: new Date() },
+        create: { userId, platform, fcmToken, isActive: true },
+      });
+      return { registered: true };
+    });
+  }
+
   async verifyAccessToken(token: string): Promise<{ userId: string }> {
     const parts = token.split('.');
     if (parts.length !== 3) {

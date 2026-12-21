@@ -9,6 +9,7 @@ import {
   LoginRequestDto,
   LogoutResponse,
   RefreshTokenRequestDto,
+  RegisterDeviceTokenDto,
 } from './auth.dto';
 import { AuthService } from './auth.service';
 
@@ -63,5 +64,21 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Recovery request accepted' })
   forgotPassword(@Body() dto: ForgotPasswordRequestDto): Promise<ForgotPasswordResponse> {
     return this.authService.requestPasswordReset(dto.email);
+  }
+
+  @Post('device-tokens')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Register or refresh the authenticated user FCM device token' })
+  registerDeviceToken(
+    @CurrentUser() user: AuthUserSession,
+    @Body() dto: RegisterDeviceTokenDto,
+  ): Promise<{ registered: boolean }> {
+    return this.authService.registerDeviceToken(
+      user.userId,
+      user.portalRole,
+      dto.fcmToken,
+      dto.platform ?? 'ANDROID',
+    );
   }
 }
