@@ -1,6 +1,6 @@
 # AGENTS.md — KOMS Project Automation & Engineering Rules
 
-This file applies permanently to **all** Antigravity development sessions in the **KOMS** repository (`C:\Users\tecdo\AndroidStudioProjects\KOMS`).
+This file applies permanently to **all** Antigravity development sessions in the **KOMS** repository (`c:\Users\acer\AndroidStudioProjects\KOMS-GIT`).
 
 ## 1. Repository & Branch Configuration
 
