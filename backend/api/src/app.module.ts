@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/database.module';
 import { GrandMasterModule } from './grand-master/grand-master.module';
 import { HealthModule } from './health/health.module';
 import { MasterModule } from './master/master.module';
+import { MediaModule } from './media/media.module';
 import { PublicModule } from './public/public.module';
 import { SeniorModule } from './senior/senior.module';
 import { StudentModule } from './student/student.module';
@@ -27,6 +28,7 @@ import { StudentModule } from './student/student.module';
     SeniorModule,
     MasterModule,
     GrandMasterModule,
+    MediaModule,
   ],
   providers: [
     StructuredLogger,
