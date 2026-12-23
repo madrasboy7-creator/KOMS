@@ -18,13 +18,19 @@ import {
   CreateGmEventDto,
   CreateGmGradingEventDto,
   CreateGmTournamentDto,
+  CreatePublicCategoryDto,
+  CreatePublicStyleDto,
   PublishCmsPageDto,
   RegisterMediaAssetDto,
+  ReplaceMediaAssetDto,
   SaveCmsDraftDto,
   SendGmNotificationDto,
   TournamentCandidateDecisionDto,
   UpdateGmEventDto,
   UpdateGmTournamentDto,
+  UpdatePublicCategoryDto,
+  UpdatePublicDojoInfoDto,
+  UpdatePublicStyleDto,
 } from './grand-master-cms.dto';
 
 const FORBIDDEN_MARKUP_REGEX = /<\s*(script|style|iframe|object|embed|svg|link|meta)\b|javascript\s*:|on\w+\s*=/i;
@@ -111,6 +117,72 @@ export class GrandMasterCmsService {
   // ==========================================================================
   // PUBLIC PORTAL CMS (Draft / Preview / Publish / Revisions / Archive)
   // ==========================================================================
+
+  async getCmsSummary(session: AuthUserSession) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const now = new Date();
+      const [pages, activeAnnouncements, upcomingEvents] = await Promise.all([
+        tx.publicContentPage.findMany({
+          where: { organisationId: orgId },
+          include: {
+            sections: { select: { id: true } },
+            updatedBy: { select: { fullName: true } },
+          },
+          orderBy: { updatedAt: 'desc' },
+        }),
+        tx.announcement.count({
+          where: {
+            organisationId: orgId,
+            isPublic: true,
+            status: 'PUBLISHED',
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+        }),
+        tx.event.count({
+          where: {
+            organisationId: orgId,
+            isPublic: true,
+            status: 'PUBLISHED',
+            endsAt: { gte: now },
+          },
+        }),
+      ]);
+
+      let publishedPages = 0;
+      let draftPages = 0;
+      let publishedSections = 0;
+      let draftSections = 0;
+      let lastPublishedAt: Date | null = null;
+      let lastPublishedBy: string | null = null;
+
+      for (const p of pages) {
+        if (p.status === 'PUBLISHED') {
+          publishedPages += 1;
+          publishedSections += p.sections.length;
+          if (p.publishedAt && (!lastPublishedAt || p.publishedAt > lastPublishedAt)) {
+            lastPublishedAt = p.publishedAt;
+            lastPublishedBy = p.updatedBy?.fullName ?? null;
+          }
+        } else {
+          draftPages += 1;
+          draftSections += p.sections.length;
+        }
+      }
+
+      const lastUpdated = pages[0]?.updatedAt?.toISOString() ?? null;
+      return {
+        publishedPages,
+        draftPages,
+        publishedSections,
+        draftSections,
+        activeAnnouncements,
+        upcomingEvents,
+        lastUpdated,
+        lastPublishedAt: lastPublishedAt?.toISOString() ?? null,
+        lastPublishedBy,
+      };
+    });
+  }
 
   async listCmsPages(session: AuthUserSession) {
     return this.withGrandMasterContext(session, async (tx, orgId) => {
@@ -321,6 +393,35 @@ export class GrandMasterCmsService {
     });
   }
 
+  async unpublishCmsPage(session: AuthUserSession, pageKey: string) {
+    const key = this.assertValidPageKey(pageKey);
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const page = await tx.publicContentPage.findUnique({
+        where: { organisationId_pageKey: { organisationId: orgId, pageKey: key } },
+      });
+      if (!page) throw new NotFoundException(`CMS page "${key}" not found`);
+
+      await tx.publicContentPage.update({
+        where: { id: page.id },
+        data: { status: 'DRAFT', updatedByUserId: session.userId },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'CMS_PAGE_UNPUBLISHED',
+          entityType: 'PUBLIC_CONTENT_PAGE',
+          entityId: page.id,
+          metadata: { pageKey: key },
+        },
+      });
+
+      return { pageKey: key, status: 'DRAFT', cacheInvalidated: true };
+    });
+  }
+
   async archiveCmsPage(session: AuthUserSession, pageKey: string) {
     const key = this.assertValidPageKey(pageKey);
     return this.withGrandMasterContext(session, async (tx, orgId) => {
@@ -471,6 +572,13 @@ export class GrandMasterCmsService {
   }
 
   async registerMedia(session: AuthUserSession, dto: RegisterMediaAssetDto) {
+    const allowedMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowedMimes.includes(dto.mimeType.toLowerCase())) {
+      throw new BadRequestException('Unsupported media MIME type. Allowed: JPEG, PNG, WebP, PDF.');
+    }
+    if (dto.byteSize > 5 * 1024 * 1024) {
+      throw new BadRequestException('Media file exceeds 5 MB maximum.');
+    }
     return this.withGrandMasterContext(session, async (tx, orgId) => {
       const media = await tx.mediaObject.create({
         data: {
@@ -496,6 +604,11 @@ export class GrandMasterCmsService {
           metadata: { bucketName: media.bucketName, mimeType: media.mimeType, visibility: media.visibility },
         },
       });
+      const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+      const publicUrl =
+        media.visibility === 'PUBLIC' && supabaseUrl
+          ? `${supabaseUrl}/storage/v1/object/public/${media.bucketName}/${media.objectPath}`
+          : null;
       return {
         id: media.id,
         bucketName: media.bucketName,
@@ -503,8 +616,467 @@ export class GrandMasterCmsService {
         mimeType: media.mimeType,
         byteSize: Number(media.byteSize),
         visibility: media.visibility,
+        publicUrl,
         createdAt: media.createdAt.toISOString(),
       };
+    });
+  }
+
+  async getMediaPreviewUrl(session: AuthUserSession, mediaId: string) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const media = await tx.mediaObject.findFirst({
+        where: { id: mediaId, organisationId: orgId },
+      });
+      if (!media) throw new NotFoundException('Media asset not found');
+      const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      let previewUrl: string | null = null;
+      if (media.objectPath.startsWith('http://') || media.objectPath.startsWith('https://')) {
+        previewUrl = media.objectPath;
+      } else if (media.visibility === 'PUBLIC' && supabaseUrl) {
+        previewUrl = `${supabaseUrl}/storage/v1/object/public/${media.bucketName}/${media.objectPath}`;
+      } else if (supabaseUrl && serviceRoleKey) {
+        const res = await fetch(
+          `${supabaseUrl}/storage/v1/object/sign/${media.bucketName}/${media.objectPath}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+            },
+            body: JSON.stringify({ expiresIn: 300 }),
+          },
+        ).catch(() => null);
+        if (res?.ok) {
+          const json = (await res.json().catch(() => ({}))) as { signedURL?: string };
+          if (json.signedURL) {
+            previewUrl = json.signedURL.startsWith('http')
+              ? json.signedURL
+              : `${supabaseUrl}/storage/v1${json.signedURL}`;
+          }
+        }
+      }
+      return { mediaId: media.id, previewUrl, visibility: media.visibility };
+    });
+  }
+
+  async replaceMedia(session: AuthUserSession, mediaId: string, dto: ReplaceMediaAssetDto) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const existing = await tx.mediaObject.findFirst({ where: { id: mediaId, organisationId: orgId } });
+      if (!existing) throw new NotFoundException('Media asset not found');
+      const updated = await tx.mediaObject.update({
+        where: { id: mediaId },
+        data: {
+          objectPath: dto.objectPath,
+          mimeType: dto.mimeType,
+          byteSize: BigInt(dto.byteSize),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'MEDIA_ASSET_REPLACED',
+          entityType: 'MEDIA_OBJECT',
+          entityId: mediaId,
+          metadata: { previousPath: existing.objectPath, newPath: dto.objectPath },
+        },
+      });
+      return {
+        id: updated.id,
+        bucketName: updated.bucketName,
+        objectPath: updated.objectPath,
+        mimeType: updated.mimeType,
+        byteSize: Number(updated.byteSize),
+        visibility: updated.visibility,
+        createdAt: updated.createdAt.toISOString(),
+      };
+    });
+  }
+
+  async deleteMedia(session: AuthUserSession, mediaId: string) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const existing = await tx.mediaObject.findFirst({ where: { id: mediaId, organisationId: orgId } });
+      if (!existing) throw new NotFoundException('Media asset not found');
+
+      const [achCount, certCount] = await Promise.all([
+        tx.achievement.count({ where: { badgeMediaId: mediaId } }),
+        tx.certificate.count({ where: { mediaObjectId: mediaId } }),
+      ]);
+      if (achCount > 0 || certCount > 0) {
+        throw new ConflictException('Media asset is actively referenced by achievements or certificates');
+      }
+
+      const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, '');
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (supabaseUrl && serviceRoleKey && !existing.objectPath.startsWith('http')) {
+        await fetch(`${supabaseUrl}/storage/v1/object/${existing.bucketName}/${existing.objectPath}`, {
+          method: 'DELETE',
+          headers: { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}` },
+        }).catch(() => undefined);
+      }
+
+      await tx.mediaObject.delete({ where: { id: mediaId } });
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'MEDIA_ASSET_DELETED',
+          entityType: 'MEDIA_OBJECT',
+          entityId: mediaId,
+          metadata: { objectPath: existing.objectPath },
+        },
+      });
+      return { deleted: true, mediaId };
+    });
+  }
+
+  // ==========================================================================
+  // MARTIAL ARTS CATEGORIES & STYLES
+  // ==========================================================================
+
+  private toCode(name: string, explicitCode?: string): string {
+    if (explicitCode && explicitCode.trim()) return explicitCode.trim().toUpperCase().slice(0, 40);
+    return name
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 40) || `CODE_${Date.now()}`;
+  }
+
+  async listCategories(session: AuthUserSession) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const items = await tx.publicCategory.findMany({
+        where: { organisationId: orgId },
+        include: { _count: { select: { styles: true, dojos: true } } },
+        orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
+      });
+      return {
+        items: items.map((c) => ({
+          id: c.id,
+          name: c.name,
+          code: c.code,
+          description: c.description,
+          imageUrl: c.imageUrl,
+          status: c.status,
+          displayOrder: c.displayOrder,
+          stylesCount: c._count.styles,
+          dojosCount: c._count.dojos,
+          updatedAt: c.updatedAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  async createCategory(session: AuthUserSession, dto: CreatePublicCategoryDto) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const code = this.toCode(dto.name, dto.code);
+      const dup = await tx.publicCategory.findUnique({
+        where: { organisationId_code: { organisationId: orgId, code } },
+      });
+      if (dup) throw new ConflictException(`Category with code "${code}" already exists`);
+
+      const created = await tx.publicCategory.create({
+        data: {
+          organisationId: orgId,
+          name: dto.name.trim(),
+          code,
+          description: dto.description?.trim() || null,
+          imageUrl: dto.imageUrl?.trim() || null,
+          status: dto.status ?? 'PUBLISHED',
+          displayOrder: dto.displayOrder ?? 0,
+          createdByUserId: session.userId,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'PUBLIC_CATEGORY_CREATED',
+          entityType: 'PUBLIC_CATEGORY',
+          entityId: created.id,
+          metadata: { name: created.name, code: created.code },
+        },
+      });
+      return created;
+    });
+  }
+
+  async updateCategory(session: AuthUserSession, categoryId: string, dto: UpdatePublicCategoryDto) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const existing = await tx.publicCategory.findFirst({ where: { id: categoryId, organisationId: orgId } });
+      if (!existing) throw new NotFoundException('Category not found');
+
+      const updated = await tx.publicCategory.update({
+        where: { id: categoryId },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl } : {}),
+          ...(dto.status !== undefined ? { status: dto.status } : {}),
+          ...(dto.displayOrder !== undefined ? { displayOrder: dto.displayOrder } : {}),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'PUBLIC_CATEGORY_UPDATED',
+          entityType: 'PUBLIC_CATEGORY',
+          entityId: categoryId,
+          metadata: { status: updated.status },
+        },
+      });
+      return updated;
+    });
+  }
+
+  async deleteCategory(session: AuthUserSession, categoryId: string, force = false) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const existing = await tx.publicCategory.findFirst({
+        where: { id: categoryId, organisationId: orgId },
+        include: { _count: { select: { styles: true, dojos: true } } },
+      });
+      if (!existing) throw new NotFoundException('Category not found');
+      if (!force && (existing._count.dojos > 0 || existing._count.styles > 0)) {
+        throw new ConflictException(
+          `Category is referenced by ${existing._count.dojos} dojo(s) and ${existing._count.styles} style(s). Reassign or confirm deletion.`,
+        );
+      }
+      await tx.publicCategory.delete({ where: { id: categoryId } });
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'PUBLIC_CATEGORY_DELETED',
+          entityType: 'PUBLIC_CATEGORY',
+          entityId: categoryId,
+          metadata: { name: existing.name, forced: force },
+        },
+      });
+      return { deleted: true, categoryId };
+    });
+  }
+
+  async listStyles(session: AuthUserSession) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const styles = await tx.karateStyle.findMany({
+        where: { organisationId: orgId },
+        include: {
+          category: { select: { id: true, name: true } },
+          _count: { select: { beltRanks: true } },
+        },
+        orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
+      });
+      return {
+        items: styles.map((s) => ({
+          id: s.id,
+          categoryId: s.categoryId,
+          categoryName: s.category?.name ?? null,
+          name: s.name,
+          code: s.code,
+          description: s.description,
+          imageUrl: s.imageUrl,
+          features: Array.isArray(s.features) ? s.features : [],
+          status: s.status,
+          displayOrder: s.displayOrder,
+          isActive: s.isActive,
+          beltRanksCount: s._count.beltRanks,
+          updatedAt: s.updatedAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  async createStyle(session: AuthUserSession, dto: CreatePublicStyleDto) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const code = this.toCode(dto.name, dto.code);
+      const dup = await tx.karateStyle.findUnique({
+        where: { organisationId_code: { organisationId: orgId, code } },
+      });
+      if (dup) throw new ConflictException(`Style with code "${code}" already exists`);
+
+      const created = await tx.karateStyle.create({
+        data: {
+          organisationId: orgId,
+          categoryId: dto.categoryId ?? null,
+          name: dto.name.trim(),
+          code,
+          description: dto.description?.trim() || null,
+          imageUrl: dto.imageUrl?.trim() || null,
+          features: dto.features ?? [],
+          status: dto.status ?? 'PUBLISHED',
+          displayOrder: dto.displayOrder ?? 0,
+          isActive: (dto.status ?? 'PUBLISHED') === 'PUBLISHED',
+          createdByUserId: session.userId,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'PUBLIC_STYLE_CREATED',
+          entityType: 'KARATE_STYLE',
+          entityId: created.id,
+          metadata: { name: created.name, code: created.code },
+        },
+      });
+      return created;
+    });
+  }
+
+  async updateStyle(session: AuthUserSession, styleId: string, dto: UpdatePublicStyleDto) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const existing = await tx.karateStyle.findFirst({ where: { id: styleId, organisationId: orgId } });
+      if (!existing) throw new NotFoundException('Style not found');
+
+      const nextStatus = dto.status ?? existing.status;
+      const updated = await tx.karateStyle.update({
+        where: { id: styleId },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.categoryId !== undefined ? { categoryId: dto.categoryId } : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl } : {}),
+          ...(dto.features !== undefined ? { features: dto.features } : {}),
+          ...(dto.status !== undefined ? { status: dto.status, isActive: nextStatus === 'PUBLISHED' } : {}),
+          ...(dto.displayOrder !== undefined ? { displayOrder: dto.displayOrder } : {}),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'PUBLIC_STYLE_UPDATED',
+          entityType: 'KARATE_STYLE',
+          entityId: styleId,
+          metadata: { status: updated.status },
+        },
+      });
+      return updated;
+    });
+  }
+
+  async deleteStyle(session: AuthUserSession, styleId: string, force = false) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const existing = await tx.karateStyle.findFirst({
+        where: { id: styleId, organisationId: orgId },
+        include: { _count: { select: { beltRanks: true, gradingPolicies: true } } },
+      });
+      if (!existing) throw new NotFoundException('Style not found');
+      if (!force && (existing._count.beltRanks > 0 || existing._count.gradingPolicies > 0)) {
+        throw new ConflictException(
+          `Style has ${existing._count.beltRanks} belt rank(s) / ${existing._count.gradingPolicies} grading policy(s). Confirm to archive or force-delete.`,
+        );
+      }
+      if (existing._count.beltRanks > 0 || existing._count.gradingPolicies > 0) {
+        await tx.karateStyle.update({
+          where: { id: styleId },
+          data: { status: 'UNPUBLISHED', isActive: false },
+        });
+        return { deleted: false, archived: true, styleId };
+      }
+      await tx.karateStyle.delete({ where: { id: styleId } });
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'PUBLIC_STYLE_DELETED',
+          entityType: 'KARATE_STYLE',
+          entityId: styleId,
+          metadata: { name: existing.name },
+        },
+      });
+      return { deleted: true, styleId };
+    });
+  }
+
+  // ==========================================================================
+  // PUBLIC DOJO INFORMATION MANAGEMENT
+  // ==========================================================================
+
+  async listPublicDojoInfos(session: AuthUserSession) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const dojos = await tx.dojo.findMany({
+        where: { organisationId: orgId, approvalStatus: 'APPROVED' },
+        include: { category: { select: { id: true, name: true } } },
+        orderBy: { name: 'asc' },
+      });
+      return {
+        items: dojos.map((d) => ({
+          id: d.id,
+          name: d.name,
+          code: d.code,
+          logoUrl: d.logoUrl,
+          coverImageUrl: d.coverImageUrl,
+          description: d.description,
+          categoryId: d.categoryId,
+          categoryName: d.category?.name ?? null,
+          styleNames: Array.isArray(d.styleNames) ? d.styleNames : [],
+          area: d.area,
+          city: d.city,
+          state: d.state,
+          contactNumber: d.contactNumber,
+          email: d.email,
+          socialLinks: d.socialLinks && typeof d.socialLinks === 'object' ? d.socialLinks : {},
+          isPublic: d.isPublic,
+          isActive: d.isActive,
+          updatedAt: d.updatedAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  async updatePublicDojoInfo(
+    session: AuthUserSession,
+    dojoId: string,
+    dto: UpdatePublicDojoInfoDto,
+  ) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const existing = await tx.dojo.findFirst({ where: { id: dojoId, organisationId: orgId } });
+      if (!existing) throw new NotFoundException('Dojo not found');
+
+      const updated = await tx.dojo.update({
+        where: { id: dojoId },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.logoUrl !== undefined ? { logoUrl: dto.logoUrl } : {}),
+          ...(dto.coverImageUrl !== undefined ? { coverImageUrl: dto.coverImageUrl } : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.categoryId !== undefined ? { categoryId: dto.categoryId } : {}),
+          ...(dto.styleNames !== undefined ? { styleNames: dto.styleNames } : {}),
+          ...(dto.area !== undefined ? { area: dto.area } : {}),
+          ...(dto.city !== undefined ? { city: dto.city } : {}),
+          ...(dto.state !== undefined ? { state: dto.state } : {}),
+          ...(dto.contactNumber !== undefined ? { contactNumber: dto.contactNumber } : {}),
+          ...(dto.email !== undefined ? { email: dto.email } : {}),
+          ...(dto.socialLinks !== undefined ? { socialLinks: dto.socialLinks } : {}),
+          ...(dto.isPublic !== undefined ? { isPublic: dto.isPublic } : {}),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          dojoId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'PUBLIC_DOJO_INFO_UPDATED',
+          entityType: 'DOJO',
+          entityId: dojoId,
+          metadata: { isPublic: updated.isPublic, updatedFields: Object.keys(dto) },
+        },
+      });
+      return updated;
     });
   }
 
@@ -645,6 +1217,10 @@ export class GrandMasterCmsService {
           endsAt: e.endsAt.toISOString(),
           isPublic: e.isPublic,
           maxParticipants: e.maxParticipants,
+          bannerUrl: e.bannerUrl,
+          registrationInfo: e.registrationInfo,
+          contactInfo: e.contactInfo,
+          status: e.status,
         })),
       };
     });
@@ -672,6 +1248,10 @@ export class GrandMasterCmsService {
           endsAt: new Date(dto.endsAt),
           isPublic: dto.isPublic ?? true,
           maxParticipants: dto.maxParticipants ?? null,
+          bannerUrl: dto.bannerUrl?.trim() || null,
+          registrationInfo: dto.registrationInfo?.trim() || null,
+          contactInfo: dto.contactInfo?.trim() || null,
+          status: dto.status ?? (dto.isPublic === false ? 'UNPUBLISHED' : 'PUBLISHED'),
           createdByUserId: session.userId,
         },
       });
@@ -726,6 +1306,10 @@ export class GrandMasterCmsService {
           ...(dto.startsAt !== undefined ? { startsAt: new Date(dto.startsAt) } : {}),
           ...(dto.endsAt !== undefined ? { endsAt: new Date(dto.endsAt) } : {}),
           ...(dto.isPublic !== undefined ? { isPublic: dto.isPublic } : {}),
+          ...(dto.bannerUrl !== undefined ? { bannerUrl: dto.bannerUrl } : {}),
+          ...(dto.registrationInfo !== undefined ? { registrationInfo: dto.registrationInfo } : {}),
+          ...(dto.contactInfo !== undefined ? { contactInfo: dto.contactInfo } : {}),
+          ...(dto.status !== undefined ? { status: dto.status, isPublic: dto.status === 'PUBLISHED' } : {}),
         },
       });
 
@@ -754,6 +1338,27 @@ export class GrandMasterCmsService {
       });
 
       return updated;
+    });
+  }
+
+  async deleteEvent(session: AuthUserSession, eventId: string) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const existing = await tx.event.findFirst({ where: { id: eventId, organisationId: orgId } });
+      if (!existing) throw new NotFoundException('Event not found');
+      await tx.event.delete({ where: { id: eventId } });
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          dojoId: existing.dojoId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'EVENT_DELETED',
+          entityType: 'EVENT',
+          entityId: eventId,
+          metadata: { title: existing.title },
+        },
+      });
+      return { deleted: true, eventId };
     });
   }
 

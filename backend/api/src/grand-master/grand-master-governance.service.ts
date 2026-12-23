@@ -12,16 +12,22 @@ import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
 import {
+  ApproveMasterApplicationDto,
   CreateMasterAuthorisationDto,
   DojoAppQueryDto,
   DojoInstructorInputDto,
+  EditApprovedMasterDto,
+  MasterApplicationQueryDto,
   MasterAuthQueryDto,
   OnboardingMasterDojoDto,
   RegisterCandidateAccountDto,
   RegisterDojoDto,
   RegisterMasterAccountDto,
   RejectDojoApplicationDto,
+  RejectMasterApplicationDto,
+  RequestCorrectionMasterApplicationDto,
   ReviewDojoApplicationDto,
+  SuspendOrReactivateMasterDto,
   UpdateMasterAuthStatusDto,
 } from './grand-master-governance.dto';
 
@@ -1273,6 +1279,676 @@ export class GrandMasterGovernanceService {
         applicationId: app.id,
         authProvisioningMode: provisioned.mode,
       };
+    });
+  }
+
+  // ==========================================================================
+  // DOJO MASTER APPROVALS & APPROVED MASTERS MANAGEMENT
+  // ==========================================================================
+
+  private async createMasterNotificationAndOutbox(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    dojoId: string | null,
+    recipientUserId: string,
+    title: string,
+    body: string,
+    notificationType: string,
+    referenceId: string,
+  ) {
+    const notif = await tx.notification.create({
+      data: {
+        organisationId: orgId,
+        dojoId,
+        recipientUserId,
+        title,
+        body,
+        notificationType,
+        referenceType: 'MASTER_AUTHORISATION',
+        referenceId,
+      },
+    });
+    await tx.notificationOutbox.create({
+      data: {
+        organisationId: orgId,
+        notificationId: notif.id,
+        status: 'PENDING',
+        payload: { title, body, notificationType, referenceId },
+      },
+    });
+  }
+
+  async listMasterApplications(session: AuthUserSession, query: MasterApplicationQueryDto) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const allRows = await tx.masterAuthorisation.findMany({
+        where: { organisationId: orgId },
+        include: {
+          user: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+              avatarUrl: true,
+              isActive: true,
+              accountCode: true,
+              roleAssignments: {
+                where: { organisationId: orgId, role: { code: RoleCode.MASTER } },
+                include: { dojo: { select: { id: true, name: true, code: true } } },
+                take: 1,
+              },
+            },
+          },
+          reviewedBy: { select: { fullName: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
+
+      const stats = {
+        totalApplications: allRows.length,
+        pendingApplications: allRows.filter((r) => r.status === 'PENDING').length,
+        approvedMasters: allRows.filter((r) => r.status === 'APPROVED').length,
+        rejectedApplications: allRows.filter((r) => r.status === 'REJECTED').length,
+        suspendedMasters: allRows.filter((r) => r.status === 'SUSPENDED' || r.status === 'REVOKED').length,
+        actionRequiredApplications: allRows.filter((r) => r.status === 'ACTION_REQUIRED').length,
+      };
+
+      const q = query.q?.trim().toLowerCase() ?? '';
+      const status = query.status ?? 'ALL';
+      const filtered = allRows.filter((r) => {
+        const matchesStatus =
+          status === 'ALL' ||
+          (status === 'SUSPENDED'
+            ? r.status === 'SUSPENDED' || r.status === 'REVOKED'
+            : r.status === status);
+        const dojoName = r.dojoName ?? r.user.roleAssignments[0]?.dojo?.name ?? '';
+        const appCode = r.applicationCode ?? r.masterCode ?? r.id;
+        const matchesQ =
+          !q ||
+          r.user.fullName.toLowerCase().includes(q) ||
+          r.user.email.toLowerCase().includes(q) ||
+          (r.user.phone ?? '').toLowerCase().includes(q) ||
+          dojoName.toLowerCase().includes(q) ||
+          appCode.toLowerCase().includes(q);
+        return matchesStatus && matchesQ;
+      });
+
+      return {
+        stats,
+        items: filtered.map((r) => {
+          const assignedDojo = r.user.roleAssignments[0]?.dojo;
+          return {
+            id: r.id,
+            userId: r.userId,
+            applicationCode: r.applicationCode ?? r.masterCode ?? `APP-${r.id.slice(0, 8).toUpperCase()}`,
+            masterCode: r.masterCode ?? r.user.accountCode ?? null,
+            fullName: r.user.fullName,
+            email: r.user.email,
+            phone: r.user.phone,
+            profilePhotoUrl: r.profileImageUrl ?? r.user.avatarUrl,
+            address: r.address,
+            dojoId: assignedDojo?.id ?? null,
+            dojoName: r.dojoName ?? assignedDojo?.name ?? null,
+            dojoLogoUrl: r.dojoLogoUrl,
+            dojoAddress: r.dojoAddress,
+            dojoDescription: r.dojoDescription,
+            categoryId: r.categoryId,
+            categoryName: r.categoryName,
+            styleId: r.styleId,
+            styleName: r.styleName,
+            qualification: r.qualification,
+            experienceYears: r.experienceYears,
+            supportingDocs: Array.isArray(r.supportingDocs) ? r.supportingDocs : [],
+            emailVerified: r.emailVerified,
+            phoneVerified: r.phoneVerified,
+            status: r.status,
+            accountActive: r.user.isActive,
+            rejectionReason: r.rejectionReason,
+            correctionNotes: r.correctionNotes,
+            reviewedByName: r.reviewedBy?.fullName ?? null,
+            reviewedAt: r.reviewedAt?.toISOString() ?? null,
+            submittedAt: r.createdAt.toISOString(),
+          };
+        }),
+      };
+    });
+  }
+
+  async getMasterApplicationDetail(session: AuthUserSession, authId: string) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const r = await tx.masterAuthorisation.findFirst({
+        where: { id: authId, organisationId: orgId },
+        include: {
+          user: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+              avatarUrl: true,
+              isActive: true,
+              accountCode: true,
+              mustChangePassword: true,
+              roleAssignments: {
+                where: { organisationId: orgId, role: { code: RoleCode.MASTER } },
+                include: { dojo: { select: { id: true, name: true, code: true } } },
+                take: 1,
+              },
+            },
+          },
+          reviewedBy: { select: { fullName: true } },
+          approvalHistory: {
+            include: { actionBy: { select: { fullName: true } } },
+            orderBy: { actionDate: 'desc' },
+          },
+        },
+      });
+      if (!r) throw new NotFoundException('Master application not found');
+      const assignedDojo = r.user.roleAssignments[0]?.dojo;
+      return {
+        id: r.id,
+        userId: r.userId,
+        applicationCode: r.applicationCode ?? r.masterCode ?? `APP-${r.id.slice(0, 8).toUpperCase()}`,
+        masterCode: r.masterCode ?? r.user.accountCode ?? null,
+        fullName: r.user.fullName,
+        email: r.user.email,
+        phone: r.user.phone,
+        profilePhotoUrl: r.profileImageUrl ?? r.user.avatarUrl,
+        address: r.address,
+        dojoId: assignedDojo?.id ?? null,
+        dojoName: r.dojoName ?? assignedDojo?.name ?? null,
+        dojoLogoUrl: r.dojoLogoUrl,
+        dojoAddress: r.dojoAddress,
+        dojoDescription: r.dojoDescription,
+        categoryId: r.categoryId,
+        categoryName: r.categoryName,
+        styleId: r.styleId,
+        styleName: r.styleName,
+        qualification: r.qualification,
+        experienceYears: r.experienceYears,
+        trainedUnder: r.trainedUnder,
+        achievements: r.achievements,
+        supportingDocs: Array.isArray(r.supportingDocs) ? r.supportingDocs : [],
+        emailVerified: r.emailVerified,
+        phoneVerified: r.phoneVerified,
+        status: r.status,
+        accountActive: r.user.isActive,
+        mustChangePassword: r.user.mustChangePassword,
+        rejectionReason: r.rejectionReason,
+        correctionNotes: r.correctionNotes,
+        notes: r.notes,
+        reviewedByName: r.reviewedBy?.fullName ?? null,
+        reviewedAt: r.reviewedAt?.toISOString() ?? null,
+        submittedAt: r.createdAt.toISOString(),
+        approvalHistory: r.approvalHistory.map((h) => ({
+          id: h.id,
+          previousStatus: h.previousStatus,
+          newStatus: h.newStatus,
+          actionByName: h.actionBy?.fullName ?? 'System',
+          actionDate: h.actionDate.toISOString(),
+          remarks: h.remarks,
+        })),
+      };
+    });
+  }
+
+  async approveMasterApplication(
+    session: AuthUserSession,
+    authId: string,
+    dto: ApproveMasterApplicationDto,
+  ) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const app = await tx.masterAuthorisation.findFirst({
+        where: { id: authId, organisationId: orgId },
+        include: { user: true },
+      });
+      if (!app) throw new NotFoundException('Master application not found');
+
+      let dojoId = dto.dojoId ?? null;
+      if (!dojoId) {
+        const existingRole = await tx.userRoleAssignment.findFirst({
+          where: { userId: app.userId, organisationId: orgId, role: { code: RoleCode.MASTER } },
+          select: { dojoId: true },
+        });
+        dojoId = existingRole?.dojoId ?? null;
+      }
+
+      if (!dojoId) {
+        const baseName = (app.dojoName || `${app.user.fullName} Dojo`).trim();
+        const code =
+          baseName.replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() +
+          '-' +
+          crypto.randomBytes(2).toString('hex').toUpperCase();
+        const createdDojo = await tx.dojo.create({
+          data: {
+            organisationId: orgId,
+            name: baseName,
+            code,
+            address: app.dojoAddress ?? app.address ?? null,
+            city: 'Chennai',
+            contactNumber: app.user.phone ?? null,
+            email: app.user.email,
+            logoUrl: app.dojoLogoUrl ?? null,
+            description: app.dojoDescription ?? null,
+            categoryId: app.categoryId ?? null,
+            styleNames: app.styleName ? [app.styleName] : [],
+            approvalStatus: 'APPROVED',
+            approvedByUserId: session.userId,
+            approvedAt: new Date(),
+            isActive: true,
+            isPublic: true,
+          },
+        });
+        dojoId = createdDojo.id;
+        await tx.dojoSetting.create({
+          data: {
+            organisationId: orgId,
+            dojoId: createdDojo.id,
+            timezone: 'Asia/Kolkata',
+            currencyCode: 'INR',
+            attendanceGraceMinutes: 15,
+            allowPublicRegistration: true,
+          },
+        });
+      }
+
+      const masterCode =
+        app.masterCode ??
+        app.user.accountCode ??
+        `MASTER-KOMS-${String((await tx.masterAuthorisation.count({ where: { organisationId: orgId } })) + 1).padStart(6, '0')}`;
+
+      await tx.profile.update({
+        where: { id: app.userId },
+        data: { isActive: true, accountCode: masterCode },
+      });
+
+      const masterRole = await tx.role.findUnique({ where: { code: RoleCode.MASTER } });
+      if (!masterRole) throw new ServiceUnavailableException('MASTER role missing');
+
+      const existingAssignment = await tx.userRoleAssignment.findFirst({
+        where: { userId: app.userId, organisationId: orgId, dojoId, roleId: masterRole.id },
+      });
+      if (existingAssignment) {
+        await tx.userRoleAssignment.update({
+          where: { id: existingAssignment.id },
+          data: { isActive: true, revokedAt: null, assignedByUserId: session.userId },
+        });
+      } else {
+        await tx.userRoleAssignment.create({
+          data: {
+            userId: app.userId,
+            roleId: masterRole.id,
+            organisationId: orgId,
+            dojoId,
+            isActive: true,
+            assignedByUserId: session.userId,
+          },
+        });
+      }
+
+      const updated = await tx.masterAuthorisation.update({
+        where: { id: authId },
+        data: {
+          status: 'APPROVED',
+          masterCode,
+          rejectionReason: null,
+          correctionNotes: null,
+          notes: dto.remarks?.trim() || app.notes,
+          reviewedByUserId: session.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      await tx.masterApprovalHistory.create({
+        data: {
+          organisationId: orgId,
+          authorisationId: authId,
+          previousStatus: app.status,
+          newStatus: 'APPROVED',
+          actionByUserId: session.userId,
+          remarks: dto.remarks?.trim() || 'Application approved by Grand Master',
+        },
+      });
+
+      await this.createMasterNotificationAndOutbox(
+        tx,
+        orgId,
+        dojoId,
+        app.userId,
+        'Dojo Master Application Approved',
+        `Congratulations ${app.user.fullName}! Your Dojo Master application (${masterCode}) is approved.`,
+        'MASTER_APPROVAL',
+        authId,
+      );
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          dojoId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'MASTER_APPLICATION_APPROVED',
+          entityType: 'MASTER_AUTHORISATION',
+          entityId: authId,
+          metadata: { masterCode, dojoId, previousStatus: app.status },
+        },
+      });
+
+      return { id: updated.id, status: updated.status, masterCode, dojoId };
+    });
+  }
+
+  async rejectMasterApplication(
+    session: AuthUserSession,
+    authId: string,
+    dto: RejectMasterApplicationDto,
+  ) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const app = await tx.masterAuthorisation.findFirst({
+        where: { id: authId, organisationId: orgId },
+        include: { user: true },
+      });
+      if (!app) throw new NotFoundException('Master application not found');
+
+      await tx.userRoleAssignment.updateMany({
+        where: { userId: app.userId, organisationId: orgId, role: { code: RoleCode.MASTER } },
+        data: { isActive: false, revokedAt: new Date() },
+      });
+
+      const updated = await tx.masterAuthorisation.update({
+        where: { id: authId },
+        data: {
+          status: 'REJECTED',
+          rejectionReason: dto.reason.trim(),
+          reviewedByUserId: session.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      await tx.masterApprovalHistory.create({
+        data: {
+          organisationId: orgId,
+          authorisationId: authId,
+          previousStatus: app.status,
+          newStatus: 'REJECTED',
+          actionByUserId: session.userId,
+          remarks: dto.reason.trim(),
+        },
+      });
+
+      await this.createMasterNotificationAndOutbox(
+        tx,
+        orgId,
+        null,
+        app.userId,
+        'Dojo Master Application Rejected',
+        `Your Dojo Master application was rejected. Reason: ${dto.reason.trim()}`,
+        'MASTER_REJECTION',
+        authId,
+      );
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'MASTER_APPLICATION_REJECTED',
+          entityType: 'MASTER_AUTHORISATION',
+          entityId: authId,
+          metadata: { reason: dto.reason.trim(), previousStatus: app.status },
+        },
+      });
+
+      return { id: updated.id, status: updated.status };
+    });
+  }
+
+  async requestMasterApplicationCorrection(
+    session: AuthUserSession,
+    authId: string,
+    dto: RequestCorrectionMasterApplicationDto,
+  ) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const app = await tx.masterAuthorisation.findFirst({
+        where: { id: authId, organisationId: orgId },
+        include: { user: true },
+      });
+      if (!app) throw new NotFoundException('Master application not found');
+
+      const updated = await tx.masterAuthorisation.update({
+        where: { id: authId },
+        data: {
+          status: 'ACTION_REQUIRED',
+          correctionNotes: dto.comments.trim(),
+          reviewedByUserId: session.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      await tx.masterApprovalHistory.create({
+        data: {
+          organisationId: orgId,
+          authorisationId: authId,
+          previousStatus: app.status,
+          newStatus: 'ACTION_REQUIRED',
+          actionByUserId: session.userId,
+          remarks: dto.comments.trim(),
+        },
+      });
+
+      await this.createMasterNotificationAndOutbox(
+        tx,
+        orgId,
+        null,
+        app.userId,
+        'Correction Required on Master Application',
+        `Grand Master requested corrections: ${dto.comments.trim()}`,
+        'MASTER_CORRECTION_REQUIRED',
+        authId,
+      );
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'MASTER_APPLICATION_CORRECTION_REQUESTED',
+          entityType: 'MASTER_AUTHORISATION',
+          entityId: authId,
+          metadata: { comments: dto.comments.trim() },
+        },
+      });
+
+      return { id: updated.id, status: updated.status };
+    });
+  }
+
+  async suspendApprovedMaster(
+    session: AuthUserSession,
+    authId: string,
+    dto: SuspendOrReactivateMasterDto,
+  ) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const app = await tx.masterAuthorisation.findFirst({
+        where: { id: authId, organisationId: orgId },
+        include: { user: true },
+      });
+      if (!app) throw new NotFoundException('Master record not found');
+
+      await tx.profile.update({
+        where: { id: app.userId },
+        data: { isActive: false },
+      });
+
+      await tx.userRoleAssignment.updateMany({
+        where: { userId: app.userId, organisationId: orgId, role: { code: RoleCode.MASTER } },
+        data: { isActive: false, revokedAt: new Date() },
+      });
+
+      const updated = await tx.masterAuthorisation.update({
+        where: { id: authId },
+        data: {
+          status: 'SUSPENDED',
+          notes: dto.remarks?.trim() || app.notes,
+          reviewedByUserId: session.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      await tx.masterApprovalHistory.create({
+        data: {
+          organisationId: orgId,
+          authorisationId: authId,
+          previousStatus: app.status,
+          newStatus: 'SUSPENDED',
+          actionByUserId: session.userId,
+          remarks: dto.remarks?.trim() || 'Master account suspended by Grand Master',
+        },
+      });
+
+      await this.createMasterNotificationAndOutbox(
+        tx,
+        orgId,
+        null,
+        app.userId,
+        'Master Account Suspended',
+        `Your Dojo Master account has been suspended.${dto.remarks ? ` Reason: ${dto.remarks.trim()}` : ''}`,
+        'MASTER_SUSPENDED',
+        authId,
+      );
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'MASTER_ACCOUNT_SUSPENDED',
+          entityType: 'MASTER_AUTHORISATION',
+          entityId: authId,
+          metadata: { userId: app.userId, remarks: dto.remarks ?? null },
+        },
+      });
+
+      return { id: updated.id, status: updated.status, accountActive: false };
+    });
+  }
+
+  async reactivateApprovedMaster(
+    session: AuthUserSession,
+    authId: string,
+    dto: SuspendOrReactivateMasterDto,
+  ) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const app = await tx.masterAuthorisation.findFirst({
+        where: { id: authId, organisationId: orgId },
+        include: { user: true },
+      });
+      if (!app) throw new NotFoundException('Master record not found');
+
+      await tx.profile.update({
+        where: { id: app.userId },
+        data: { isActive: true },
+      });
+
+      await tx.userRoleAssignment.updateMany({
+        where: { userId: app.userId, organisationId: orgId, role: { code: RoleCode.MASTER } },
+        data: { isActive: true, revokedAt: null },
+      });
+
+      const updated = await tx.masterAuthorisation.update({
+        where: { id: authId },
+        data: {
+          status: 'APPROVED',
+          notes: dto.remarks?.trim() || app.notes,
+          reviewedByUserId: session.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      await tx.masterApprovalHistory.create({
+        data: {
+          organisationId: orgId,
+          authorisationId: authId,
+          previousStatus: app.status,
+          newStatus: 'APPROVED',
+          actionByUserId: session.userId,
+          remarks: dto.remarks?.trim() || 'Master account reactivated by Grand Master',
+        },
+      });
+
+      await this.createMasterNotificationAndOutbox(
+        tx,
+        orgId,
+        null,
+        app.userId,
+        'Master Account Reactivated',
+        'Your Dojo Master account has been reactivated by the Grand Master.',
+        'MASTER_REACTIVATED',
+        authId,
+      );
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'MASTER_ACCOUNT_REACTIVATED',
+          entityType: 'MASTER_AUTHORISATION',
+          entityId: authId,
+          metadata: { userId: app.userId, remarks: dto.remarks ?? null },
+        },
+      });
+
+      return { id: updated.id, status: updated.status, accountActive: true };
+    });
+  }
+
+  async editApprovedMaster(
+    session: AuthUserSession,
+    authId: string,
+    dto: EditApprovedMasterDto,
+  ) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const app = await tx.masterAuthorisation.findFirst({
+        where: { id: authId, organisationId: orgId },
+      });
+      if (!app) throw new NotFoundException('Master record not found');
+
+      if (dto.fullName !== undefined || dto.phone !== undefined) {
+        await tx.profile.update({
+          where: { id: app.userId },
+          data: {
+            ...(dto.fullName !== undefined ? { fullName: dto.fullName.trim() } : {}),
+            ...(dto.phone !== undefined ? { phone: dto.phone.trim() } : {}),
+          },
+        });
+      }
+
+      const updated = await tx.masterAuthorisation.update({
+        where: { id: authId },
+        data: {
+          ...(dto.qualification !== undefined ? { qualification: dto.qualification } : {}),
+          ...(dto.experienceYears !== undefined ? { experienceYears: dto.experienceYears } : {}),
+          ...(dto.categoryName !== undefined ? { categoryName: dto.categoryName } : {}),
+          ...(dto.styleName !== undefined ? { styleName: dto.styleName } : {}),
+          ...(dto.dojoName !== undefined ? { dojoName: dto.dojoName } : {}),
+          ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          organisationId: orgId,
+          actorUserId: session.userId,
+          actorRole: PortalRole.GRAND_MASTER,
+          action: 'APPROVED_MASTER_EDITED',
+          entityType: 'MASTER_AUTHORISATION',
+          entityId: authId,
+          metadata: { updatedFields: Object.keys(dto) },
+        },
+      });
+
+      return updated;
     });
   }
 }

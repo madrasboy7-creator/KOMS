@@ -349,12 +349,15 @@ data class GmAnnouncementTargetDojoDto(
 data class GmAnnouncementDto(
     val id: String,
     val title: String,
+    val shortDescription: String? = null,
     val body: String,
+    val coverImageUrl: String? = null,
     val category: String? = null,
     val status: String = "PUBLISHED",
     val isPublic: Boolean = false,
     val publishedByName: String? = null,
     val publishedAt: String,
+    val scheduledAt: String? = null,
     val expiresAt: String? = null,
     val createdAt: String? = null,
     val targetRoles: List<String> = emptyList(),
@@ -365,22 +368,28 @@ data class GmAnnouncementDto(
 @Serializable
 data class CreateGmAnnouncementRequestDto(
     val title: String,
+    val shortDescription: String? = null,
     val body: String,
+    val coverImageUrl: String? = null,
     val category: String? = "GENERAL",
     val status: String = "PUBLISHED",
     val isPublic: Boolean = false,
     val targetRoles: List<String> = emptyList(),
     val targetDojoIds: List<String> = emptyList(),
+    val scheduledAt: String? = null,
     val expiresAt: String? = null,
 )
 
 @Serializable
 data class UpdateGmAnnouncementRequestDto(
     val title: String? = null,
+    val shortDescription: String? = null,
     val body: String? = null,
+    val coverImageUrl: String? = null,
     val category: String? = null,
     val status: String? = null,
     val isPublic: Boolean? = null,
+    val scheduledAt: String? = null,
     val expiresAt: String? = null,
 )
 

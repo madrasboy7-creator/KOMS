@@ -2,6 +2,7 @@ package com.koms.app.core.network
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class CmsSectionDto(
@@ -54,7 +55,7 @@ data class CmsPageDetailDto(
 data class SaveCmsDraftRequestDto(
     val title: String,
     val subtitle: String? = null,
-    val draftConfig: Map<String, String> = emptyMap(),
+    val draftConfig: Map<String, JsonElement> = emptyMap(),
     val sections: List<CmsSectionInputRequestDto> = emptyList(),
 )
 
@@ -65,7 +66,27 @@ data class CmsSectionInputRequestDto(
     val title: String? = null,
     val sortOrder: Int = 0,
     val isVisible: Boolean = true,
-    val config: Map<String, String> = emptyMap(),
+    val config: Map<String, JsonElement> = emptyMap(),
+)
+
+@Serializable
+data class GmCmsSummaryDto(
+    val publishedPages: Int = 0,
+    val draftPages: Int = 0,
+    val publishedSections: Int = 0,
+    val draftSections: Int = 0,
+    val activeAnnouncements: Int = 0,
+    val upcomingEvents: Int = 0,
+    val lastUpdated: String? = null,
+    val lastPublishedAt: String? = null,
+    val lastPublishedBy: String? = null,
+)
+
+@Serializable
+data class GmUnpublishCmsResponseDto(
+    val pageKey: String,
+    val status: String,
+    val cacheInvalidated: Boolean = true,
 )
 
 @Serializable
@@ -105,7 +126,49 @@ data class GmMediaItemDto(
     val byteSize: Long = 0,
     val visibility: String = "PUBLIC",
     val dojoId: String? = null,
+    val publicUrl: String? = null,
     val createdAt: String,
+)
+
+@Serializable
+data class MediaPreviewUrlDto(
+    val mediaId: String,
+    val previewUrl: String? = null,
+    val visibility: String = "PUBLIC",
+)
+
+@Serializable
+data class ReplaceMediaRequestDto(
+    val objectPath: String,
+    val mimeType: String,
+    val byteSize: Int,
+)
+
+@Serializable
+data class MediaSignedUploadRequestDto(
+    val bucketName: String,
+    val objectPath: String,
+    val mimeType: String,
+    val byteSize: Int,
+    val visibility: String = "PUBLIC",
+    val dojoId: String? = null,
+)
+
+@Serializable
+data class MediaSignedUploadResponseDto(
+    val mediaId: String,
+    val bucketName: String,
+    val objectPath: String,
+    val visibility: String,
+    val signedUploadUrl: String? = null,
+    val publicUrl: String? = null,
+    val storageConfigured: Boolean = false,
+)
+
+@Serializable
+data class DeleteResultDto(
+    val deleted: Boolean = false,
+    val archived: Boolean = false,
 )
 
 @Serializable
@@ -135,6 +198,10 @@ data class GmEventItemDto(
     val endsAt: String,
     val isPublic: Boolean = true,
     val maxParticipants: Int? = null,
+    val bannerUrl: String? = null,
+    val registrationInfo: String? = null,
+    val contactInfo: String? = null,
+    val status: String = "PUBLISHED",
 )
 
 @Serializable
@@ -159,8 +226,27 @@ data class CreateGmEventRequestDto(
     val startsAt: String,
     val endsAt: String,
     val isPublic: Boolean = true,
+    val bannerUrl: String? = null,
+    val registrationInfo: String? = null,
+    val contactInfo: String? = null,
+    val status: String = "PUBLISHED",
     val sendNotification: Boolean = false,
     val targetRoles: List<String> = emptyList(),
+)
+
+@Serializable
+data class UpdateGmEventRequestDto(
+    val title: String? = null,
+    val description: String? = null,
+    val location: String? = null,
+    val startsAt: String? = null,
+    val endsAt: String? = null,
+    val isPublic: Boolean? = null,
+    val bannerUrl: String? = null,
+    val registrationInfo: String? = null,
+    val contactInfo: String? = null,
+    val status: String? = null,
+    val sendNotification: Boolean = false,
 )
 
 @Serializable
@@ -356,4 +442,136 @@ data class ApproveGradingProgressionResponseDto(
     val passed: Boolean,
     val toBeltName: String,
     val studentName: String,
+)
+
+@Serializable
+data class GmCategoryDto(
+    val id: String,
+    val name: String,
+    val code: String,
+    val description: String? = null,
+    val imageUrl: String? = null,
+    val status: String = "PUBLISHED",
+    val displayOrder: Int = 0,
+    val stylesCount: Int = 0,
+    val dojosCount: Int = 0,
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class GmCategoriesListDto(
+    val items: List<GmCategoryDto> = emptyList(),
+)
+
+@Serializable
+data class CreateGmCategoryRequestDto(
+    val name: String,
+    val code: String? = null,
+    val description: String? = null,
+    val imageUrl: String? = null,
+    val status: String = "PUBLISHED",
+    val displayOrder: Int = 0,
+)
+
+@Serializable
+data class UpdateGmCategoryRequestDto(
+    val name: String? = null,
+    val description: String? = null,
+    val imageUrl: String? = null,
+    val status: String? = null,
+    val displayOrder: Int? = null,
+)
+
+@Serializable
+data class GmStyleDto(
+    val id: String,
+    val categoryId: String? = null,
+    val categoryName: String? = null,
+    val name: String,
+    val code: String,
+    val description: String? = null,
+    val imageUrl: String? = null,
+    val features: List<String> = emptyList(),
+    val status: String = "PUBLISHED",
+    val displayOrder: Int = 0,
+    val isActive: Boolean = true,
+    val beltRanksCount: Int = 0,
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class GmStylesListDto(
+    val items: List<GmStyleDto> = emptyList(),
+)
+
+@Serializable
+data class CreateGmStyleRequestDto(
+    val name: String,
+    val code: String? = null,
+    val categoryId: String? = null,
+    val description: String? = null,
+    val imageUrl: String? = null,
+    val features: List<String> = emptyList(),
+    val status: String = "PUBLISHED",
+    val displayOrder: Int = 0,
+)
+
+@Serializable
+data class UpdateGmStyleRequestDto(
+    val name: String? = null,
+    val categoryId: String? = null,
+    val description: String? = null,
+    val imageUrl: String? = null,
+    val features: List<String>? = null,
+    val status: String? = null,
+    val displayOrder: Int? = null,
+)
+
+@Serializable
+data class UpdatePublishStatusRequestDto(
+    val status: String,
+)
+
+@Serializable
+data class GmPublicDojoInfoDto(
+    val id: String,
+    val name: String,
+    val code: String,
+    val logoUrl: String? = null,
+    val coverImageUrl: String? = null,
+    val description: String? = null,
+    val categoryId: String? = null,
+    val categoryName: String? = null,
+    val styleNames: List<String> = emptyList(),
+    val area: String? = null,
+    val city: String? = null,
+    val state: String? = null,
+    val contactNumber: String? = null,
+    val email: String? = null,
+    val socialLinks: Map<String, String> = emptyMap(),
+    val isPublic: Boolean = true,
+    val isActive: Boolean = true,
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class GmPublicDojosListDto(
+    val items: List<GmPublicDojoInfoDto> = emptyList(),
+)
+
+@Serializable
+data class UpdateGmPublicDojoRequestDto(
+    val name: String? = null,
+    val logoUrl: String? = null,
+    val coverImageUrl: String? = null,
+    val description: String? = null,
+    val categoryId: String? = null,
+    val styleNames: List<String>? = null,
+    val area: String? = null,
+    val city: String? = null,
+    val state: String? = null,
+    val contactNumber: String? = null,
+    val email: String? = null,
+    val socialLinks: Map<String, String>? = null,
+    val isPublic: Boolean? = null,
 )

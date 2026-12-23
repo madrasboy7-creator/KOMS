@@ -44,7 +44,11 @@ describe('GrandMasterCmsService & Events/Tournaments', () => {
       publicContentPage: { findMany: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), update: jest.fn() },
       publicContentSection: { deleteMany: jest.fn(), createMany: jest.fn() },
       contentRevision: { create: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
-      mediaObject: { findMany: jest.fn(), create: jest.fn() },
+      mediaObject: { findMany: jest.fn(), create: jest.fn(), findFirst: jest.fn(), update: jest.fn(), delete: jest.fn() },
+      publicCategory: { findMany: jest.fn(), findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+      karateStyle: { findMany: jest.fn(), findUnique: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+      achievement: { count: jest.fn().mockResolvedValue(0) },
+      certificate: { count: jest.fn().mockResolvedValue(0) },
       notification: { create: jest.fn().mockResolvedValue({ id: 'n-1' }) },
       notificationOutbox: { create: jest.fn() },
       event: { findMany: jest.fn(), create: jest.fn(), findFirst: jest.fn(), update: jest.fn() },
@@ -200,5 +204,26 @@ describe('GrandMasterCmsService & Events/Tournaments', () => {
     });
     expect(mockTx.notificationOutbox.create).toHaveBeenCalledTimes(1);
     expect(mockTx.auditLog.create).toHaveBeenCalled();
+  });
+
+  it('prevents deleting a category referenced by active dojos unless forced', async () => {
+    mockTx.publicCategory.findFirst.mockResolvedValue({
+      id: 'cat-1',
+      name: 'Traditional Karate',
+      _count: { styles: 1, dojos: 2 },
+    });
+
+    await expect(service.deleteCategory(gmSession, 'cat-1', false)).rejects.toThrow(ConflictException);
+    const forced = await service.deleteCategory(gmSession, 'cat-1', true);
+    expect(forced.deleted).toBe(true);
+  });
+
+  it('unpublishes a CMS page back to DRAFT and records audit log', async () => {
+    mockTx.publicContentPage.findUnique.mockResolvedValue({ id: 'page-home', pageKey: 'home', status: 'PUBLISHED' });
+    mockTx.publicContentPage.update.mockResolvedValue({ id: 'page-home', status: 'DRAFT' });
+
+    const res = await service.unpublishCmsPage(gmSession, 'home');
+    expect(res.status).toBe('DRAFT');
+    expect(res.cacheInvalidated).toBe(true);
   });
 });

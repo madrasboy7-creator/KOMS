@@ -111,8 +111,10 @@ model Organisation {
   notifications      Notification[]
   notificationOutbox NotificationOutbox[]
   publicContentPages PublicContentPage[]
+  publicCategories   PublicCategory[]
   masterAuthorisations MasterAuthorisation[]
   dojoApplications   DojoApplication[]
+  masterApprovalHistory MasterApprovalHistory[]
 
   @@map("organisations")
 }
@@ -134,8 +136,14 @@ model Dojo {
   longitude        Float?
   contactNumber    String?  @map("contact_number") @db.VarChar(30)
   email            String?  @db.VarChar(255)
-  coverImageUrl    String?  @map("cover_image_url") @db.Text
-  trainingInfo     String?  @map("training_info") @db.Text
+  coverImageUrl    String?   @map("cover_image_url") @db.Text
+  logoUrl          String?   @map("logo_url") @db.Text
+  description      String?   @db.Text
+  categoryId       String?   @map("category_id") @db.Uuid
+  styleNames       Json      @default("[]") @map("style_names")
+  socialLinks      Json      @default("{}") @map("social_links")
+  isPublic         Boolean   @default(true) @map("is_public")
+  trainingInfo     String?   @map("training_info") @db.Text
   entryFeeInr      Decimal?  @map("entry_fee_inr") @db.Decimal(12, 2)
   monthlyFeeInr    Decimal?  @map("monthly_fee_inr") @db.Decimal(12, 2)
   approvalStatus   String    @default("APPROVED") @map("approval_status") @db.VarChar(32)
@@ -149,6 +157,7 @@ model Dojo {
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   organisation          Organisation           @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  category              PublicCategory?        @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   settings              DojoSetting?
   roleAssignments       UserRoleAssignment[]
   seniorGrants          SeniorPermissionGrant[]
@@ -250,6 +259,8 @@ model Profile {
   masterAuthorisationsReviewed MasterAuthorisation[]  @relation("MasterAuthReviewer")
   dojoApplicationsSubmitted   DojoApplication[]       @relation("DojoAppApplicant")
   dojoApplicationsReviewed    DojoApplication[]       @relation("DojoAppReviewer")
+  publicCategoriesCreated     PublicCategory[]        @relation("PublicCategoryCreator")
+  masterApprovalActions       MasterApprovalHistory[] @relation("MasterApprovalActor")
 
   @@map("profiles")
 }
@@ -454,22 +465,53 @@ model MembershipHistory {
 // KARATE MODULE
 // ============================================================================
 
+model PublicCategory {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId  String   @map("organisation_id") @db.Uuid
+  name            String   @db.VarChar(120)
+  code            String   @db.VarChar(40)
+  description     String?  @db.Text
+  imageUrl        String?  @map("image_url") @db.Text
+  status          String   @default("PUBLISHED") @db.VarChar(32)
+  displayOrder    Int      @default(0) @map("display_order")
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation Organisation  @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  createdBy    Profile?      @relation("PublicCategoryCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  styles       KarateStyle[]
+  dojos        Dojo[]
+
+  @@unique([organisationId, code])
+  @@index([organisationId, status, displayOrder])
+  @@map("public_categories")
+}
+
 model KarateStyle {
-  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  organisationId String   @map("organisation_id") @db.Uuid
-  name           String   @db.VarChar(120)
-  code           String   @db.VarChar(40)
-  description    String?  @db.Text
-  isActive       Boolean  @default(true) @map("is_active")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId  String   @map("organisation_id") @db.Uuid
+  categoryId      String?  @map("category_id") @db.Uuid
+  name            String   @db.VarChar(120)
+  code            String   @db.VarChar(40)
+  description     String?  @db.Text
+  imageUrl        String?  @map("image_url") @db.Text
+  features        Json     @default("[]")
+  status          String   @default("PUBLISHED") @db.VarChar(32)
+  displayOrder    Int      @default(0) @map("display_order")
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   organisation    Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  category        PublicCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   beltRanks       BeltRank[]
   gradingPolicies GradingPolicy[]
 
   @@unique([organisationId, code])
   @@index([organisationId])
+  @@index([categoryId])
   @@map("karate_styles")
 }
 
@@ -714,9 +756,13 @@ model Event {
   location        String?  @db.VarChar(255)
   startsAt        DateTime @map("starts_at") @db.Timestamptz(6)
   endsAt          DateTime @map("ends_at") @db.Timestamptz(6)
-  isPublic        Boolean  @default(false) @map("is_public")
-  maxParticipants Int?     @map("max_participants")
-  createdByUserId String   @map("created_by_user_id") @db.Uuid
+  isPublic         Boolean  @default(false) @map("is_public")
+  maxParticipants  Int?     @map("max_participants")
+  bannerUrl        String?  @map("banner_url") @db.Text
+  registrationInfo String?  @map("registration_info") @db.Text
+  contactInfo      String?  @map("contact_info") @db.Text
+  status           String   @default("PUBLISHED") @db.VarChar(32)
+  createdByUserId  String   @map("created_by_user_id") @db.Uuid
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -970,12 +1016,15 @@ model Announcement {
   organisationId    String    @map("organisation_id") @db.Uuid
   dojoId            String?   @map("dojo_id") @db.Uuid
   title             String    @db.VarChar(200)
+  shortDescription  String?   @map("short_description") @db.VarChar(300)
   body              String    @db.Text
+  coverImageUrl     String?   @map("cover_image_url") @db.Text
   category          String?   @db.VarChar(60)
   status            String    @default("PUBLISHED") @db.VarChar(32)
   isPublic          Boolean   @default(false) @map("is_public")
   publishedByUserId String    @map("published_by_user_id") @db.Uuid
   publishedAt       DateTime  @default(now()) @map("published_at") @db.Timestamptz(6)
+  scheduledAt       DateTime? @map("scheduled_at") @db.Timestamptz(6)
   expiresAt         DateTime? @map("expires_at") @db.Timestamptz(6)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1234,6 +1283,7 @@ model MasterAuthorisation {
   organisationId   String    @map("organisation_id") @db.Uuid
   userId           String    @map("user_id") @db.Uuid
   masterCode       String?   @map("master_code") @db.VarChar(40)
+  applicationCode  String?   @map("application_code") @db.VarChar(40)
   status           String    @default("PENDING") @db.VarChar(32)
   qualification    String?   @db.Text
   experienceYears  Int?      @map("experience_years")
@@ -1242,20 +1292,54 @@ model MasterAuthorisation {
   age              Int?
   professionalWork String?   @map("professional_work") @db.VarChar(200)
   profileImageUrl  String?   @map("profile_image_url") @db.Text
+  address          String?   @db.Text
+  categoryId       String?   @map("category_id") @db.Uuid
+  categoryName     String?   @map("category_name") @db.VarChar(120)
+  styleId          String?   @map("style_id") @db.Uuid
+  styleName        String?   @map("style_name") @db.VarChar(120)
+  dojoName         String?   @map("dojo_name") @db.VarChar(200)
+  dojoLogoUrl      String?   @map("dojo_logo_url") @db.Text
+  dojoAddress      String?   @map("dojo_address") @db.Text
+  dojoDescription  String?   @map("dojo_description") @db.Text
+  supportingDocs   Json      @default("[]") @map("supporting_docs")
+  emailVerified    Boolean   @default(false) @map("email_verified")
+  phoneVerified    Boolean   @default(false) @map("phone_verified")
+  rejectionReason  String?   @map("rejection_reason") @db.Text
+  correctionNotes  String?   @map("correction_notes") @db.Text
   notes            String?   @db.Text
   reviewedByUserId String?   @map("reviewed_by_user_id") @db.Uuid
   reviewedAt       DateTime? @map("reviewed_at") @db.Timestamptz(6)
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organisation     Organisation      @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  user             Profile           @relation("MasterAuthUser", fields: [userId], references: [id], onDelete: Restrict)
-  reviewedBy       Profile?          @relation("MasterAuthReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  organisation     Organisation            @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user             Profile                 @relation("MasterAuthUser", fields: [userId], references: [id], onDelete: Restrict)
+  reviewedBy       Profile?                @relation("MasterAuthReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
   dojoApplications DojoApplication[]
+  approvalHistory  MasterApprovalHistory[]
 
   @@unique([organisationId, userId])
   @@index([organisationId, status])
   @@map("master_authorisations")
+}
+
+model MasterApprovalHistory {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId    String   @map("organisation_id") @db.Uuid
+  authorisationId   String   @map("authorisation_id") @db.Uuid
+  dojoApplicationId String?  @map("dojo_application_id") @db.Uuid
+  previousStatus    String?  @map("previous_status") @db.VarChar(32)
+  newStatus         String   @map("new_status") @db.VarChar(32)
+  actionByUserId    String?  @map("action_by_user_id") @db.Uuid
+  actionDate        DateTime @default(now()) @map("action_date") @db.Timestamptz(6)
+  remarks           String?  @db.Text
+
+  organisation  Organisation        @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  authorisation MasterAuthorisation @relation(fields: [authorisationId], references: [id], onDelete: Cascade)
+  actionBy      Profile?            @relation("MasterApprovalActor", fields: [actionByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId, authorisationId])
+  @@map("master_approval_history")
 }
 
 model DojoApplication {

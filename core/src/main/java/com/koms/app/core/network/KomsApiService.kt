@@ -2,6 +2,7 @@ package com.koms.app.core.network
 
 import kotlinx.serialization.Serializable
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Headers
 import retrofit2.http.PATCH
@@ -772,6 +773,11 @@ interface KomsApiService {
         @Body request: UpdateGmAnnouncementRequestDto,
     ): GmAnnouncementDto
 
+    @DELETE("grand-master/announcements/{announcementId}")
+    suspend fun deleteGrandMasterAnnouncement(
+        @Path("announcementId") announcementId: String,
+    ): DeleteResultDto
+
     @GET("grand-master/analytics/overview")
     suspend fun getGrandMasterAnalyticsOverview(
         @Query("dojoId") dojoId: String? = null,
@@ -818,6 +824,9 @@ interface KomsApiService {
     @GET("public/cms")
     suspend fun getPublicPublishedCms(): PublicPublishedCmsResponseDto
 
+    @GET("grand-master/cms/summary")
+    suspend fun getGmCmsSummary(): GmCmsSummaryDto
+
     @GET("grand-master/cms/pages")
     suspend fun getGmCmsPages(): CmsPagesListDto
 
@@ -836,6 +845,11 @@ interface KomsApiService {
         @Body request: PublishCmsPageRequestDto,
     ): PublishCmsPageResponseDto
 
+    @POST("grand-master/cms/pages/{pageKey}/unpublish")
+    suspend fun unpublishGmCmsPage(
+        @Path("pageKey") pageKey: String,
+    ): GmUnpublishCmsResponseDto
+
     @POST("grand-master/cms/pages/{pageKey}/archive")
     suspend fun archiveGmCmsPage(@Path("pageKey") pageKey: String): LogoutResponseDto
 
@@ -848,17 +862,102 @@ interface KomsApiService {
         @Path("revisionId") revisionId: String,
     ): LogoutResponseDto
 
+    @POST("media/signed-upload")
+    suspend fun createMediaSignedUpload(
+        @Body request: MediaSignedUploadRequestDto,
+    ): MediaSignedUploadResponseDto
+
     @GET("grand-master/media")
     suspend fun getGmMedia(): GmMediaListDto
 
     @POST("grand-master/media")
     suspend fun registerGmMedia(@Body request: RegisterGmMediaRequestDto): GmMediaItemDto
 
+    @GET("grand-master/media/{mediaId}/preview-url")
+    suspend fun getGmMediaPreviewUrl(@Path("mediaId") mediaId: String): MediaPreviewUrlDto
+
+    @PUT("grand-master/media/{mediaId}/replace")
+    suspend fun replaceGmMedia(
+        @Path("mediaId") mediaId: String,
+        @Body request: ReplaceMediaRequestDto,
+    ): GmMediaItemDto
+
+    @DELETE("grand-master/media/{mediaId}")
+    suspend fun deleteGmMedia(@Path("mediaId") mediaId: String): DeleteResultDto
+
+    // --- Categories, Styles & Public Dojo Info ---
+
+    @GET("grand-master/categories")
+    suspend fun getGmCategories(): GmCategoriesListDto
+
+    @POST("grand-master/categories")
+    suspend fun createGmCategory(@Body request: CreateGmCategoryRequestDto): GmCategoryDto
+
+    @PATCH("grand-master/categories/{categoryId}")
+    suspend fun updateGmCategory(
+        @Path("categoryId") categoryId: String,
+        @Body request: UpdateGmCategoryRequestDto,
+    ): GmCategoryDto
+
+    @PATCH("grand-master/categories/{categoryId}/status")
+    suspend fun updateGmCategoryStatus(
+        @Path("categoryId") categoryId: String,
+        @Body request: UpdatePublishStatusRequestDto,
+    ): GmCategoryDto
+
+    @DELETE("grand-master/categories/{categoryId}")
+    suspend fun deleteGmCategory(
+        @Path("categoryId") categoryId: String,
+        @Query("force") force: Boolean = false,
+    ): DeleteResultDto
+
+    @GET("grand-master/styles")
+    suspend fun getGmStyles(): GmStylesListDto
+
+    @POST("grand-master/styles")
+    suspend fun createGmStyle(@Body request: CreateGmStyleRequestDto): GmStyleDto
+
+    @PATCH("grand-master/styles/{styleId}")
+    suspend fun updateGmStyle(
+        @Path("styleId") styleId: String,
+        @Body request: UpdateGmStyleRequestDto,
+    ): GmStyleDto
+
+    @PATCH("grand-master/styles/{styleId}/status")
+    suspend fun updateGmStyleStatus(
+        @Path("styleId") styleId: String,
+        @Body request: UpdatePublishStatusRequestDto,
+    ): GmStyleDto
+
+    @DELETE("grand-master/styles/{styleId}")
+    suspend fun deleteGmStyle(
+        @Path("styleId") styleId: String,
+        @Query("force") force: Boolean = false,
+    ): DeleteResultDto
+
+    @GET("grand-master/public-dojos")
+    suspend fun getGmPublicDojos(): GmPublicDojosListDto
+
+    @PATCH("grand-master/public-dojos/{dojoId}")
+    suspend fun updateGmPublicDojo(
+        @Path("dojoId") dojoId: String,
+        @Body request: UpdateGmPublicDojoRequestDto,
+    ): GmPublicDojoInfoDto
+
     @GET("grand-master/events")
     suspend fun getGmEvents(): GmEventsListDto
 
     @POST("grand-master/events")
     suspend fun createGmEvent(@Body request: CreateGmEventRequestDto): GmEventCreatedDto
+
+    @PATCH("grand-master/events/{eventId}")
+    suspend fun updateGmEvent(
+        @Path("eventId") eventId: String,
+        @Body request: UpdateGmEventRequestDto,
+    ): GmEventItemDto
+
+    @DELETE("grand-master/events/{eventId}")
+    suspend fun deleteGmEvent(@Path("eventId") eventId: String): DeleteResultDto
 
     @GET("grand-master/tournaments")
     suspend fun getGmTournaments(): GmTournamentsListDto
@@ -967,4 +1066,53 @@ interface KomsApiService {
     suspend fun onboardGmMasterAndDojo(
         @Body request: OnboardingMasterDojoRequestDto,
     ): OnboardingMasterDojoResponseDto
+
+    // --- DOJO MASTER APPROVALS & APPROVED MASTERS MANAGEMENT ---
+
+    @GET("grand-master/master-applications")
+    suspend fun getGmMasterApplications(
+        @Query("status") status: String = "ALL",
+        @Query("q") query: String? = null,
+    ): GmMasterApplicationsListDto
+
+    @GET("grand-master/master-applications/{authId}")
+    suspend fun getGmMasterApplicationDetail(
+        @Path("authId") authId: String,
+    ): GmMasterApplicationDetailDto
+
+    @POST("grand-master/master-applications/{authId}/approve")
+    suspend fun approveGmMasterApplication(
+        @Path("authId") authId: String,
+        @Body request: ApproveMasterAppRequestDto,
+    ): MasterApplicationDecisionResponseDto
+
+    @POST("grand-master/master-applications/{authId}/reject")
+    suspend fun rejectGmMasterApplication(
+        @Path("authId") authId: String,
+        @Body request: RejectMasterAppRequestDto,
+    ): MasterApplicationDecisionResponseDto
+
+    @POST("grand-master/master-applications/{authId}/request-correction")
+    suspend fun requestCorrectionGmMasterApplication(
+        @Path("authId") authId: String,
+        @Body request: RequestCorrectionMasterAppRequestDto,
+    ): MasterApplicationDecisionResponseDto
+
+    @POST("grand-master/master-applications/{authId}/suspend")
+    suspend fun suspendGmMaster(
+        @Path("authId") authId: String,
+        @Body request: SuspendOrReactivateMasterRequestDto,
+    ): MasterApplicationDecisionResponseDto
+
+    @POST("grand-master/master-applications/{authId}/reactivate")
+    suspend fun reactivateGmMaster(
+        @Path("authId") authId: String,
+        @Body request: SuspendOrReactivateMasterRequestDto,
+    ): MasterApplicationDecisionResponseDto
+
+    @PATCH("grand-master/master-applications/{authId}/edit")
+    suspend fun editGmApprovedMaster(
+        @Path("authId") authId: String,
+        @Body request: EditApprovedMasterRequestDto,
+    ): GmMasterApplicationItemDto
 }

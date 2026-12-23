@@ -6,15 +6,19 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma, RoleCode } from '@prisma/client';
+import * as crypto from 'node:crypto';
 import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
 import {
+  CreatePublicMasterApplicationDto,
   CreatePublicStudentApplicationDto,
   CreateTransferRequestDto,
   DojoQueryDto,
+  MasterApplicationAcknowledgement,
   PaginatedResponse,
   PublicAnnouncementItem,
+  PublicCategorySummary,
   PublicDojoDetail,
   PublicDojoMasterSummary,
   PublicDojoSummary,
@@ -59,6 +63,7 @@ export class PublicService {
         tx.dojo.findMany({
           where: {
             isActive: true,
+            isPublic: true,
             approvalStatus: { in: ['APPROVED', 'PENDING'] },
             organisation: { isActive: true },
           },
@@ -89,7 +94,7 @@ export class PublicService {
           take: 10,
         }),
         tx.event.findMany({
-          where: { isPublic: true, endsAt: { gte: now } },
+          where: { isPublic: true, status: 'PUBLISHED', endsAt: { gte: now } },
           include: { dojo: { select: { name: true } } },
           orderBy: { startsAt: 'asc' },
           take: 5,
@@ -106,6 +111,8 @@ export class PublicService {
         tx.announcement.findMany({
           where: {
             isPublic: true,
+            status: 'PUBLISHED',
+            publishedAt: { lte: now },
             OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
           },
           include: { dojo: { select: { name: true } } },
@@ -146,21 +153,48 @@ export class PublicService {
         orderBy: { pageKey: 'asc' },
       });
       return {
-        pages: pages.map((p) => ({
-          pageKey: p.pageKey,
-          title: p.title,
-          subtitle: p.subtitle,
-          version: p.version,
-          config: p.publishedConfig ?? {},
-          publishedAt: p.publishedAt?.toISOString() ?? null,
-          sections: p.sections.map((s) => ({
-            sectionKey: s.sectionKey,
-            sectionType: s.sectionType,
-            title: s.title,
-            sortOrder: s.sortOrder,
-            config: s.config,
-          })),
-        })),
+        pages: pages.map((p) => {
+          // Always serve publishedConfig snapshot when present so uncommitted drafts never leak live.
+          const pub = (p.publishedConfig ?? {}) as {
+            title?: string;
+            subtitle?: string | null;
+            config?: Record<string, unknown>;
+            sections?: Array<{
+              sectionKey: string;
+              sectionType: string;
+              title?: string | null;
+              sortOrder: number;
+              isVisible?: boolean;
+              config: Record<string, unknown>;
+            }>;
+          };
+          const pubSections = Array.isArray(pub.sections)
+            ? pub.sections
+                .filter((s) => s.isVisible !== false)
+                .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+            : p.sections.map((s) => ({
+                sectionKey: s.sectionKey,
+                sectionType: s.sectionType,
+                title: s.title,
+                sortOrder: s.sortOrder,
+                config: s.config,
+              }));
+          return {
+            pageKey: p.pageKey,
+            title: pub.title ?? p.title,
+            subtitle: pub.subtitle !== undefined ? pub.subtitle : p.subtitle,
+            version: p.version,
+            config: pub.config ?? pub,
+            publishedAt: p.publishedAt?.toISOString() ?? null,
+            sections: pubSections.map((s) => ({
+              sectionKey: s.sectionKey,
+              sectionType: s.sectionType,
+              title: s.title ?? null,
+              sortOrder: s.sortOrder,
+              config: s.config,
+            })),
+          };
+        }),
       };
     });
   }
@@ -170,6 +204,7 @@ export class PublicService {
 
     const where: Prisma.DojoWhereInput = {
       isActive: true,
+      isPublic: true,
       approvalStatus: { in: ['APPROVED', 'PENDING'] },
       organisation: { isActive: true },
     };
@@ -666,12 +701,30 @@ export class PublicService {
     }
   }
 
+  async listCategories(): Promise<PublicCategorySummary[]> {
+    this.ensureDatabaseConfigured();
+    return this.prismaService.withIdentityContext({ portalRole: PortalRole.PUBLIC }, async (tx) => {
+      const cats = await tx.publicCategory.findMany({
+        where: { status: 'PUBLISHED', organisation: { isActive: true } },
+        orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
+      });
+      return cats.map((c) => ({
+        id: c.id,
+        name: c.name,
+        code: c.code,
+        description: c.description,
+        imageUrl: c.imageUrl,
+        displayOrder: c.displayOrder,
+      }));
+    });
+  }
+
   async listStyles(): Promise<PublicKarateStyleSummary[]> {
     this.ensureDatabaseConfigured();
     return this.prismaService.withIdentityContext({ portalRole: PortalRole.PUBLIC }, async (tx) => {
       const styles = await tx.karateStyle.findMany({
-        where: { isActive: true, organisation: { isActive: true } },
-        orderBy: { name: 'asc' },
+        where: { isActive: true, status: 'PUBLISHED', organisation: { isActive: true } },
+        orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
       });
       return styles.map(this.mapKarateStyle);
     });
@@ -683,6 +736,8 @@ export class PublicService {
     const skip = (query.page - 1) * query.limit;
     const where: Prisma.AnnouncementWhereInput = {
       isPublic: true,
+      status: 'PUBLISHED',
+      publishedAt: { lte: now },
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
     };
 
@@ -777,14 +832,24 @@ export class PublicService {
 
   private mapKarateStyle = (style: {
     id: string;
+    categoryId?: string | null;
     name: string;
     code: string;
     description: string | null;
+    imageUrl?: string | null;
+    features?: Prisma.JsonValue;
+    displayOrder?: number;
   }): PublicKarateStyleSummary => ({
     id: style.id,
+    categoryId: style.categoryId ?? null,
     name: style.name,
     code: style.code,
     description: style.description,
+    imageUrl: style.imageUrl ?? null,
+    features: Array.isArray(style.features)
+      ? style.features.filter((f): f is string => typeof f === 'string')
+      : [],
+    displayOrder: style.displayOrder ?? 0,
   });
 
   private haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -815,6 +880,11 @@ export class PublicService {
       latitude?: number | null;
       longitude?: number | null;
       coverImageUrl?: string | null;
+      logoUrl?: string | null;
+      description?: string | null;
+      categoryId?: string | null;
+      styleNames?: Prisma.JsonValue;
+      socialLinks?: Prisma.JsonValue;
       trainingInfo?: string | null;
       entryFeeInr?: Prisma.Decimal | number | null;
       monthlyFeeInr?: Prisma.Decimal | number | null;
@@ -853,6 +923,16 @@ export class PublicService {
       longitude: dojo.longitude ?? null,
       distanceKm,
       coverImageUrl: dojo.coverImageUrl ?? null,
+      logoUrl: dojo.logoUrl ?? null,
+      description: dojo.description ?? null,
+      categoryId: dojo.categoryId ?? null,
+      styleNames: Array.isArray(dojo.styleNames)
+        ? dojo.styleNames.filter((s): s is string => typeof s === 'string')
+        : [],
+      socialLinks:
+        dojo.socialLinks && typeof dojo.socialLinks === 'object' && !Array.isArray(dojo.socialLinks)
+          ? (dojo.socialLinks as Record<string, string>)
+          : {},
       trainingInfo: dojo.trainingInfo ?? null,
       entryFeeInr: dojo.entryFeeInr != null ? Number(dojo.entryFeeInr) : null,
       monthlyFeeInr: dojo.monthlyFeeInr != null ? Number(dojo.monthlyFeeInr) : null,
@@ -879,6 +959,9 @@ export class PublicService {
     startsAt: Date;
     endsAt: Date;
     maxParticipants: number | null;
+    bannerUrl?: string | null;
+    registrationInfo?: string | null;
+    contactInfo?: string | null;
   }): PublicEventItem {
     return {
       id: event.id,
@@ -892,6 +975,9 @@ export class PublicService {
       startsAt: event.startsAt.toISOString(),
       endsAt: event.endsAt.toISOString(),
       maxParticipants: event.maxParticipants,
+      bannerUrl: event.bannerUrl ?? null,
+      registrationInfo: event.registrationInfo ?? null,
+      contactInfo: event.contactInfo ?? null,
     };
   }
 
@@ -941,7 +1027,9 @@ export class PublicService {
     dojoId: string | null;
     dojo: { name: string } | null;
     title: string;
+    shortDescription?: string | null;
     body: string;
+    coverImageUrl?: string | null;
     publishedAt: Date;
     expiresAt: Date | null;
   }): PublicAnnouncementItem {
@@ -951,9 +1039,197 @@ export class PublicService {
       dojoId: announcement.dojoId,
       dojoName: announcement.dojo?.name ?? null,
       title: announcement.title,
+      shortDescription: announcement.shortDescription ?? null,
       body: announcement.body,
+      coverImageUrl: announcement.coverImageUrl ?? null,
       publishedAt: announcement.publishedAt.toISOString(),
       expiresAt: announcement.expiresAt ? announcement.expiresAt.toISOString() : null,
     };
+  }
+
+  async submitMasterApplication(
+    dto: CreatePublicMasterApplicationDto,
+  ): Promise<MasterApplicationAcknowledgement> {
+    this.ensureDatabaseConfigured();
+    const email = dto.email.trim().toLowerCase();
+    return this.prismaService.withIdentityContext({ portalRole: PortalRole.PUBLIC }, async (tx) => {
+      const org = await tx.organisation.findFirst({
+        where: { isActive: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (!org) {
+        throw new NotFoundException('Active organisation not configured');
+      }
+
+      const existingProfile = await tx.profile.findUnique({ where: { email } });
+      if (existingProfile) {
+        const existingAuth = await tx.masterAuthorisation.findUnique({
+          where: { organisationId_userId: { organisationId: org.id, userId: existingProfile.id } },
+        });
+        if (existingAuth) {
+          throw new ConflictException(
+            `A Master application (${existingAuth.applicationCode ?? existingAuth.id}) already exists with status ${existingAuth.status}.`,
+          );
+        }
+      }
+
+      const userId = existingProfile?.id ?? crypto.randomUUID();
+      if (!existingProfile) {
+        await tx.profile.create({
+          data: {
+            id: userId,
+            fullName: dto.fullName.trim(),
+            email,
+            phone: dto.phone.trim(),
+            avatarUrl: dto.profilePhotoUrl?.trim() || null,
+            mustChangePassword: true,
+            isActive: false, // Never active or privileged until Grand Master approves
+          },
+        });
+      }
+
+      const count = await tx.masterAuthorisation.count({ where: { organisationId: org.id } });
+      const applicationCode = `APP-MASTER-${String(count + 1).padStart(6, '0')}`;
+
+      const auth = await tx.masterAuthorisation.create({
+        data: {
+          organisationId: org.id,
+          userId,
+          applicationCode,
+          status: 'PENDING',
+          qualification: dto.qualification?.trim() || null,
+          experienceYears: dto.experienceYears ?? null,
+          profileImageUrl: dto.profilePhotoUrl?.trim() || null,
+          address: dto.address?.trim() || null,
+          categoryId: dto.categoryId ?? null,
+          categoryName: dto.categoryName?.trim() || null,
+          styleId: dto.styleId ?? null,
+          styleName: dto.styleName?.trim() || null,
+          dojoName: dto.dojoName.trim(),
+          dojoLogoUrl: dto.dojoLogoUrl?.trim() || null,
+          dojoAddress: dto.dojoAddress.trim(),
+          dojoDescription: dto.dojoDescription?.trim() || null,
+          supportingDocs: dto.supportingDocs ?? [],
+          emailVerified: false,
+          phoneVerified: false,
+        },
+      });
+
+      await tx.masterApprovalHistory.create({
+        data: {
+          organisationId: org.id,
+          authorisationId: auth.id,
+          previousStatus: null,
+          newStatus: 'PENDING',
+          remarks: 'New Dojo Master application submitted',
+        },
+      });
+
+      const gmAssignments = await tx.userRoleAssignment.findMany({
+        where: { organisationId: org.id, isActive: true, revokedAt: null, role: { code: RoleCode.GRAND_MASTER } },
+        select: { userId: true },
+      });
+      for (const gm of gmAssignments) {
+        const notif = await tx.notification.create({
+          data: {
+            organisationId: org.id,
+            recipientUserId: gm.userId,
+            title: 'New Dojo Master Application',
+            body: `${dto.fullName.trim()} applied for ${dto.dojoName.trim()} (${applicationCode}).`,
+            notificationType: 'MASTER_APPLICATION',
+            referenceType: 'MASTER_AUTHORISATION',
+            referenceId: auth.id,
+          },
+        });
+        await tx.notificationOutbox.create({
+          data: {
+            organisationId: org.id,
+            notificationId: notif.id,
+            status: 'PENDING',
+            payload: { title: notif.title, body: notif.body, authorisationId: auth.id },
+          },
+        });
+      }
+
+      return {
+        authorisationId: auth.id,
+        applicationCode,
+        applicantName: dto.fullName.trim(),
+        applicantEmail: email,
+        dojoName: dto.dojoName.trim(),
+        status: 'PENDING',
+        submittedAt: auth.createdAt.toISOString(),
+        message: 'Dojo Master application submitted as PENDING for Grand Master review.',
+      };
+    });
+  }
+
+  async resubmitMasterApplication(
+    applicationCode: string,
+    dto: CreatePublicMasterApplicationDto,
+  ): Promise<MasterApplicationAcknowledgement> {
+    this.ensureDatabaseConfigured();
+    return this.prismaService.withIdentityContext({ portalRole: PortalRole.PUBLIC }, async (tx) => {
+      const auth = await tx.masterAuthorisation.findFirst({
+        where: {
+          OR: [{ applicationCode }, { id: applicationCode }],
+        },
+        include: { user: true },
+      });
+      if (!auth) throw new NotFoundException('Master application not found');
+      if (auth.status !== 'ACTION_REQUIRED') {
+        throw new BadRequestException('Only applications with ACTION_REQUIRED status can be resubmitted');
+      }
+
+      await tx.profile.update({
+        where: { id: auth.userId },
+        data: {
+          fullName: dto.fullName.trim(),
+          phone: dto.phone.trim(),
+          avatarUrl: dto.profilePhotoUrl?.trim() || auth.user.avatarUrl,
+        },
+      });
+
+      const updated = await tx.masterAuthorisation.update({
+        where: { id: auth.id },
+        data: {
+          status: 'PENDING',
+          qualification: dto.qualification?.trim() || auth.qualification,
+          experienceYears: dto.experienceYears ?? auth.experienceYears,
+          profileImageUrl: dto.profilePhotoUrl?.trim() || auth.profileImageUrl,
+          address: dto.address?.trim() || auth.address,
+          categoryId: dto.categoryId ?? auth.categoryId,
+          categoryName: dto.categoryName?.trim() || auth.categoryName,
+          styleId: dto.styleId ?? auth.styleId,
+          styleName: dto.styleName?.trim() || auth.styleName,
+          dojoName: dto.dojoName.trim(),
+          dojoLogoUrl: dto.dojoLogoUrl?.trim() || auth.dojoLogoUrl,
+          dojoAddress: dto.dojoAddress.trim(),
+          dojoDescription: dto.dojoDescription?.trim() || auth.dojoDescription,
+          supportingDocs: dto.supportingDocs ?? (auth.supportingDocs as Prisma.InputJsonValue),
+        },
+      });
+
+      await tx.masterApprovalHistory.create({
+        data: {
+          organisationId: auth.organisationId,
+          authorisationId: auth.id,
+          previousStatus: 'ACTION_REQUIRED',
+          newStatus: 'PENDING',
+          remarks: 'Applicant updated and resubmitted application',
+        },
+      });
+
+      return {
+        authorisationId: updated.id,
+        applicationCode: updated.applicationCode ?? updated.id,
+        applicantName: dto.fullName.trim(),
+        applicantEmail: auth.user.email,
+        dojoName: dto.dojoName.trim(),
+        status: 'PENDING',
+        submittedAt: updated.updatedAt.toISOString(),
+        message: 'Application resubmitted as PENDING for Grand Master review.',
+      };
+    });
   }
 }

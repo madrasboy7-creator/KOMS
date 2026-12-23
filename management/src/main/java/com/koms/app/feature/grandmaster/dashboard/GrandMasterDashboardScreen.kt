@@ -13,26 +13,30 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Apartment
-import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PendingActions
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -41,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -50,15 +55,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.koms.app.core.network.ApiException
+import com.koms.app.core.network.GmCmsSummaryDto
+import com.koms.app.core.network.GmMasterApprovalStatsDto
+import com.koms.app.core.network.KomsApiService
 import com.koms.app.domain.model.GmDashboardData
 import com.koms.app.domain.model.SessionState
 import com.koms.app.domain.repository.AuthRepository
 import com.koms.app.domain.repository.GrandMasterPortalRepository
-import com.koms.app.feature.grandmaster.GmBarChart
 import com.koms.app.feature.grandmaster.GmBlackTopBar
 import com.koms.app.feature.grandmaster.GmBottomNavigation
 import com.koms.app.feature.grandmaster.GmBottomTab
-import com.koms.app.feature.grandmaster.GmMetricBarRow
 import com.koms.app.feature.grandmaster.GmNavActionRow
 import com.koms.app.feature.grandmaster.GmReferenceStatTile
 import com.koms.app.feature.grandmaster.GmSoftCardBorder
@@ -73,6 +79,8 @@ import com.koms.app.ui.theme.KomsObsidian
 import com.koms.app.ui.theme.KomsSuccess
 import com.koms.app.ui.theme.KomsWarmGold
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,6 +93,8 @@ data class GmDashboardUiState(
     val isRefreshing: Boolean = false,
     val grandMasterName: String = "Grand Master",
     val data: GmDashboardData? = null,
+    val cmsSummary: GmCmsSummaryDto? = null,
+    val masterApprovalStats: GmMasterApprovalStatsDto? = null,
     val errorMessage: String? = null,
 )
 
@@ -92,6 +102,7 @@ data class GmDashboardUiState(
 class GrandMasterDashboardViewModel @Inject constructor(
     private val repository: GrandMasterPortalRepository,
     authRepository: AuthRepository,
+    private val apiService: KomsApiService,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(GmDashboardUiState())
     val uiState: StateFlow<GmDashboardUiState> = _uiState.asStateFlow()
@@ -115,16 +126,35 @@ class GrandMasterDashboardViewModel @Inject constructor(
                     errorMessage = null,
                 )
             }
-            repository.getDashboard()
-                .onSuccess { dashboard ->
-                    _uiState.update { it.copy(isLoading = false, isRefreshing = false, data = dashboard, errorMessage = null) }
+            coroutineScope {
+                val cmsJob = async { runCatching { apiService.getGmCmsSummary() }.getOrNull() }
+                val masterStatsJob = async {
+                    runCatching { apiService.getGmMasterApplications(status = "ALL").stats }.getOrNull()
                 }
-                .onFailure { err ->
-                    val msg = (err as? ApiException)?.apiError?.message
-                        ?: err.message
-                        ?: "Unable to load Grand Master dashboard."
-                    _uiState.update { it.copy(isLoading = false, isRefreshing = false, errorMessage = msg) }
-                }
+                repository.getDashboard()
+                    .onSuccess { dashboard ->
+                        val cms = cmsJob.await()
+                        val masterStats = masterStatsJob.await()
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                data = dashboard,
+                                cmsSummary = cms ?: it.cmsSummary,
+                                masterApprovalStats = masterStats ?: it.masterApprovalStats,
+                                errorMessage = null,
+                            )
+                        }
+                    }
+                    .onFailure { err ->
+                        cmsJob.cancel()
+                        masterStatsJob.cancel()
+                        val msg = (err as? ApiException)?.apiError?.message
+                            ?: err.message
+                            ?: "Unable to load Grand Master dashboard."
+                        _uiState.update { it.copy(isLoading = false, isRefreshing = false, errorMessage = msg) }
+                    }
+            }
         }
     }
 }
@@ -147,6 +177,10 @@ fun GrandMasterDashboardScreen(
     onNavigateToAuthorisations: () -> Unit,
     onNavigateToDojoApprovals: () -> Unit,
     onNavigateToOnboardingHub: () -> Unit = {},
+    onNavigateToMasterApprovals: () -> Unit = {},
+    onNavigateToApprovedMasters: () -> Unit = {},
+    onNavigateToCategoriesStyles: () -> Unit = {},
+    onNavigateToPublicDojos: () -> Unit = {},
     onSignOut: () -> Unit,
     viewModel: GrandMasterDashboardViewModel = hiltViewModel(),
 ) {
@@ -157,7 +191,7 @@ fun GrandMasterDashboardScreen(
         containerColor = KomsLightCanvas,
         topBar = {
             GmBlackTopBar(
-                title = if (showMoreTab) "Settings & Tools" else "Dashboard",
+                title = if (showMoreTab) "Grand Master Navigation" else "Dashboard",
                 subtitle = state.data?.orgName ?: "Grand Master Portal",
                 showEmblem = true,
                 actions = {
@@ -177,7 +211,7 @@ fun GrandMasterDashboardScreen(
                     when (tab) {
                         GmBottomTab.HOME -> showMoreTab = false
                         GmBottomTab.DOJOS -> onNavigateToDojos()
-                        GmBottomTab.MASTERS -> onNavigateToMasters()
+                        GmBottomTab.MASTERS -> onNavigateToApprovedMasters()
                         GmBottomTab.CMS -> onNavigateToCms()
                         GmBottomTab.MORE -> showMoreTab = true
                     }
@@ -207,19 +241,14 @@ fun GrandMasterDashboardScreen(
                         }
                     }
                 }
-                item { GmNavActionRow("MASTER & DOJO MANAGEMENT", "Create Master accounts, register dojos & view IDs", Icons.Default.Shield, KomsAccentCrimson, onNavigateToOnboardingHub) }
-                item { GmNavActionRow("DOJO APPROVAL REQUESTS", "Review, approve or reject Master-submitted dojos", Icons.Default.Apartment, KomsSuccess, onNavigateToDojoApprovals) }
-                item { GmNavActionRow("Master Authorisation", "Authorise, suspend or revoke dojo registration rights", Icons.Default.Shield, KomsWarmGold, onNavigateToAuthorisations) }
-                item { GmNavActionRow("Categories & Martial Arts Styles", "Manage organisation style & dojo categories", Icons.Default.Category, KomsWarmGold, onNavigateToOrganisation) }
-                item { GmNavActionRow("Public UI Management", "Edit homepage, sections, media & publish live", Icons.Default.EditNote, KomsAccentCrimson, onNavigateToCms) }
-                item { GmNavActionRow("Organisation Events", "Create seminars, camps & notify members", Icons.Default.Event, KomsWarmGold, onNavigateToEvents) }
-                item { GmNavActionRow("Tournaments & Kobudo", "Categories, Nunchaku/Sai/Bo/Tekko & 5-judge slots", Icons.Default.EmojiEvents, Color(0xFF1A4B84), onNavigateToTournaments) }
-                item { GmNavActionRow("Grading Management", "Grading events, notices & belt progression approvals", Icons.Default.Shield, KomsWarmGold, onNavigateToGradings) }
-                item { GmNavActionRow("Organisation Profile", "Name, motto, emblem & HQ contact", Icons.Default.AccountBalance, KomsWarmGold, onNavigateToOrganisation) }
-                item { GmNavActionRow("Announcements", "Broadcast global policies & updates", Icons.Default.Campaign, KomsAccentCrimson, onNavigateToAnnouncements) }
-                item { GmNavActionRow("Audit Logs", "Append-only governance history", Icons.Default.History, Color(0xFF1A4B84), onNavigateToAuditLogs) }
-                item { GmNavActionRow("Organisation Settings", "Governance policy configuration", Icons.Default.Settings, KomsObsidian, onNavigateToSettings) }
-                item { GmNavActionRow("My Profile", "Account details & active scope", Icons.Default.Person, KomsSuccess, onNavigateToProfile) }
+                item { GmNavActionRow("Dashboard", "Overview, metrics & governance shortcuts", Icons.Default.Dashboard, KomsObsidian, onClick = { showMoreTab = false }) }
+                item { GmNavActionRow("Dojo Master Approvals", "Review, approve, reject or request corrections", Icons.Default.PendingActions, KomsAccentCrimson, onNavigateToMasterApprovals) }
+                item { GmNavActionRow("Approved Masters", "View, edit, suspend & reactivate Masters", Icons.Default.VerifiedUser, KomsSuccess, onNavigateToApprovedMasters) }
+                item { GmNavActionRow("Public UI Management", "Control KOMS Community pages, banners, announcements & events", Icons.Default.EditNote, KomsWarmGold, onNavigateToCms) }
+                item { GmNavActionRow("Categories & Styles", "Manage martial arts categories, styles & publishing", Icons.Default.Category, KomsWarmGold, onNavigateToCategoriesStyles) }
+                item { GmNavActionRow("Dojo Management", "Dojos, public dojo profiles & activation", Icons.Default.Apartment, Color(0xFF1A4B84), onNavigateToDojos) }
+                item { GmNavActionRow("Reports", "Governance reports & append-only audit logs", Icons.Default.History, Color(0xFF1A4B84), onNavigateToAuditLogs) }
+                item { GmNavActionRow("Settings", "Governance policy configuration", Icons.Default.Settings, KomsObsidian, onNavigateToSettings) }
                 item { GmNavActionRow("Logout", "Sign out securely from KOMS", Icons.AutoMirrored.Filled.Logout, KomsAccentCrimson, onSignOut) }
             }
             return@Scaffold
@@ -234,6 +263,13 @@ fun GrandMasterDashboardScreen(
             }
             state.data != null -> {
                 val data = state.data!!
+                val masterStats = state.masterApprovalStats
+                val cms = state.cmsSummary
+                val pendingCount = masterStats?.pendingApplications ?: data.stats.pendingApplications
+                val approvedMastersCount = masterStats?.approvedMasters ?: data.stats.totalMasters
+                val rejectedCount = masterStats?.rejectedApplications ?: 0
+                val suspendedCount = masterStats?.suspendedMasters ?: 0
+
                 PullToRefreshBox(
                     isRefreshing = state.isRefreshing,
                     onRefresh = viewModel::refresh,
@@ -264,14 +300,6 @@ fun GrandMasterDashboardScreen(
                                     )
                                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                                         GmReferenceStatTile(
-                                            label = "Total Dojos",
-                                            value = data.stats.totalDojos.toString(),
-                                            accent = KomsAccentCrimson,
-                                            tintBg = KomsAccentCrimsonSoft.copy(alpha = 0.65f),
-                                            icon = Icons.Default.Apartment,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        GmReferenceStatTile(
                                             label = "Total Masters",
                                             value = data.stats.totalMasters.toString(),
                                             accent = KomsWarmGold,
@@ -279,22 +307,48 @@ fun GrandMasterDashboardScreen(
                                             icon = Icons.Default.Shield,
                                             modifier = Modifier.weight(1f),
                                         )
+                                        GmReferenceStatTile(
+                                            label = "Total Dojos",
+                                            value = data.stats.totalDojos.toString(),
+                                            accent = KomsAccentCrimson,
+                                            tintBg = KomsAccentCrimsonSoft.copy(alpha = 0.65f),
+                                            icon = Icons.Default.Apartment,
+                                            modifier = Modifier.weight(1f),
+                                        )
                                     }
                                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                                         GmReferenceStatTile(
-                                            label = "Active Dojos",
-                                            value = data.stats.activeDojos.toString(),
+                                            label = "Pending Approvals",
+                                            value = pendingCount.toString(),
+                                            accent = Color(0xFF1A4B84),
+                                            tintBg = Color(0xFFEAF1F9),
+                                            icon = Icons.Default.PendingActions,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        GmReferenceStatTile(
+                                            label = "Approved Masters",
+                                            value = approvedMastersCount.toString(),
                                             accent = KomsSuccess,
                                             tintBg = Color(0xFFE4F6EC),
                                             icon = Icons.Default.CheckCircle,
                                             modifier = Modifier.weight(1f),
                                         )
+                                    }
+                                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                                         GmReferenceStatTile(
-                                            label = "Pending Approvals",
-                                            value = data.stats.pendingApplications.toString(),
-                                            accent = Color(0xFF1A4B84),
-                                            tintBg = Color(0xFFEAF1F9),
-                                            icon = Icons.Default.PendingActions,
+                                            label = "Rejected Apps",
+                                            value = rejectedCount.toString(),
+                                            accent = KomsAccentCrimson,
+                                            tintBg = KomsAccentCrimsonSoft.copy(alpha = 0.55f),
+                                            icon = Icons.Default.Cancel,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        GmReferenceStatTile(
+                                            label = "Suspended Masters",
+                                            value = suspendedCount.toString(),
+                                            accent = Color(0xFF7C5312),
+                                            tintBg = Color(0xFFFEF3C7),
+                                            icon = Icons.Default.PauseCircle,
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -302,40 +356,146 @@ fun GrandMasterDashboardScreen(
                             }
                         }
 
+                        // Module A Section 2: Public UI Management Dashboard Card
                         item {
-                            GmNavActionRow(
-                                title = "MASTER & DOJO MANAGEMENT",
-                                subtitle = "Create Master accounts, register dojos & generate IDs",
-                                icon = Icons.Default.Shield,
-                                accent = KomsAccentCrimson,
-                                onClick = onNavigateToOnboardingHub,
-                            )
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = KomsObsidian),
+                                border = BorderStroke(1.dp, KomsWarmGold.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column {
+                                            Text(
+                                                "KOMS COMMUNITY CONTROL",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = KomsWarmGold,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                "Public UI Management",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        Icon(Icons.Default.Public, contentDescription = null, tint = KomsWarmGold)
+                                    }
+
+                                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                                        GmPublicMetricPill("Published Sections", (cms?.publishedSections ?: 0).toString(), Modifier.weight(1f))
+                                        GmPublicMetricPill("Draft Sections", (cms?.draftSections ?: 0).toString(), Modifier.weight(1f))
+                                    }
+                                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                                        GmPublicMetricPill(
+                                            "Active Announcements",
+                                            (cms?.activeAnnouncements ?: data.recentAnnouncements.size).toString(),
+                                            Modifier.weight(1f),
+                                        )
+                                        GmPublicMetricPill("Upcoming Events", (cms?.upcomingEvents ?: 0).toString(), Modifier.weight(1f))
+                                    }
+
+                                    HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+
+                                    GmDarkMetaRow(
+                                        label = "Last Updated",
+                                        value = cms?.lastUpdated?.let { KomsDateFormatter.formatIsoTimestamp(it) } ?: "—",
+                                    )
+                                    GmDarkMetaRow(
+                                        label = "Last Published By",
+                                        value = cms?.lastPublishedBy ?: "—",
+                                    )
+
+                                    Button(
+                                        onClick = onNavigateToCms,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = KomsWarmGold,
+                                            contentColor = KomsObsidian,
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text("Manage Public UI", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
+
+                        // Module B: Dojo Master Approvals Summary Card
                         item {
-                            GmNavActionRow(
-                                title = "MASTER & DOJO APPROVALS",
-                                subtitle = "Review, approve or reject pending applications",
-                                icon = Icons.Default.Apartment,
-                                accent = KomsSuccess,
-                                onClick = onNavigateToDojoApprovals,
-                            )
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                border = BorderStroke(1.dp, GmSoftCardBorder),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        "Dojo Master Approvals",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = KomsObsidian,
+                                    )
+                                    Text(
+                                        "${masterStats?.totalApplications ?: 0} total applications • $pendingCount pending review",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFF475569),
+                                    )
+                                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = onNavigateToMasterApprovals,
+                                            colors = ButtonDefaults.buttonColors(containerColor = KomsObsidian),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text("Review Applications")
+                                        }
+                                        OutlinedButton(
+                                            onClick = onNavigateToApprovedMasters,
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            Text("Approved Masters")
+                                        }
+                                    }
+                                }
+                            }
                         }
+
                         item {
                             GmNavActionRow(
                                 title = "CATEGORIES & MARTIAL ARTS STYLES",
-                                subtitle = "Manage dojo categories & martial arts styles",
+                                subtitle = "Add, edit, delete & publish categories and styles",
                                 icon = Icons.Default.Category,
                                 accent = KomsWarmGold,
-                                onClick = onNavigateToOrganisation,
+                                onClick = onNavigateToCategoriesStyles,
                             )
                         }
                         item {
                             GmNavActionRow(
-                                title = "PUBLIC UI / WEBSITE CONTENT",
-                                subtitle = "Manage public pages, announcements & events",
-                                icon = Icons.Default.EditNote,
+                                title = "PUBLIC DOJO INFORMATION",
+                                subtitle = "Control public dojo visibility, logos & social links",
+                                icon = Icons.Default.Public,
+                                accent = KomsSuccess,
+                                onClick = onNavigateToPublicDojos,
+                            )
+                        }
+                        item {
+                            GmNavActionRow(
+                                title = "DOJO MANAGEMENT",
+                                subtitle = "Create, edit, activate or deactivate dojo records",
+                                icon = Icons.Default.Apartment,
                                 accent = Color(0xFF1A4B84),
-                                onClick = onNavigateToCms,
+                                onClick = onNavigateToDojos,
                             )
                         }
 
@@ -364,5 +524,26 @@ fun GrandMasterDashboardScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GmPublicMetricPill(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(value, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFFCBD5E1))
+    }
+}
+
+@Composable
+private fun GmDarkMetaRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+        Text(value, style = MaterialTheme.typography.bodySmall, color = Color.White, fontWeight = FontWeight.SemiBold)
     }
 }

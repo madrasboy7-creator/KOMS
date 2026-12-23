@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -7,7 +8,11 @@ import {
 import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
-import { CreateSignedUploadDto } from './media.dto';
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  CreateSignedUploadDto,
+  MAX_MEDIA_UPLOAD_BYTES,
+} from './media.dto';
 
 @Injectable()
 export class MediaService {
@@ -16,6 +21,13 @@ export class MediaService {
   async createSignedUpload(session: AuthUserSession, dto: CreateSignedUploadDto) {
     if (!this.prismaService.isConfigured()) {
       throw new ServiceUnavailableException('Database is not configured');
+    }
+
+    if (!(ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(dto.mimeType.toLowerCase())) {
+      throw new BadRequestException('Unsupported file type. Allowed: JPEG, PNG, WebP, or PDF.');
+    }
+    if (dto.byteSize <= 0 || dto.byteSize > MAX_MEDIA_UPLOAD_BYTES) {
+      throw new BadRequestException('File size must be between 1 byte and 5 MB.');
     }
 
     const visibility =

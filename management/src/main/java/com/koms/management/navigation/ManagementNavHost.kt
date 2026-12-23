@@ -34,7 +34,9 @@ import com.koms.app.feature.auth.LoginScreen
 import com.koms.app.feature.grandmaster.announcements.GrandMasterAnnouncementsScreen
 import com.koms.app.feature.grandmaster.audit.GrandMasterAuditLogsScreen
 import com.koms.app.feature.grandmaster.authorisations.GrandMasterAuthorisationsScreen
+import com.koms.app.feature.grandmaster.cms.GrandMasterCategoriesStylesScreen
 import com.koms.app.feature.grandmaster.cms.GrandMasterCmsScreen
+import com.koms.app.feature.grandmaster.cms.GrandMasterPublicDojosScreen
 import com.koms.app.feature.grandmaster.dashboard.GrandMasterDashboardScreen
 import com.koms.app.feature.grandmaster.dojoapprovals.GrandMasterDojoApprovalsScreen
 import com.koms.app.feature.grandmaster.dojos.GrandMasterDojoDetailScreen
@@ -42,6 +44,9 @@ import com.koms.app.feature.grandmaster.dojos.GrandMasterDojoRegisterScreen
 import com.koms.app.feature.grandmaster.dojos.GrandMasterDojosScreen
 import com.koms.app.feature.grandmaster.events.GrandMasterEventsScreen
 import com.koms.app.feature.grandmaster.gradings.GrandMasterGradingsScreen
+import com.koms.app.feature.grandmaster.masterapprovals.GrandMasterApprovedMastersScreen
+import com.koms.app.feature.grandmaster.masterapprovals.GrandMasterMasterApplicationReviewScreen
+import com.koms.app.feature.grandmaster.masterapprovals.GrandMasterMasterApprovalsScreen
 import com.koms.app.feature.grandmaster.masters.GrandMasterMasterDetailScreen
 import com.koms.app.feature.grandmaster.masters.GrandMasterMasterRegisterScreen
 import com.koms.app.feature.grandmaster.masters.GrandMasterMastersScreen
@@ -438,6 +443,10 @@ fun ManagementNavHost(
                     onNavigateToAuthorisations = { navController.navigate(ManagementRoute.GrandMasterAuthorisations) },
                     onNavigateToDojoApprovals = { navController.navigate(ManagementRoute.GrandMasterDojoApprovals) },
                     onNavigateToOnboardingHub = { navController.navigate(ManagementRoute.GrandMasterOnboardingHub) },
+                    onNavigateToMasterApprovals = { navController.navigate(ManagementRoute.GrandMasterMasterApprovals) },
+                    onNavigateToApprovedMasters = { navController.navigate(ManagementRoute.GrandMasterApprovedMasters) },
+                    onNavigateToCategoriesStyles = { navController.navigate(ManagementRoute.GrandMasterCategoriesStyles) },
+                    onNavigateToPublicDojos = { navController.navigate(ManagementRoute.GrandMasterPublicDojos) },
                     onSignOut = {
                         viewModel.onEvent(ManagementRootEvent.SignOutRequested)
                         navigateToLoginRoot()
@@ -628,7 +637,13 @@ fun ManagementNavHost(
 
         composable<ManagementRoute.GrandMasterCms> {
             ProtectedGrandMasterContent(uiState.sessionState, navController) {
-                GrandMasterCmsScreen(onNavigateBack = { navController.popBackStack() })
+                GrandMasterCmsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onNavigateToCategoriesStyles = { navController.navigate(ManagementRoute.GrandMasterCategoriesStyles) },
+                    onNavigateToPublicDojos = { navController.navigate(ManagementRoute.GrandMasterPublicDojos) },
+                    onNavigateToAnnouncements = { navController.navigate(ManagementRoute.GrandMasterAnnouncements) },
+                    onNavigateToEvents = { navController.navigate(ManagementRoute.GrandMasterEvents) },
+                )
             }
         }
 
@@ -659,6 +674,50 @@ fun ManagementNavHost(
         composable<ManagementRoute.GrandMasterDojoApprovals> {
             ProtectedGrandMasterContent(uiState.sessionState, navController) {
                 GrandMasterDojoApprovalsScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<ManagementRoute.GrandMasterCategoriesStyles> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterCategoriesStylesScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<ManagementRoute.GrandMasterPublicDojos> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterPublicDojosScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<ManagementRoute.GrandMasterMasterApprovals> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterMasterApprovalsScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenReview = { authId ->
+                        navController.navigate(ManagementRoute.GrandMasterMasterApplicationReview(authId))
+                    },
+                )
+            }
+        }
+
+        composable<ManagementRoute.GrandMasterMasterApplicationReview> { entry ->
+            val route = entry.toRoute<ManagementRoute.GrandMasterMasterApplicationReview>()
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterMasterApplicationReviewScreen(
+                    authId = route.authId,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<ManagementRoute.GrandMasterApprovedMasters> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterApprovedMastersScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onViewApplication = { authId ->
+                        navController.navigate(ManagementRoute.GrandMasterMasterApplicationReview(authId))
+                    },
+                )
             }
         }
     }

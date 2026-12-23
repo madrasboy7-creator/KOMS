@@ -297,3 +297,145 @@ data class OnboardingMasterDojoResponseDto(
     val applicationId: String,
     val authProvisioningMode: String = "LOCAL_PROVISIONED",
 )
+
+@Serializable
+data class GmMasterApprovalStatsDto(
+    val totalApplications: Int = 0,
+    val pendingApplications: Int = 0,
+    val approvedMasters: Int = 0,
+    val rejectedApplications: Int = 0,
+    val suspendedMasters: Int = 0,
+    val actionRequiredApplications: Int = 0,
+)
+
+@Serializable
+data class GmMasterApplicationItemDto(
+    val id: String,
+    val userId: String,
+    val applicationCode: String,
+    val masterCode: String? = null,
+    val fullName: String,
+    val email: String,
+    val phone: String? = null,
+    val profilePhotoUrl: String? = null,
+    val address: String? = null,
+    val dojoId: String? = null,
+    val dojoName: String? = null,
+    val dojoLogoUrl: String? = null,
+    val dojoAddress: String? = null,
+    val dojoDescription: String? = null,
+    val categoryId: String? = null,
+    val categoryName: String? = null,
+    val styleId: String? = null,
+    val styleName: String? = null,
+    val qualification: String? = null,
+    val experienceYears: Int? = null,
+    val supportingDocs: List<String> = emptyList(),
+    val emailVerified: Boolean = false,
+    val phoneVerified: Boolean = false,
+    val status: String = "PENDING",
+    val accountActive: Boolean = false,
+    val rejectionReason: String? = null,
+    val correctionNotes: String? = null,
+    val reviewedByName: String? = null,
+    val reviewedAt: String? = null,
+    val submittedAt: String = "",
+)
+
+@Serializable
+data class GmMasterApplicationsListDto(
+    val stats: GmMasterApprovalStatsDto = GmMasterApprovalStatsDto(),
+    val items: List<GmMasterApplicationItemDto> = emptyList(),
+)
+
+@Serializable
+data class GmMasterApprovalHistoryItemDto(
+    val id: String,
+    val previousStatus: String? = null,
+    val newStatus: String,
+    val actionByName: String = "System",
+    val actionDate: String,
+    val remarks: String? = null,
+)
+
+@Serializable
+data class GmMasterApplicationDetailDto(
+    val id: String,
+    val userId: String,
+    val applicationCode: String,
+    val masterCode: String? = null,
+    val fullName: String,
+    val email: String,
+    val phone: String? = null,
+    val profilePhotoUrl: String? = null,
+    val address: String? = null,
+    val dojoId: String? = null,
+    val dojoName: String? = null,
+    val dojoLogoUrl: String? = null,
+    val dojoAddress: String? = null,
+    val dojoDescription: String? = null,
+    val categoryId: String? = null,
+    val categoryName: String? = null,
+    val styleId: String? = null,
+    val styleName: String? = null,
+    val qualification: String? = null,
+    val experienceYears: Int? = null,
+    val trainedUnder: String? = null,
+    val achievements: String? = null,
+    val supportingDocs: List<String> = emptyList(),
+    val emailVerified: Boolean = false,
+    val phoneVerified: Boolean = false,
+    val status: String = "PENDING",
+    val accountActive: Boolean = false,
+    val mustChangePassword: Boolean = true,
+    val rejectionReason: String? = null,
+    val correctionNotes: String? = null,
+    val notes: String? = null,
+    val reviewedByName: String? = null,
+    val reviewedAt: String? = null,
+    val submittedAt: String = "",
+    val approvalHistory: List<GmMasterApprovalHistoryItemDto> = emptyList(),
+)
+
+@Serializable
+data class ApproveMasterAppRequestDto(
+    val remarks: String? = null,
+    val dojoId: String? = null,
+)
+
+@Serializable
+data class RejectMasterAppRequestDto(
+    val reason: String,
+)
+
+@Serializable
+data class RequestCorrectionMasterAppRequestDto(
+    val comments: String,
+)
+
+@Serializable
+data class SuspendOrReactivateMasterRequestDto(
+    val remarks: String? = null,
+)
+
+@Serializable
+data class EditApprovedMasterRequestDto(
+    val fullName: String? = null,
+    val phone: String? = null,
+    val qualification: String? = null,
+    val experienceYears: Int? = null,
+    val categoryName: String? = null,
+    val styleName: String? = null,
+    val dojoName: String? = null,
+    val notes: String? = null,
+)
+
+@Serializable
+data class MasterApplicationDecisionResponseDto(
+    val id: String,
+    val status: String,
+    val masterCode: String? = null,
+    val dojoId: String? = null,
+    val accountActive: Boolean? = null,
+    val fcmDispatch: FcmOutboxDispatchResponseDto? = null,
+)

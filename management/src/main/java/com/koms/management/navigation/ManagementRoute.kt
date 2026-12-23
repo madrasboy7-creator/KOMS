@@ -143,6 +143,21 @@ sealed interface ManagementRoute {
 
     @Serializable
     data object GrandMasterDojoApprovals : ManagementRoute
+
+    @Serializable
+    data object GrandMasterCategoriesStyles : ManagementRoute
+
+    @Serializable
+    data object GrandMasterPublicDojos : ManagementRoute
+
+    @Serializable
+    data object GrandMasterMasterApprovals : ManagementRoute
+
+    @Serializable
+    data class GrandMasterMasterApplicationReview(val authId: String) : ManagementRoute
+
+    @Serializable
+    data object GrandMasterApprovedMasters : ManagementRoute
 }
 
 object ManagementDestinationResolver {

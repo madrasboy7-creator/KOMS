@@ -15,11 +15,14 @@ import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/auth.decorators';
 import { AuthService } from '../auth/auth.service';
 import {
+  CreatePublicMasterApplicationDto,
   CreatePublicStudentApplicationDto,
   CreateTransferRequestDto,
   DojoQueryDto,
+  MasterApplicationAcknowledgement,
   PaginatedResponse,
   PublicAnnouncementItem,
+  PublicCategorySummary,
   PublicDojoDetail,
   PublicDojoSummary,
   PublicEventItem,
@@ -61,6 +64,12 @@ export class PublicController {
   @ApiOperation({ summary: 'Alias for published Public Portal CMS content' })
   getPublishedContent() {
     return this.publicService.getPublishedCms();
+  }
+
+  @Get('categories')
+  @ApiOperation({ summary: 'List published martial arts categories' })
+  listCategories(): Promise<PublicCategorySummary[]> {
+    return this.publicService.listCategories();
   }
 
   @Get('styles')
@@ -144,6 +153,25 @@ export class PublicController {
     @Body() dto: CreatePublicStudentApplicationDto,
   ): Promise<StudentApplicationAcknowledgement> {
     return this.publicService.submitStudentApplication(dto);
+  }
+
+  @Post('master-applications')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Submit a Dojo Master signup application (strictly PENDING until Grand Master approval)' })
+  submitMasterApplication(
+    @Body() dto: CreatePublicMasterApplicationDto,
+  ): Promise<MasterApplicationAcknowledgement> {
+    return this.publicService.submitMasterApplication(dto);
+  }
+
+  @Post('master-applications/:applicationCode/resubmit')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Resubmit a Dojo Master application after ACTION_REQUIRED corrections' })
+  resubmitMasterApplication(
+    @Param('applicationCode') applicationCode: string,
+    @Body() dto: CreatePublicMasterApplicationDto,
+  ): Promise<MasterApplicationAcknowledgement> {
+    return this.publicService.resubmitMasterApplication(applicationCode, dto);
   }
 
   @Post('transfer-requests')

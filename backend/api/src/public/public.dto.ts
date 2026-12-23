@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsArray,
   IsDateString,
   IsEmail,
   IsIn,
@@ -225,11 +226,121 @@ export class CreateTransferRequestDto {
   reason?: string;
 }
 
-export interface PublicKarateStyleSummary {
+export class CreatePublicMasterApplicationDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  fullName!: string;
+
+  @ApiProperty()
+  @IsEmail()
+  @MaxLength(255)
+  email!: string;
+
+  @ApiProperty()
+  @IsString()
+  @Matches(/^[+0-9][0-9\s\-()]{6,28}$/, { message: 'Valid phone number is required' })
+  @MaxLength(30)
+  phone!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  profilePhotoUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  address?: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  dojoName!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  dojoLogoUrl?: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  dojoAddress!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  categoryName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  styleId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  styleName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  dojoDescription?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  supportingDocs?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  qualification?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(80)
+  experienceYears?: number;
+}
+
+export interface PublicCategorySummary {
   id: string;
   name: string;
   code: string;
   description: string | null;
+  imageUrl: string | null;
+  displayOrder: number;
+}
+
+export interface PublicKarateStyleSummary {
+  id: string;
+  categoryId?: string | null;
+  name: string;
+  code: string;
+  description: string | null;
+  imageUrl?: string | null;
+  features?: string[];
+  displayOrder?: number;
 }
 
 export interface PublicOrganisationSummary {
@@ -256,6 +367,11 @@ export interface PublicDojoSummary {
   longitude: number | null;
   distanceKm: number | null;
   coverImageUrl: string | null;
+  logoUrl?: string | null;
+  description?: string | null;
+  categoryId?: string | null;
+  styleNames?: string[];
+  socialLinks?: Record<string, string>;
   trainingInfo: string | null;
   entryFeeInr: number | null;
   monthlyFeeInr: number | null;
@@ -302,6 +418,9 @@ export interface PublicEventItem {
   startsAt: string;
   endsAt: string;
   maxParticipants: number | null;
+  bannerUrl?: string | null;
+  registrationInfo?: string | null;
+  contactInfo?: string | null;
 }
 
 export interface PublicDojoDetail extends PublicDojoSummary {
@@ -351,7 +470,9 @@ export interface PublicAnnouncementItem {
   dojoId: string | null;
   dojoName: string | null;
   title: string;
+  shortDescription?: string | null;
   body: string;
+  coverImageUrl?: string | null;
   publishedAt: string;
   expiresAt: string | null;
 }
@@ -380,6 +501,17 @@ export interface StudentApplicationAcknowledgement {
   dojoName: string;
   applicantName: string;
   applicantEmail: string;
+  status: 'PENDING';
+  submittedAt: string;
+  message: string;
+}
+
+export interface MasterApplicationAcknowledgement {
+  authorisationId: string;
+  applicationCode: string;
+  applicantName: string;
+  applicantEmail: string;
+  dojoName: string;
   status: 'PENDING';
   submittedAt: string;
   message: string;

@@ -1342,12 +1342,15 @@ export class GrandMasterService {
         items: items.map((a) => ({
           id: a.id,
           title: a.title,
+          shortDescription: a.shortDescription,
           body: a.body,
+          coverImageUrl: a.coverImageUrl,
           category: a.category,
           status: a.status,
           isPublic: a.isPublic,
           publishedByName: a.publishedBy.fullName,
           publishedAt: a.publishedAt.toISOString(),
+          scheduledAt: a.scheduledAt?.toISOString() ?? null,
           expiresAt: a.expiresAt?.toISOString() ?? null,
           createdAt: a.createdAt.toISOString(),
           targetRoles: [...new Set(a.targets.map((t) => t.targetRole).filter(Boolean))],
@@ -1387,12 +1390,15 @@ export class GrandMasterService {
           organisationId: orgId,
           dojoId: null,
           title: dto.title,
+          shortDescription: dto.shortDescription ?? null,
           body: dto.body,
+          coverImageUrl: dto.coverImageUrl ?? null,
           category: dto.category ?? 'GENERAL',
           status,
           isPublic,
           publishedByUserId: session.userId,
           publishedAt: dto.publishedAt ? new Date(dto.publishedAt) : new Date(),
+          scheduledAt: dto.scheduledAt ? new Date(dto.scheduledAt) : null,
           expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
         },
       });
@@ -1499,10 +1505,15 @@ export class GrandMasterService {
         where: { id: announcementId },
         data: {
           ...(dto.title !== undefined ? { title: dto.title } : {}),
+          ...(dto.shortDescription !== undefined ? { shortDescription: dto.shortDescription } : {}),
           ...(dto.body !== undefined ? { body: dto.body } : {}),
+          ...(dto.coverImageUrl !== undefined ? { coverImageUrl: dto.coverImageUrl } : {}),
           ...(dto.category !== undefined ? { category: dto.category } : {}),
           status: nextStatus,
           isPublic: nextIsPublic,
+          ...(dto.scheduledAt !== undefined
+            ? { scheduledAt: dto.scheduledAt ? new Date(dto.scheduledAt) : null }
+            : {}),
           ...(dto.publishedAt !== undefined && dto.publishedAt !== null
             ? { publishedAt: new Date(dto.publishedAt) }
             : {}),
@@ -1526,13 +1537,37 @@ export class GrandMasterService {
       return {
         id: updated.id,
         title: updated.title,
+        shortDescription: updated.shortDescription,
         body: updated.body,
+        coverImageUrl: updated.coverImageUrl,
         category: updated.category,
         status: updated.status,
         isPublic: updated.isPublic,
         publishedAt: updated.publishedAt.toISOString(),
+        scheduledAt: updated.scheduledAt?.toISOString() ?? null,
         expiresAt: updated.expiresAt?.toISOString() ?? null,
       };
+    });
+  }
+
+  async deleteAnnouncement(session: AuthUserSession, announcementId: string) {
+    return this.withGrandMasterContext(session, async (tx, orgId) => {
+      const existing = await tx.announcement.findFirst({
+        where: { id: announcementId, organisationId: orgId },
+      });
+      if (!existing) throw new NotFoundException('Announcement not found');
+      await tx.announcement.delete({ where: { id: announcementId } });
+      await this.recordAudit(
+        tx,
+        session,
+        orgId,
+        null,
+        'ANNOUNCEMENT_DELETED',
+        'ANNOUNCEMENT',
+        announcementId,
+        { title: existing.title },
+      );
+      return { deleted: true, announcementId };
     });
   }
 

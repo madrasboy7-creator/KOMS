@@ -443,3 +443,107 @@ export class OnboardingMasterDojoDto {
   @Type(() => DojoInstructorInputDto)
   additionalInstructors?: DojoInstructorInputDto[];
 }
+
+export class MasterApplicationQueryDto {
+  @ApiPropertyOptional({
+    enum: ['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'ACTION_REQUIRED'],
+  })
+  @IsOptional()
+  @IsIn(['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'ACTION_REQUIRED'])
+  status?: string = 'ALL';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  q?: string;
+}
+
+export class ApproveMasterApplicationDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  remarks?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  dojoId?: string;
+}
+
+export class RejectMasterApplicationDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  reason!: string;
+}
+
+export class RequestCorrectionMasterApplicationDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  comments!: string;
+}
+
+export class SuspendOrReactivateMasterDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  remarks?: string;
+}
+
+export class EditApprovedMasterDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  fullName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  phone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  qualification?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(80)
+  experienceYears?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  categoryName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  styleName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  dojoName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string;
+}

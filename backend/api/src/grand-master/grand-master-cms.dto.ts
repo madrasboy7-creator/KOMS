@@ -35,13 +35,19 @@ export const ALLOWED_CMS_SECTION_TYPES = [
   'HERO',
   'TEXT',
   'IMAGE_TEXT',
+  'ABOUT_BLOCK',
+  'PROMO_BANNER',
   'INFO_CARD',
   'FEATURED_DOJOS',
+  'CATEGORIES_GRID',
+  'STYLES_GRID',
   'EVENT_CARDS',
   'TOURNAMENT_CARDS',
   'GALLERY_GRID',
   'HIGHLIGHTS',
   'CONTACT_INFO',
+  'FAQ_LIST',
+  'FOOTER_LINKS',
   'CTA',
 ] as const;
 
@@ -196,6 +202,29 @@ export class CreateGmEventDto {
   @IsBoolean()
   isPublic?: boolean = true;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  bannerUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  registrationInfo?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  contactInfo?: string;
+
+  @ApiPropertyOptional({ enum: ['DRAFT', 'PUBLISHED', 'UNPUBLISHED'], default: 'PUBLISHED' })
+  @IsOptional()
+  @IsIn(['DRAFT', 'PUBLISHED', 'UNPUBLISHED'])
+  status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' = 'PUBLISHED';
+
   @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean()
@@ -247,6 +276,29 @@ export class UpdateGmEventDto {
   @IsOptional()
   @IsBoolean()
   isPublic?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  bannerUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  registrationInfo?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  contactInfo?: string;
+
+  @ApiPropertyOptional({ enum: ['DRAFT', 'PUBLISHED', 'UNPUBLISHED'] })
+  @IsOptional()
+  @IsIn(['DRAFT', 'PUBLISHED', 'UNPUBLISHED'])
+  status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED';
 
   @ApiPropertyOptional({ default: false })
   @IsOptional()
@@ -499,4 +551,273 @@ export class ApproveGradingProgressionDto {
   @IsString()
   @MaxLength(500)
   remarks?: string;
+}
+
+export class CreatePublicCategoryDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  code?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  imageUrl?: string;
+
+  @ApiPropertyOptional({ enum: ['DRAFT', 'PUBLISHED', 'UNPUBLISHED'], default: 'PUBLISHED' })
+  @IsOptional()
+  @IsIn(['DRAFT', 'PUBLISHED', 'UNPUBLISHED'])
+  status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' = 'PUBLISHED';
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  displayOrder?: number = 0;
+}
+
+export class UpdatePublicCategoryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  imageUrl?: string | null;
+
+  @ApiPropertyOptional({ enum: ['DRAFT', 'PUBLISHED', 'UNPUBLISHED'] })
+  @IsOptional()
+  @IsIn(['DRAFT', 'PUBLISHED', 'UNPUBLISHED'])
+  status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  displayOrder?: number;
+}
+
+export class CreatePublicStyleDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  code?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  imageUrl?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  features?: string[];
+
+  @ApiPropertyOptional({ enum: ['DRAFT', 'PUBLISHED', 'UNPUBLISHED'], default: 'PUBLISHED' })
+  @IsOptional()
+  @IsIn(['DRAFT', 'PUBLISHED', 'UNPUBLISHED'])
+  status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' = 'PUBLISHED';
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  displayOrder?: number = 0;
+}
+
+export class UpdatePublicStyleDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  imageUrl?: string | null;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  features?: string[];
+
+  @ApiPropertyOptional({ enum: ['DRAFT', 'PUBLISHED', 'UNPUBLISHED'] })
+  @IsOptional()
+  @IsIn(['DRAFT', 'PUBLISHED', 'UNPUBLISHED'])
+  status?: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  displayOrder?: number;
+}
+
+export class UpdatePublishStatusDto {
+  @ApiProperty({ enum: ['DRAFT', 'PUBLISHED', 'UNPUBLISHED'] })
+  @IsIn(['DRAFT', 'PUBLISHED', 'UNPUBLISHED'])
+  status!: 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED';
+}
+
+export class UpdatePublicDojoInfoDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  logoUrl?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  coverImageUrl?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string | null;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  styleNames?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  area?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  city?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  state?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  contactNumber?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  email?: string | null;
+
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  socialLinks?: Record<string, string>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isPublic?: boolean;
+}
+
+export class ReplaceMediaAssetDto {
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  objectPath!: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  mimeType!: string;
+
+  @ApiProperty()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  byteSize!: number;
 }

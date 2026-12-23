@@ -11,15 +11,22 @@ describe('PublicService', () => {
 
   beforeEach(() => {
     mockTx = {
-      organisation: { findMany: jest.fn() },
+      organisation: { findMany: jest.fn(), findFirst: jest.fn() },
       dojo: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
       event: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
       tournament: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
       announcement: { count: jest.fn(), findMany: jest.fn() },
       karateStyle: { findMany: jest.fn() },
+      publicCategory: { findMany: jest.fn() },
+      publicContentPage: { findMany: jest.fn() },
       studentApplication: { create: jest.fn(), findFirst: jest.fn() },
       mediaObject: { count: jest.fn(), findMany: jest.fn() },
-      masterAuthorisation: { findFirst: jest.fn() },
+      masterAuthorisation: { findFirst: jest.fn(), findUnique: jest.fn(), count: jest.fn().mockResolvedValue(0), create: jest.fn() },
+      masterApprovalHistory: { create: jest.fn() },
+      profile: { findUnique: jest.fn(), create: jest.fn() },
+      userRoleAssignment: { findMany: jest.fn().mockResolvedValue([]) },
+      notification: { create: jest.fn().mockResolvedValue({ id: 'n1' }) },
+      notificationOutbox: { create: jest.fn() },
     };
 
     mockPrismaService = {
@@ -312,5 +319,55 @@ describe('PublicService', () => {
     expect(ack.referenceCode).toBe('KOMS-TRF-BBBBBBBB');
     expect(ack.status).toBe('PENDING');
     expect(ack.dojoName).toBe('Ranga Nagar Dojo');
+  });
+
+  it('serves publishedConfig snapshot in getPublishedCms so uncommitted drafts never leak live', async () => {
+    mockTx.publicContentPage.findMany.mockResolvedValue([
+      {
+        pageKey: 'home',
+        title: 'DRAFT TITLE DO NOT LEAK',
+        subtitle: 'DRAFT SUBTITLE',
+        version: 2,
+        publishedAt: new Date('2026-12-22T00:00:00Z'),
+        publishedConfig: {
+          title: 'LIVE PUBLISHED TITLE',
+          subtitle: 'LIVE SUBTITLE',
+          config: { motto: 'Discipline' },
+          sections: [
+            { sectionKey: 'hero', sectionType: 'HERO', title: 'Live Hero', sortOrder: 0, isVisible: true, config: { body: 'Live' } },
+          ],
+        },
+        sections: [
+          { sectionKey: 'hero', sectionType: 'HERO', title: 'Draft Hero', sortOrder: 0, config: { body: 'Draft' } },
+        ],
+      },
+    ]);
+
+    const res = await service.getPublishedCms();
+    expect(res.pages[0].title).toBe('LIVE PUBLISHED TITLE');
+    expect(res.pages[0].sections[0].title).toBe('Live Hero');
+  });
+
+  it('stores public Master signup application strictly as PENDING with inactive profile and no role granted', async () => {
+    mockTx.organisation.findFirst.mockResolvedValue({ id: 'org-1' });
+    mockTx.profile.findUnique.mockResolvedValue(null);
+    mockTx.masterAuthorisation.create.mockResolvedValue({
+      id: 'auth-new',
+      createdAt: new Date('2026-12-23T00:00:00Z'),
+    });
+
+    const ack = await service.submitMasterApplication({
+      fullName: 'Sensei Arun',
+      email: 'arun@dojo.in',
+      phone: '+919876543210',
+      dojoName: 'Anna Nagar Dojo',
+      dojoAddress: 'Chennai',
+    });
+
+    expect(ack.status).toBe('PENDING');
+    expect(ack.applicationCode).toBe('APP-MASTER-000001');
+    expect(mockTx.profile.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ isActive: false }),
+    }));
   });
 });

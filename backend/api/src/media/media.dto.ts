@@ -1,6 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+
+export const ALLOWED_IMAGE_MIME_TYPES = [
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+] as const;
+
+export const MAX_MEDIA_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 
 const ALLOWED_BUCKETS = [
   'koms-public',
@@ -25,9 +35,12 @@ export class CreateSignedUploadDto {
   @MaxLength(500)
   objectPath!: string;
 
-  @ApiProperty({ example: 'image/jpeg' })
+  @ApiProperty({ example: 'image/jpeg', enum: ALLOWED_IMAGE_MIME_TYPES })
   @IsString()
   @IsNotEmpty()
+  @IsIn(ALLOWED_IMAGE_MIME_TYPES, {
+    message: 'Unsupported file type. Allowed: JPEG, PNG, WebP, or PDF.',
+  })
   @MaxLength(120)
   mimeType!: string;
 
@@ -35,6 +48,7 @@ export class CreateSignedUploadDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(MAX_MEDIA_UPLOAD_BYTES, { message: 'File size exceeds 5 MB limit.' })
   byteSize!: number;
 
   @ApiPropertyOptional({ enum: ['PUBLIC', 'PRIVATE'], default: 'PRIVATE' })

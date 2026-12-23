@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -181,6 +182,14 @@ export class GrandMasterController {
     @Body() dto: UpdateGrandMasterAnnouncementDto,
   ) {
     return this.grandMasterService.updateAnnouncement(user, announcementId, dto);
+  }
+
+  @Delete('announcements/:announcementId')
+  deleteAnnouncement(
+    @CurrentUser() user: AuthUserSession,
+    @Param('announcementId', ParseUUIDPipe) announcementId: string,
+  ) {
+    return this.grandMasterService.deleteAnnouncement(user, announcementId);
   }
 
   // --- Analytics (Aggregate-only) ---

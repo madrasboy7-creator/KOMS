@@ -41,8 +41,9 @@ describe('GrandMasterGovernanceService (Authorisations & Dojo Approvals)', () =>
 
   beforeEach(() => {
     mockTx = {
-      userRoleAssignment: { findFirst: jest.fn().mockResolvedValue({ id: 'gm-1' }), findMany: jest.fn().mockResolvedValue([{ userId: gmUserId }]), create: jest.fn() },
-      profile: { findUnique: jest.fn(), create: jest.fn() },
+      userRoleAssignment: { findFirst: jest.fn().mockResolvedValue({ id: 'gm-1' }), findMany: jest.fn().mockResolvedValue([{ userId: gmUserId }]), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
+      profile: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
+      masterApprovalHistory: { create: jest.fn() },
       masterAuthorisation: {
         findMany: jest.fn().mockResolvedValue([]),
         count: jest.fn().mockResolvedValue(0),
@@ -208,5 +209,47 @@ describe('GrandMasterGovernanceService (Authorisations & Dojo Approvals)', () =>
         phone: '9876543210',
       }),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('approves, suspends, and reactivates a Dojo Master application with history & role revocation', async () => {
+    mockTx.masterAuthorisation.findFirst.mockResolvedValue({
+      id: 'auth-1',
+      userId: applicantId,
+      organisationId: orgId,
+      status: 'PENDING',
+      dojoName: 'Bukenkan Honbu',
+      dojoAddress: 'Chennai',
+      user: { id: applicantId, fullName: 'Sensei Vikram', email: 'v@koms.org', phone: '9876543210', accountCode: null },
+    });
+    mockTx.userRoleAssignment.findFirst
+      .mockResolvedValueOnce({ id: 'gm-1' }) // withGrandMasterContext check
+      .mockResolvedValueOnce(null) // existing role dojoId lookup
+      .mockResolvedValueOnce(null); // existing assignment lookup
+    mockTx.dojo.create.mockResolvedValue({ id: 'dojo-new' });
+    mockTx.role.findUnique.mockResolvedValue({ id: 'role-master' });
+    mockTx.masterAuthorisation.update.mockResolvedValue({ id: 'auth-1', status: 'APPROVED' });
+
+    const approved = await service.approveMasterApplication(gmSession, 'auth-1', { remarks: 'Verified Dan cert' });
+    expect(approved.status).toBe('APPROVED');
+    expect(mockTx.profile.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: applicantId },
+      data: expect.objectContaining({ isActive: true }),
+    }));
+    expect(mockTx.masterApprovalHistory.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ newStatus: 'APPROVED' }),
+    }));
+
+    mockTx.userRoleAssignment.findFirst.mockResolvedValueOnce({ id: 'gm-1' });
+    mockTx.masterAuthorisation.update.mockResolvedValue({ id: 'auth-1', status: 'SUSPENDED' });
+    const suspended = await service.suspendApprovedMaster(gmSession, 'auth-1', { remarks: 'Policy breach' });
+    expect(suspended.status).toBe('SUSPENDED');
+    expect(suspended.accountActive).toBe(false);
+    expect(mockTx.userRoleAssignment.updateMany).toHaveBeenCalled();
+
+    mockTx.userRoleAssignment.findFirst.mockResolvedValueOnce({ id: 'gm-1' });
+    mockTx.masterAuthorisation.update.mockResolvedValue({ id: 'auth-1', status: 'APPROVED' });
+    const reactivated = await service.reactivateApprovedMaster(gmSession, 'auth-1', {});
+    expect(reactivated.status).toBe('APPROVED');
+    expect(reactivated.accountActive).toBe(true);
   });
 });
