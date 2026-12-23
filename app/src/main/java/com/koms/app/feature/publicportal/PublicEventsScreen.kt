@@ -12,12 +12,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -35,6 +37,7 @@ import com.koms.app.ui.components.KomsLoadingState
 import com.koms.app.ui.components.KomsTopBar
 import com.koms.app.ui.components.PublicBottomTab
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PublicEventsScreen(
     onTabSelected: (PublicBottomTab) -> Unit,
@@ -43,6 +46,10 @@ fun PublicEventsScreen(
     viewModel: PublicEventsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    OnResumeRefreshEffect {
+        viewModel.onEvent(PublicEventsEvent.SilentRefresh)
+    }
 
     Scaffold(
         topBar = {
@@ -87,6 +94,11 @@ fun PublicEventsScreen(
                 }
             }
 
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshing,
+                onRefresh = { viewModel.onEvent(PublicEventsEvent.Refresh) },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
             when (val resource = state.resource) {
                 AsyncResource.Idle, AsyncResource.Loading -> {
                     KomsLoadingState(message = "Loading public events...")
@@ -139,6 +151,7 @@ fun PublicEventsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

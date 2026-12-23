@@ -129,6 +129,10 @@ interface KomsApiService {
     ): StudentApplicationAcknowledgementDto
 
     @Headers(AuthInterceptor.NO_AUTH_HEADER)
+    @GET("public/categories")
+    suspend fun getPublicCategories(): List<PublicCategoryDto>
+
+    @Headers(AuthInterceptor.NO_AUTH_HEADER)
     @GET("public/styles")
     suspend fun getPublicStyles(): List<PublicKarateStyleDto>
 

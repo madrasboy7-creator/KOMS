@@ -9,6 +9,7 @@ import com.koms.app.data.local.CachedDojoEntity
 import com.koms.app.data.local.CachedMasterSnapshotEntity
 import com.koms.app.data.local.CachedOrganisationEntity
 import com.koms.app.data.local.CachedPublicAnnouncementEntity
+import com.koms.app.data.local.CachedPublicCmsPageEntity
 import com.koms.app.data.local.CachedPublicEventEntity
 import com.koms.app.data.local.CachedPublicTournamentEntity
 import com.koms.app.data.local.MasterCacheDao
@@ -68,6 +69,9 @@ import com.koms.app.domain.model.StudentTournamentParticipation
 import com.koms.app.domain.model.TournamentJudgeSlot
 import com.koms.app.domain.model.TournamentParticipantDetail
 import com.koms.app.domain.model.PublicAnnouncement
+import com.koms.app.domain.model.PublicCategory
+import com.koms.app.domain.model.PublicCmsPage
+import com.koms.app.domain.model.PublicCmsSection
 import com.koms.app.domain.model.PublicDataResult
 import com.koms.app.domain.model.PublicDojoDetail
 import com.koms.app.domain.model.PublicDojoSummary
@@ -325,8 +329,43 @@ class FakePublicPortalRepository : PublicPortalRepository {
             lastSyncedEpochMs = 1000L,
         ),
     )
+    var cmsResult: Result<PublicDataResult<List<PublicCmsPage>>> = Result.success(
+        PublicDataResult(
+            data = listOf(
+                PublicCmsPage(
+                    pageKey = "home",
+                    title = "KOMS Official",
+                    subtitle = "Shorin-Ryu India",
+                    version = 2,
+                    config = mapOf("motto" to "Discipline · Strength"),
+                    sections = listOf(PublicCmsSection("hero_1", "HERO", "Welcome", 0, mapOf("body" to "Official Honbu"))),
+                ),
+            ),
+            isFromCache = false,
+            lastSyncedEpochMs = 1000L,
+        ),
+    )
+    var categoriesResult: Result<List<PublicCategory>> = Result.success(
+        listOf(PublicCategory("cat-1", "Traditional Karate", "KARATE", "Okinawan lineage", null, 0)),
+    )
+    var stylesResult: Result<List<PublicKarateStyle>> = Result.success(listOf(sampleStyle))
+    var announcementsResult: Result<PublicDataResult<PaginatedList<PublicAnnouncement>>> = Result.success(
+        PublicDataResult(
+            data = PaginatedList(listOf(sampleAnnouncement), page = 1, limit = 20, total = 1, hasMore = false),
+            isFromCache = false,
+            lastSyncedEpochMs = 1000L,
+        ),
+    )
+    var invalidateCount = 0
 
     override suspend fun loadHome() = homeResult
+    override suspend fun loadPublishedCms() = cmsResult
+    override suspend fun loadCategories() = categoriesResult
+    override suspend fun loadStyles() = stylesResult
+    override suspend fun loadAnnouncements(page: Int, limit: Int) = announcementsResult
+    override suspend fun invalidatePublicCaches() {
+        invalidateCount += 1
+    }
     override suspend fun loadDojos(
         query: String?,
         city: String?,
@@ -410,6 +449,13 @@ class InMemoryPublicCatalogDao : PublicCatalogDao {
         items.forEach { announcements[it.id] = it }
     }
     override suspend fun clearAnnouncements() = announcements.clear()
+
+    private val cmsPages = linkedMapOf<String, CachedPublicCmsPageEntity>()
+    override suspend fun getAllCmsPages(): List<CachedPublicCmsPageEntity> = cmsPages.values.toList()
+    override suspend fun upsertCmsPages(items: List<CachedPublicCmsPageEntity>) {
+        items.forEach { cmsPages[it.pageKey] = it }
+    }
+    override suspend fun clearCmsPages() = cmsPages.clear()
 }
 
 class InMemoryStudentCacheDao : StudentCacheDao {

@@ -3,10 +3,12 @@ package com.koms.app.data.repository
 import com.koms.app.core.common.DispatcherProvider
 import com.koms.app.core.network.ApiErrorParser
 import com.koms.app.core.network.ApiException
+import com.koms.app.core.network.CmsSectionDto
 import com.koms.app.core.network.CreateStudentApplicationRequestDto
 import com.koms.app.core.network.CreateTransferRequestDto
 import com.koms.app.core.network.KomsApiService
 import com.koms.app.core.network.PublicAnnouncementItemDto
+import com.koms.app.core.network.PublicCategoryDto
 import com.koms.app.core.network.PublicDojoSummaryDto
 import com.koms.app.core.network.PublicEventItemDto
 import com.koms.app.core.network.PublicKarateStyleDto
@@ -18,11 +20,15 @@ import com.koms.app.data.local.AppSyncMetadataEntity
 import com.koms.app.data.local.CachedDojoEntity
 import com.koms.app.data.local.CachedOrganisationEntity
 import com.koms.app.data.local.CachedPublicAnnouncementEntity
+import com.koms.app.data.local.CachedPublicCmsPageEntity
 import com.koms.app.data.local.CachedPublicEventEntity
 import com.koms.app.data.local.CachedPublicTournamentEntity
 import com.koms.app.data.local.PublicCatalogDao
 import com.koms.app.domain.model.PaginatedList
 import com.koms.app.domain.model.PublicAnnouncement
+import com.koms.app.domain.model.PublicCategory
+import com.koms.app.domain.model.PublicCmsPage
+import com.koms.app.domain.model.PublicCmsSection
 import com.koms.app.domain.model.PublicDataResult
 import com.koms.app.domain.model.PublicDojoDetail
 import com.koms.app.domain.model.PublicDojoInstructor
@@ -39,10 +45,14 @@ import com.koms.app.domain.model.StudentApplicationConfirmation
 import com.koms.app.domain.model.StudentApplicationSubmission
 import com.koms.app.domain.model.TimeframeFilter
 import com.koms.app.domain.repository.PublicPortalRepository
+import com.koms.app.ui.components.KomsImageMemoryCache
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.Instant
 import java.time.LocalDate
 import javax.inject.Inject
@@ -79,6 +89,173 @@ class PublicPortalRepositoryImpl @Inject constructor(
                 throw ApiException(errorParser.parse(throwable), throwable)
             }
         }
+    }
+
+    override suspend fun loadPublishedCms(): Result<PublicDataResult<List<PublicCmsPage>>> = withContext(dispatchers.io) {
+        runCatching {
+            val res = apiService.getPublicPublishedCms()
+            val nowMs = System.currentTimeMillis()
+            val pages = res.pages.map { p ->
+                val flatConfig = p.config.mapValues { (_, v) ->
+                    (v as? JsonPrimitive)?.content.orEmpty()
+                }.filterValues { it.isNotBlank() }
+                PublicCmsPage(
+                    pageKey = p.pageKey,
+                    title = p.title,
+                    subtitle = p.subtitle,
+                    version = p.version,
+                    config = flatConfig,
+                    publishedAtIso = p.publishedAt,
+                    sections = p.sections.sortedBy { it.sortOrder }.map { sec ->
+                        PublicCmsSection(
+                            sectionKey = sec.sectionKey,
+                            sectionType = sec.sectionType,
+                            title = sec.title,
+                            sortOrder = sec.sortOrder,
+                            config = sec.config.mapValues { (_, v) ->
+                                (v as? JsonPrimitive)?.content.orEmpty()
+                            }.filterValues { it.isNotBlank() },
+                        )
+                    },
+                )
+            }
+            publicCatalogDao.replaceCmsPages(
+                res.pages.map { p ->
+                    val flatConfig = p.config.mapValues { (_, v) ->
+                        (v as? JsonPrimitive)?.content.orEmpty()
+                    }
+                    CachedPublicCmsPageEntity(
+                        pageKey = p.pageKey,
+                        title = p.title,
+                        subtitle = p.subtitle,
+                        version = p.version,
+                        configJson = json.encodeToString(
+                            MapSerializer(String.serializer(), String.serializer()),
+                            flatConfig,
+                        ),
+                        publishedAtIso = p.publishedAt,
+                        sectionsJson = json.encodeToString(
+                            ListSerializer(CmsSectionDto.serializer()),
+                            p.sections,
+                        ),
+                        cachedAtEpochMs = nowMs,
+                    )
+                },
+            )
+            updateSyncTimestamp(SYNC_KEY_CMS, nowMs)
+            PublicDataResult(data = pages, isFromCache = false, lastSyncedEpochMs = nowMs)
+        }.recoverCatching { throwable ->
+            val lastSynced = getSyncTimestamp(SYNC_KEY_CMS)
+            if (!isSyncFresh(lastSynced)) {
+                throw ApiException(errorParser.parse(throwable), throwable)
+            }
+            val cached = publicCatalogDao.getAllCmsPages().map { entity ->
+                val cfg = runCatching {
+                    json.decodeFromString(MapSerializer(String.serializer(), String.serializer()), entity.configJson)
+                }.getOrDefault(emptyMap())
+                val secs = runCatching {
+                    json.decodeFromString(ListSerializer(CmsSectionDto.serializer()), entity.sectionsJson)
+                }.getOrDefault(emptyList())
+                PublicCmsPage(
+                    pageKey = entity.pageKey,
+                    title = entity.title,
+                    subtitle = entity.subtitle,
+                    version = entity.version,
+                    config = cfg,
+                    publishedAtIso = entity.publishedAtIso,
+                    sections = secs.sortedBy { it.sortOrder }.map { sec ->
+                        PublicCmsSection(
+                            sectionKey = sec.sectionKey,
+                            sectionType = sec.sectionType,
+                            title = sec.title,
+                            sortOrder = sec.sortOrder,
+                            config = sec.config.mapValues { (_, v) ->
+                                (v as? JsonPrimitive)?.content.orEmpty()
+                            }.filterValues { it.isNotBlank() },
+                        )
+                    },
+                )
+            }
+            if (cached.isEmpty()) throw ApiException(errorParser.parse(throwable), throwable)
+            PublicDataResult(data = cached, isFromCache = true, lastSyncedEpochMs = lastSynced)
+        }
+    }
+
+    override suspend fun loadCategories(): Result<List<PublicCategory>> = withContext(dispatchers.io) {
+        runCatching {
+            apiService.getPublicCategories().map(::mapCategory)
+        }.recoverCatching { throwable ->
+            throw ApiException(errorParser.parse(throwable), throwable)
+        }
+    }
+
+    override suspend fun loadStyles(): Result<List<PublicKarateStyle>> = withContext(dispatchers.io) {
+        runCatching {
+            apiService.getPublicStyles().map(::mapStyle)
+        }.recoverCatching { throwable ->
+            throw ApiException(errorParser.parse(throwable), throwable)
+        }
+    }
+
+    override suspend fun loadAnnouncements(
+        page: Int,
+        limit: Int,
+    ): Result<PublicDataResult<PaginatedList<PublicAnnouncement>>> = withContext(dispatchers.io) {
+        runCatching {
+            val dto = apiService.getPublicAnnouncements(page = page, limit = limit)
+            val nowMs = System.currentTimeMillis()
+            val items = dto.items.map(::mapAnnouncement).distinctBy { it.id }
+            if (page == 1) {
+                publicCatalogDao.replaceAnnouncements(items.map { it.toEntity(nowMs) })
+                updateSyncTimestamp(SYNC_KEY_ANNOUNCEMENTS, nowMs)
+            } else if (items.isNotEmpty()) {
+                publicCatalogDao.upsertAnnouncements(items.map { it.toEntity(nowMs) })
+            }
+            PublicDataResult(
+                data = PaginatedList(
+                    items = items,
+                    page = dto.page,
+                    limit = dto.limit,
+                    total = dto.total,
+                    hasMore = dto.hasMore,
+                ),
+                isFromCache = false,
+                lastSyncedEpochMs = nowMs,
+            )
+        }.recoverCatching { throwable ->
+            val lastSynced = getSyncTimestamp(SYNC_KEY_ANNOUNCEMENTS)
+            if (!isSyncFresh(lastSynced)) {
+                throw ApiException(errorParser.parse(throwable), throwable)
+            }
+            val nowInstant = Instant.now()
+            val cached = publicCatalogDao.getAllAnnouncements()
+                .map { it.toDomain() }
+                .filter { isAnnouncementActive(it, nowInstant) }
+                .distinctBy { it.id }
+            if (cached.isEmpty()) throw ApiException(errorParser.parse(throwable), throwable)
+            PublicDataResult(
+                data = PaginatedList(
+                    items = cached,
+                    page = 1,
+                    limit = cached.size.coerceAtLeast(1),
+                    total = cached.size,
+                    hasMore = false,
+                ),
+                isFromCache = true,
+                lastSyncedEpochMs = lastSynced,
+            )
+        }
+    }
+
+    override suspend fun invalidatePublicCaches() = withContext(dispatchers.io) {
+        publicCatalogDao.clearOrganisations()
+        publicCatalogDao.clearDojos()
+        publicCatalogDao.clearEvents()
+        publicCatalogDao.clearTournaments()
+        publicCatalogDao.clearAnnouncements()
+        publicCatalogDao.clearCmsPages()
+        syncMetadataDao.clearAll()
+        KomsImageMemoryCache.clear()
     }
 
     override suspend fun loadDojos(
@@ -124,6 +301,10 @@ class PublicPortalRepositoryImpl @Inject constructor(
                 lastSyncedEpochMs = nowMs,
             )
         }.recoverCatching { throwable ->
+            val lastSynced = getSyncTimestamp(SYNC_KEY_DOJOS)
+            if (!isSyncFresh(lastSynced)) {
+                throw ApiException(errorParser.parse(throwable), throwable)
+            }
             val cachedAll = publicCatalogDao.getAllDojos().map { it.toDomain() }
             if (cachedAll.isEmpty()) {
                 throw ApiException(errorParser.parse(throwable), throwable)
@@ -138,7 +319,6 @@ class PublicPortalRepositoryImpl @Inject constructor(
                 val matchesState = state.isNullOrBlank() || dojo.state.equals(state, ignoreCase = true)
                 matchesQuery && matchesCity && matchesState
             }
-            val lastSynced = getSyncTimestamp(SYNC_KEY_DOJOS)
             PublicDataResult(
                 data = PaginatedList(
                     items = filtered,
@@ -272,6 +452,10 @@ class PublicPortalRepositoryImpl @Inject constructor(
                 lastSyncedEpochMs = nowMs,
             )
         }.recoverCatching { throwable ->
+            val lastSynced = getSyncTimestamp(SYNC_KEY_EVENTS)
+            if (!isSyncFresh(lastSynced)) {
+                throw ApiException(errorParser.parse(throwable), throwable)
+            }
             val cachedAll = publicCatalogDao.getAllEvents().map { it.toDomain() }
             if (cachedAll.isEmpty()) {
                 throw ApiException(errorParser.parse(throwable), throwable)
@@ -296,7 +480,7 @@ class PublicPortalRepositoryImpl @Inject constructor(
                     hasMore = false,
                 ),
                 isFromCache = true,
-                lastSyncedEpochMs = getSyncTimestamp(SYNC_KEY_EVENTS),
+                lastSyncedEpochMs = lastSynced,
             )
         }
     }
@@ -511,9 +695,9 @@ class PublicPortalRepositoryImpl @Inject constructor(
                 )
             },
         )
-        publicCatalogDao.upsertDojos(dojos.map { mapDojoSummary(it).toEntity(nowMs) })
-        publicCatalogDao.upsertEvents(events.map { mapEvent(it).toEntity(nowMs) })
-        publicCatalogDao.upsertTournaments(tournaments.map { mapTournament(it).toEntity(nowMs) })
+        publicCatalogDao.replaceDojos(dojos.map { mapDojoSummary(it).toEntity(nowMs) })
+        publicCatalogDao.replaceEvents(events.map { mapEvent(it).toEntity(nowMs) })
+        publicCatalogDao.replaceTournaments(tournaments.map { mapTournament(it).toEntity(nowMs) })
         publicCatalogDao.replaceAnnouncements(
             announcements.map { item ->
                 CachedPublicAnnouncementEntity(
@@ -522,7 +706,9 @@ class PublicPortalRepositoryImpl @Inject constructor(
                     dojoId = item.dojoId,
                     dojoName = item.dojoName,
                     title = item.title,
+                    shortDescription = item.shortDescription,
                     body = item.body,
+                    coverImageUrl = item.coverImageUrl,
                     publishedAtIso = item.publishedAt,
                     expiresAtIso = item.expiresAt,
                     cachedAtEpochMs = nowMs,
@@ -533,17 +719,26 @@ class PublicPortalRepositoryImpl @Inject constructor(
     }
 
     private suspend fun loadHomeFromCache(): PublicDataResult<PublicHomeData>? {
+        val lastSynced = getSyncTimestamp(SYNC_KEY_HOME)
+        if (!isSyncFresh(lastSynced)) {
+            return null
+        }
         val orgs = publicCatalogDao.getOrganisations()
         val dojos = publicCatalogDao.getAllDojos()
-        val events = publicCatalogDao.getAllEvents()
+        val nowInstant = Instant.now()
+        val events = publicCatalogDao.getAllEvents().filter { entity ->
+            val endsAt = runCatching { Instant.parse(entity.endsAtIso) }.getOrNull()
+            endsAt == null || !endsAt.isBefore(nowInstant)
+        }
         val tournaments = publicCatalogDao.getAllTournaments()
         val announcements = publicCatalogDao.getAllAnnouncements()
+            .map { it.toDomain() }
+            .filter { isAnnouncementActive(it, nowInstant) }
 
         if (orgs.isEmpty() && dojos.isEmpty() && events.isEmpty() && tournaments.isEmpty() && announcements.isEmpty()) {
             return null
         }
 
-        val lastSynced = getSyncTimestamp(SYNC_KEY_HOME)
         return PublicDataResult(
             data = PublicHomeData(
                 organisations = orgs.map { entity ->
@@ -557,22 +752,21 @@ class PublicPortalRepositoryImpl @Inject constructor(
                 featuredDojos = dojos.take(5).map { it.toDomain() },
                 upcomingEvents = events.take(5).map { it.toDomain() },
                 upcomingTournaments = tournaments.take(5).map { it.toDomain() },
-                announcements = announcements.map { entity ->
-                    PublicAnnouncement(
-                        id = entity.id,
-                        organisationId = entity.organisationId,
-                        dojoId = entity.dojoId,
-                        dojoName = entity.dojoName,
-                        title = entity.title,
-                        body = entity.body,
-                        publishedAtIso = entity.publishedAtIso,
-                        expiresAtIso = entity.expiresAtIso,
-                    )
-                },
+                announcements = announcements,
             ),
             isFromCache = true,
             lastSyncedEpochMs = lastSynced,
         )
+    }
+
+    private fun isSyncFresh(lastSyncedEpochMs: Long?, nowMs: Long = System.currentTimeMillis()): Boolean =
+        lastSyncedEpochMs != null && (nowMs - lastSyncedEpochMs) <= PUBLIC_CACHE_TTL_MS
+
+    private fun isAnnouncementActive(item: PublicAnnouncement, nowInstant: Instant): Boolean {
+        val pubAt = runCatching { Instant.parse(item.publishedAtIso) }.getOrNull()
+        if (pubAt != null && pubAt.isAfter(nowInstant)) return false
+        val expAt = item.expiresAtIso?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        return expAt == null || expAt.isAfter(nowInstant)
     }
 
     private suspend fun updateSyncTimestamp(key: String, epochMs: Long) {
@@ -582,11 +776,24 @@ class PublicPortalRepositoryImpl @Inject constructor(
     private suspend fun getSyncTimestamp(key: String): Long? =
         syncMetadataDao.observeByKey(key).firstOrNull()?.lastSyncedEpochMs
 
+    private fun mapCategory(dto: PublicCategoryDto) = PublicCategory(
+        id = dto.id,
+        name = dto.name,
+        code = dto.code,
+        description = dto.description,
+        imageUrl = dto.imageUrl,
+        displayOrder = dto.displayOrder,
+    )
+
     private fun mapStyle(dto: PublicKarateStyleDto) = PublicKarateStyle(
         id = dto.id,
         name = dto.name,
         code = dto.code,
         description = dto.description,
+        categoryId = dto.categoryId,
+        imageUrl = dto.imageUrl,
+        features = dto.features,
+        displayOrder = dto.displayOrder,
     )
 
     private fun mapOrganisation(dto: PublicOrganisationDto) = PublicOrganisation(
@@ -613,6 +820,10 @@ class PublicPortalRepositoryImpl @Inject constructor(
         longitude = dto.longitude,
         distanceKm = dto.distanceKm,
         coverImageUrl = dto.coverImageUrl,
+        logoUrl = dto.logoUrl,
+        description = dto.description,
+        styleNames = dto.styleNames,
+        socialLinks = dto.socialLinks,
         trainingInfo = dto.trainingInfo,
         entryFeeInr = dto.entryFeeInr,
         monthlyFeeInr = dto.monthlyFeeInr,
@@ -673,6 +884,9 @@ class PublicPortalRepositoryImpl @Inject constructor(
         startsAtIso = dto.startsAt,
         endsAtIso = dto.endsAt,
         maxParticipants = dto.maxParticipants,
+        bannerUrl = dto.bannerUrl,
+        registrationInfo = dto.registrationInfo,
+        contactInfo = dto.contactInfo,
     )
 
     private fun mapTournament(dto: PublicTournamentItemDto) = PublicTournament(
@@ -706,6 +920,35 @@ class PublicPortalRepositoryImpl @Inject constructor(
         body = dto.body,
         publishedAtIso = dto.publishedAt,
         expiresAtIso = dto.expiresAt,
+        shortDescription = dto.shortDescription,
+        coverImageUrl = dto.coverImageUrl,
+    )
+
+    private fun PublicAnnouncement.toEntity(nowMs: Long) = CachedPublicAnnouncementEntity(
+        id = id,
+        organisationId = organisationId,
+        dojoId = dojoId,
+        dojoName = dojoName,
+        title = title,
+        shortDescription = shortDescription,
+        body = body,
+        coverImageUrl = coverImageUrl,
+        publishedAtIso = publishedAtIso,
+        expiresAtIso = expiresAtIso,
+        cachedAtEpochMs = nowMs,
+    )
+
+    private fun CachedPublicAnnouncementEntity.toDomain() = PublicAnnouncement(
+        id = id,
+        organisationId = organisationId,
+        dojoId = dojoId,
+        dojoName = dojoName,
+        title = title,
+        body = body,
+        publishedAtIso = publishedAtIso,
+        expiresAtIso = expiresAtIso,
+        shortDescription = shortDescription,
+        coverImageUrl = coverImageUrl,
     )
 
     private fun PublicDojoSummary.toEntity(nowMs: Long) = CachedDojoEntity(
@@ -720,8 +963,9 @@ class PublicPortalRepositoryImpl @Inject constructor(
         country = country,
         karateStylesJson = json.encodeToString(
             ListSerializer(PublicKarateStyleDto.serializer()),
-            karateStyles.map { PublicKarateStyleDto(it.id, it.name, it.code, it.description) },
+            karateStyles.map { PublicKarateStyleDto(it.id, it.categoryId, it.name, it.code, it.description) },
         ),
+        logoUrl = logoUrl,
         cachedAtEpochMs = nowMs,
     )
 
@@ -736,6 +980,7 @@ class PublicPortalRepositoryImpl @Inject constructor(
         state = state,
         country = country,
         karateStyles = decodeStyles(karateStylesJson),
+        logoUrl = logoUrl,
     )
 
     private fun PublicEvent.toEntity(nowMs: Long) = CachedPublicEventEntity(
@@ -750,6 +995,9 @@ class PublicPortalRepositoryImpl @Inject constructor(
         startsAtIso = startsAtIso,
         endsAtIso = endsAtIso,
         maxParticipants = maxParticipants,
+        bannerUrl = bannerUrl,
+        registrationInfo = registrationInfo,
+        contactInfo = contactInfo,
         cachedAtEpochMs = nowMs,
     )
 
@@ -765,6 +1013,9 @@ class PublicPortalRepositoryImpl @Inject constructor(
         startsAtIso = startsAtIso,
         endsAtIso = endsAtIso,
         maxParticipants = maxParticipants,
+        bannerUrl = bannerUrl,
+        registrationInfo = registrationInfo,
+        contactInfo = contactInfo,
     )
 
     private fun PublicTournament.toEntity(nowMs: Long) = CachedPublicTournamentEntity(
@@ -826,9 +1077,12 @@ class PublicPortalRepositoryImpl @Inject constructor(
     }.getOrDefault(emptyList())
 
     private companion object {
+        const val PUBLIC_CACHE_TTL_MS = 15 * 60 * 1000L
         const val SYNC_KEY_HOME = "public_home"
+        const val SYNC_KEY_CMS = "public_cms"
         const val SYNC_KEY_DOJOS = "public_dojos"
         const val SYNC_KEY_EVENTS = "public_events"
         const val SYNC_KEY_TOURNAMENTS = "public_tournaments"
+        const val SYNC_KEY_ANNOUNCEMENTS = "public_announcements"
     }
 }

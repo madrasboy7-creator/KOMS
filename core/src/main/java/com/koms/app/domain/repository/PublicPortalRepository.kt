@@ -1,12 +1,16 @@
 package com.koms.app.domain.repository
 
 import com.koms.app.domain.model.PaginatedList
+import com.koms.app.domain.model.PublicAnnouncement
+import com.koms.app.domain.model.PublicCategory
+import com.koms.app.domain.model.PublicCmsPage
 import com.koms.app.domain.model.PublicDataResult
 import com.koms.app.domain.model.PublicDojoDetail
 import com.koms.app.domain.model.PublicDojoSummary
 import com.koms.app.domain.model.PublicEvent
 import com.koms.app.domain.model.PublicGalleryItem
 import com.koms.app.domain.model.PublicHomeData
+import com.koms.app.domain.model.PublicKarateStyle
 import com.koms.app.domain.model.PublicTournament
 import com.koms.app.domain.model.StudentApplicationConfirmation
 import com.koms.app.domain.model.StudentApplicationSubmission
@@ -14,6 +18,19 @@ import com.koms.app.domain.model.TimeframeFilter
 
 interface PublicPortalRepository {
     suspend fun loadHome(): Result<PublicDataResult<PublicHomeData>>
+
+    suspend fun loadPublishedCms(): Result<PublicDataResult<List<PublicCmsPage>>>
+
+    suspend fun loadCategories(): Result<List<PublicCategory>>
+
+    suspend fun loadStyles(): Result<List<PublicKarateStyle>>
+
+    suspend fun loadAnnouncements(
+        page: Int = 1,
+        limit: Int = 20,
+    ): Result<PublicDataResult<PaginatedList<PublicAnnouncement>>>
+
+    suspend fun invalidatePublicCaches()
 
     suspend fun loadDojos(
         query: String? = null,

@@ -94,11 +94,25 @@ data class ChangePasswordResponseDto(
 )
 
 @Serializable
-data class PublicKarateStyleDto(
+data class PublicCategoryDto(
     val id: String,
     val name: String,
     val code: String,
     val description: String? = null,
+    val imageUrl: String? = null,
+    val displayOrder: Int = 0,
+)
+
+@Serializable
+data class PublicKarateStyleDto(
+    val id: String,
+    val categoryId: String? = null,
+    val name: String,
+    val code: String,
+    val description: String? = null,
+    val imageUrl: String? = null,
+    val features: List<String> = emptyList(),
+    val displayOrder: Int = 0,
 )
 
 @Serializable
@@ -127,6 +141,11 @@ data class PublicDojoSummaryDto(
     val longitude: Double? = null,
     val distanceKm: Double? = null,
     val coverImageUrl: String? = null,
+    val logoUrl: String? = null,
+    val description: String? = null,
+    val categoryId: String? = null,
+    val styleNames: List<String> = emptyList(),
+    val socialLinks: Map<String, String> = emptyMap(),
     val trainingInfo: String? = null,
     val entryFeeInr: Double? = null,
     val monthlyFeeInr: Double? = null,
@@ -176,6 +195,9 @@ data class PublicEventItemDto(
     val startsAt: String,
     val endsAt: String,
     val maxParticipants: Int? = null,
+    val bannerUrl: String? = null,
+    val registrationInfo: String? = null,
+    val contactInfo: String? = null,
 )
 
 @Serializable
@@ -196,6 +218,11 @@ data class PublicDojoDetailDto(
     val longitude: Double? = null,
     val distanceKm: Double? = null,
     val coverImageUrl: String? = null,
+    val logoUrl: String? = null,
+    val description: String? = null,
+    val categoryId: String? = null,
+    val styleNames: List<String> = emptyList(),
+    val socialLinks: Map<String, String> = emptyMap(),
     val trainingInfo: String? = null,
     val entryFeeInr: Double? = null,
     val monthlyFeeInr: Double? = null,
@@ -256,7 +283,9 @@ data class PublicAnnouncementItemDto(
     val dojoId: String? = null,
     val dojoName: String? = null,
     val title: String,
+    val shortDescription: String? = null,
     val body: String,
+    val coverImageUrl: String? = null,
     val publishedAt: String,
     val expiresAt: String? = null,
 )

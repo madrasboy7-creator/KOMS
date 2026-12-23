@@ -13,10 +13,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CachedPublicEventEntity::class,
         CachedPublicTournamentEntity::class,
         CachedPublicAnnouncementEntity::class,
+        CachedPublicCmsPageEntity::class,
         CachedStudentSnapshotEntity::class,
         CachedMasterSnapshotEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class KomsDatabase : RoomDatabase() {
@@ -141,6 +142,32 @@ abstract class KomsDatabase : RoomDatabase() {
                         `payloadJson` TEXT NOT NULL,
                         `cachedAtEpochMs` INTEGER NOT NULL,
                         PRIMARY KEY(`cacheKey`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `cached_dojos` ADD COLUMN `logoUrl` TEXT")
+                db.execSQL("ALTER TABLE `cached_public_events` ADD COLUMN `bannerUrl` TEXT")
+                db.execSQL("ALTER TABLE `cached_public_events` ADD COLUMN `registrationInfo` TEXT")
+                db.execSQL("ALTER TABLE `cached_public_events` ADD COLUMN `contactInfo` TEXT")
+                db.execSQL("ALTER TABLE `cached_public_announcements` ADD COLUMN `shortDescription` TEXT")
+                db.execSQL("ALTER TABLE `cached_public_announcements` ADD COLUMN `coverImageUrl` TEXT")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cached_public_cms_pages` (
+                        `pageKey` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `subtitle` TEXT,
+                        `version` INTEGER NOT NULL,
+                        `configJson` TEXT NOT NULL,
+                        `publishedAtIso` TEXT,
+                        `sectionsJson` TEXT NOT NULL,
+                        `cachedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`pageKey`)
                     )
                     """.trimIndent(),
                 )

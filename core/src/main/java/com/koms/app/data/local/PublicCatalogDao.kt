@@ -104,4 +104,21 @@ interface PublicCatalogDao {
             upsertAnnouncements(items)
         }
     }
+
+    @Query("SELECT * FROM cached_public_cms_pages ORDER BY pageKey ASC")
+    suspend fun getAllCmsPages(): List<CachedPublicCmsPageEntity>
+
+    @Upsert
+    suspend fun upsertCmsPages(items: List<CachedPublicCmsPageEntity>)
+
+    @Query("DELETE FROM cached_public_cms_pages")
+    suspend fun clearCmsPages()
+
+    @Transaction
+    suspend fun replaceCmsPages(items: List<CachedPublicCmsPageEntity>) {
+        clearCmsPages()
+        if (items.isNotEmpty()) {
+            upsertCmsPages(items)
+        }
+    }
 }

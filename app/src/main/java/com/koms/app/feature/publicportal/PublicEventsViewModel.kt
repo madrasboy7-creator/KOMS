@@ -6,6 +6,7 @@ import com.koms.app.core.common.AsyncResource
 import com.koms.app.core.common.UiEvent
 import com.koms.app.core.common.UiState
 import com.koms.app.core.network.ApiException
+import com.koms.app.core.notifications.KomsContentSyncBus
 import com.koms.app.domain.model.PublicEvent
 import com.koms.app.domain.model.TimeframeFilter
 import com.koms.app.domain.repository.PublicPortalRepository
@@ -28,6 +29,7 @@ data class PublicEventsContent(
 
 data class PublicEventsUiState(
     val timeframe: TimeframeFilter = TimeframeFilter.UPCOMING,
+    val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val resource: AsyncResource<PublicEventsContent> = AsyncResource.Loading,
 ) : UiState
@@ -35,19 +37,29 @@ data class PublicEventsUiState(
 sealed interface PublicEventsEvent : UiEvent {
     data class SelectTimeframe(val timeframe: TimeframeFilter) : PublicEventsEvent
     data object Refresh : PublicEventsEvent
+    data object SilentRefresh : PublicEventsEvent
     data object LoadMore : PublicEventsEvent
 }
 
 @HiltViewModel
 class PublicEventsViewModel @Inject constructor(
     private val repository: PublicPortalRepository,
+    private val contentSyncBus: KomsContentSyncBus,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PublicEventsUiState())
     val uiState: StateFlow<PublicEventsUiState> = _uiState.asStateFlow()
 
     init {
-        loadFirstPage()
+        loadFirstPage(showLoading = true, invalidateCache = false)
+        viewModelScope.launch {
+            contentSyncBus.events.collect { ev ->
+                if (ev.contentType in setOf("ALL", "EVENT", "CMS_PAGE")) {
+                    repository.invalidatePublicCaches()
+                    loadFirstPage(showLoading = false, invalidateCache = false)
+                }
+            }
+        }
     }
 
     fun onEvent(event: PublicEventsEvent) {
@@ -55,25 +67,37 @@ class PublicEventsViewModel @Inject constructor(
             is PublicEventsEvent.SelectTimeframe -> {
                 if (_uiState.value.timeframe != event.timeframe) {
                     _uiState.update { it.copy(timeframe = event.timeframe) }
-                    loadFirstPage()
+                    loadFirstPage(showLoading = true, invalidateCache = false)
                 }
             }
-            PublicEventsEvent.Refresh -> loadFirstPage()
+            PublicEventsEvent.Refresh -> loadFirstPage(showLoading = false, invalidateCache = true)
+            PublicEventsEvent.SilentRefresh -> loadFirstPage(showLoading = false, invalidateCache = false)
             PublicEventsEvent.LoadMore -> loadNextPage()
         }
     }
 
-    private fun loadFirstPage() {
+    private fun loadFirstPage(showLoading: Boolean, invalidateCache: Boolean) {
         val timeframe = _uiState.value.timeframe
         viewModelScope.launch {
-            _uiState.update { it.copy(resource = AsyncResource.Loading, isLoadingMore = false) }
+            val hasExisting = _uiState.value.resource is AsyncResource.Success
+            _uiState.update {
+                it.copy(
+                    resource = if (showLoading || !hasExisting) AsyncResource.Loading else it.resource,
+                    isRefreshing = !showLoading && hasExisting,
+                    isLoadingMore = false,
+                )
+            }
+            if (invalidateCache) {
+                repository.invalidatePublicCaches()
+            }
             repository.loadEvents(timeframe = timeframe, page = 1, limit = PAGE_SIZE)
                 .onSuccess { result ->
                     _uiState.update {
                         it.copy(
+                            isRefreshing = false,
                             resource = AsyncResource.Success(
                                 PublicEventsContent(
-                                    items = result.data.items,
+                                    items = result.data.items.distinctBy { e -> e.id },
                                     page = result.data.page,
                                     total = result.data.total,
                                     hasMore = result.data.hasMore,
@@ -88,7 +112,12 @@ class PublicEventsViewModel @Inject constructor(
                     val message = (throwable as? ApiException)?.apiError?.message
                         ?: throwable.message
                         ?: "Unable to load public events"
-                    _uiState.update { it.copy(resource = AsyncResource.Error(message, throwable)) }
+                    _uiState.update {
+                        it.copy(
+                            isRefreshing = false,
+                            resource = if (hasExisting) it.resource else AsyncResource.Error(message, throwable),
+                        )
+                    }
                 }
         }
     }

@@ -4,12 +4,17 @@ import androidx.lifecycle.SavedStateHandle
 import com.koms.app.core.common.AsyncResource
 import com.koms.app.core.network.ApiError
 import com.koms.app.core.network.ApiException
+import com.koms.app.core.notifications.ContentSyncEvent
+import com.koms.app.core.notifications.KomsContentSyncBus
 import com.koms.app.domain.model.PaginatedList
+import com.koms.app.domain.model.PublicAnnouncement
 import com.koms.app.domain.model.PublicDataResult
 import com.koms.app.domain.model.TimeframeFilter
 import com.koms.app.feature.publicportal.DojoDetailsViewModel
 import com.koms.app.feature.publicportal.DojoDirectoryEvent
 import com.koms.app.feature.publicportal.DojoDirectoryViewModel
+import com.koms.app.feature.publicportal.PublicAnnouncementsEvent
+import com.koms.app.feature.publicportal.PublicAnnouncementsViewModel
 import com.koms.app.feature.publicportal.PublicEventsEvent
 import com.koms.app.feature.publicportal.PublicEventsViewModel
 import com.koms.app.feature.publicportal.PublicHomeEvent
@@ -49,7 +54,7 @@ class PublicPortalViewModelsTest {
         val repo = FakePublicPortalRepository()
         repo.homeResult = Result.failure(ApiException(ApiError(null, "Offline", isNetworkError = true)))
 
-        val vm = PublicHomeViewModel(repo)
+        val vm = PublicHomeViewModel(repo, KomsContentSyncBus())
         advanceUntilIdle()
         assertTrue(vm.uiState.value.resource is AsyncResource.Error)
 
@@ -94,7 +99,7 @@ class PublicPortalViewModelsTest {
     @Test
     fun publicEventsAndTournamentsSupportTimeframeFiltering() = runTest(testDispatcher) {
         val repo = FakePublicPortalRepository()
-        val eventsVm = PublicEventsViewModel(repo)
+        val eventsVm = PublicEventsViewModel(repo, KomsContentSyncBus())
         val tournamentsVm = PublicTournamentsViewModel(repo)
         advanceUntilIdle()
 
@@ -107,5 +112,45 @@ class PublicPortalViewModelsTest {
 
         assertEquals(TimeframeFilter.PAST, eventsVm.uiState.value.timeframe)
         assertEquals(TimeframeFilter.ALL, tournamentsVm.uiState.value.timeframe)
+    }
+
+    @Test
+    fun publicAnnouncementsDeduplicatesAndRefreshesOnFcmSyncAndUnpublish() = runTest(testDispatcher) {
+        val repo = FakePublicPortalRepository()
+        val syncBus = KomsContentSyncBus()
+        val duplicate = repo.sampleAnnouncement
+        repo.announcementsResult = Result.success(
+            PublicDataResult(
+                PaginatedList(listOf(duplicate, duplicate), 1, 20, 2, false),
+                isFromCache = false,
+            ),
+        )
+        val vm = PublicAnnouncementsViewModel(repo, syncBus)
+        advanceUntilIdle()
+
+        val initial = vm.uiState.value.resource as AsyncResource.Success
+        assertEquals(1, initial.data.data.items.size)
+
+        // Update announcement on backend & emit FCM topic sync event
+        val updated = duplicate.copy(title = "KOMS LIVE SYNC TEST - EDITED", shortDescription = "Updated live")
+        repo.announcementsResult = Result.success(
+            PublicDataResult(PaginatedList(listOf(updated), 1, 20, 1, false), isFromCache = false),
+        )
+        syncBus.emit(ContentSyncEvent(contentType = "ANNOUNCEMENT", action = "UPDATED", entityId = duplicate.id))
+        advanceUntilIdle()
+
+        assertEquals(1, repo.invalidateCount)
+        val editedState = vm.uiState.value.resource as AsyncResource.Success
+        assertEquals("KOMS LIVE SYNC TEST - EDITED", editedState.data.data.items.first().title)
+
+        // Unpublish announcement and manual pull-to-refresh
+        repo.announcementsResult = Result.success(
+            PublicDataResult(PaginatedList(emptyList<PublicAnnouncement>(), 1, 20, 0, false), isFromCache = false),
+        )
+        vm.onEvent(PublicAnnouncementsEvent.Refresh)
+        advanceUntilIdle()
+
+        val emptyState = vm.uiState.value.resource as AsyncResource.Success
+        assertTrue(emptyState.data.data.items.isEmpty())
     }
 }

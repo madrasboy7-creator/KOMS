@@ -36,8 +36,11 @@ import com.koms.app.ui.components.KomsCachedDataBanner
 import com.koms.app.ui.components.KomsDateFormatter
 import com.koms.app.ui.components.KomsErrorState
 import com.koms.app.ui.components.KomsLoadingState
+import com.koms.app.ui.components.KomsRemoteImage
 import com.koms.app.ui.components.KomsSecondaryButton
 import com.koms.app.ui.components.KomsTopBar
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 
 @Composable
 fun EventDetailsScreen(
@@ -46,6 +49,10 @@ fun EventDetailsScreen(
     viewModel: EventDetailsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    OnResumeRefreshEffect {
+        viewModel.onEvent(EventDetailsEvent.Refresh)
+    }
 
     Scaffold(
         topBar = {
@@ -92,6 +99,20 @@ fun EventDetailsScreen(
                             KomsCachedDataBanner(
                                 lastSyncedEpochMs = payload.lastSyncedEpochMs,
                                 onRefresh = { viewModel.onEvent(EventDetailsEvent.Refresh) },
+                            )
+                        }
+                    }
+
+                    if (!event.bannerUrl.isNullOrBlank()) {
+                        item {
+                            KomsRemoteImage(
+                                imageUrl = event.bannerUrl,
+                                contentDescription = event.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(200.dp)
+                                    .clip(RoundedCornerShape(18.dp)),
                             )
                         }
                     }
@@ -210,6 +231,35 @@ fun EventDetailsScreen(
                                         text = event.description.orEmpty(),
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    if (!event.registrationInfo.isNullOrBlank() || !event.contactInfo.isNullOrBlank()) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text("Registration & Contact", style = MaterialTheme.typography.titleMedium)
+                                    if (!event.registrationInfo.isNullOrBlank()) {
+                                        Text(
+                                            text = event.registrationInfo.orEmpty(),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    }
+                                    if (!event.contactInfo.isNullOrBlank()) {
+                                        Text(
+                                            text = "Contact: ${event.contactInfo.orEmpty()}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
                                 }
                             }
                         }

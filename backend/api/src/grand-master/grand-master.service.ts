@@ -4,12 +4,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
+import { FcmDispatcherService } from './fcm-dispatcher.service';
 import {
   AnalyticsFilterQueryDto,
   AnnouncementStatusValue,
@@ -46,7 +48,10 @@ const REDACTED_KEYS = new Set([
 
 @Injectable()
 export class GrandMasterService {
-  constructor(private readonly prismaService: PrismaService) {}
+  constructor(
+    private readonly prismaService: PrismaService,
+    @Optional() private readonly fcmDispatcherService?: FcmDispatcherService,
+  ) {}
 
   private ensureDatabaseConfigured(): void {
     if (!this.prismaService.isConfigured()) {
@@ -1467,19 +1472,32 @@ export class GrandMasterService {
         },
       );
 
+      const pushResult =
+        isPublic
+          ? await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+              contentType: 'ANNOUNCEMENT',
+              action: 'PUBLISHED',
+              entityId: announcement.id,
+              title: announcement.title,
+              body: announcement.shortDescription ?? announcement.body.slice(0, 140),
+            })
+          : null;
+
       return {
         id: announcement.id,
         title: announcement.title,
+        shortDescription: announcement.shortDescription,
         body: announcement.body,
+        coverImageUrl: announcement.coverImageUrl,
         category: announcement.category,
         status: announcement.status,
         isPublic: announcement.isPublic,
         publishedAt: announcement.publishedAt.toISOString(),
+        scheduledAt: announcement.scheduledAt?.toISOString() ?? null,
         expiresAt: announcement.expiresAt?.toISOString() ?? null,
-        pushDeliveryStatus:
-          status === AnnouncementStatusValue.PUBLISHED
-            ? 'IN_APP_STORED_FCM_NOT_CONFIGURED'
-            : 'NOT_SENT',
+        pushDeliveryStatus: !isPublic
+          ? 'NOT_SENT'
+          : (pushResult?.status ?? 'IN_APP_STORED_FCM_NOT_CONFIGURED'),
       };
     });
   }
@@ -1534,6 +1552,16 @@ export class GrandMasterService {
         { status: nextStatus, isPublic: nextIsPublic, updatedFields: Object.keys(dto) },
       );
 
+      if (nextIsPublic || existing.isPublic) {
+        await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+          contentType: 'ANNOUNCEMENT',
+          action: nextIsPublic ? 'UPDATED' : 'UNPUBLISHED',
+          entityId: updated.id,
+          title: nextIsPublic ? updated.title : undefined,
+          body: nextIsPublic ? (updated.shortDescription ?? updated.body.slice(0, 140)) : undefined,
+        });
+      }
+
       return {
         id: updated.id,
         title: updated.title,
@@ -1557,6 +1585,13 @@ export class GrandMasterService {
       });
       if (!existing) throw new NotFoundException('Announcement not found');
       await tx.announcement.delete({ where: { id: announcementId } });
+      if (existing.isPublic) {
+        await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+          contentType: 'ANNOUNCEMENT',
+          action: 'DELETED',
+          entityId: announcementId,
+        });
+      }
       await this.recordAudit(
         tx,
         session,

@@ -51,6 +51,7 @@ import com.koms.app.feature.seniorportal.SeniorTournamentsScreen
 import com.koms.app.feature.publicportal.DojoDetailsScreen
 import com.koms.app.feature.publicportal.DojoDirectoryScreen
 import com.koms.app.feature.publicportal.EventDetailsScreen
+import com.koms.app.feature.publicportal.PublicAnnouncementsScreen
 import com.koms.app.feature.publicportal.PublicEventsScreen
 import com.koms.app.feature.publicportal.PublicGalleryScreen
 import com.koms.app.feature.publicportal.PublicHomeScreen
@@ -254,6 +255,10 @@ fun KomsNavHost(
                     navController.navigate(KomsRoute.StudentRegistration(dojoId = null))
                 },
                 onNavigateToLogin = { navController.navigate(KomsRoute.Login) },
+                onNavigateToAnnouncements = { selectedId ->
+                    navController.navigate(KomsRoute.PublicAnnouncements(selectedId))
+                },
+                onNavigateToMore = { navController.navigate(KomsRoute.PublicMore) },
             )
         }
 
@@ -285,6 +290,15 @@ fun KomsNavHost(
                 onEventSelected = { eventId ->
                     navController.navigate(KomsRoute.EventDetails(eventId))
                 },
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable<KomsRoute.PublicAnnouncements> { backStackEntry ->
+            val route = backStackEntry.toRoute<KomsRoute.PublicAnnouncements>()
+            PublicAnnouncementsScreen(
+                selectedAnnouncementId = route.selectedId,
+                onTabSelected = onPublicTabSelected,
                 onNavigateBack = { navController.popBackStack() },
             )
         }
@@ -328,6 +342,7 @@ fun KomsNavHost(
             PublicMoreScreen(
                 onTabSelected = onPublicTabSelected,
                 onNavigateToTournaments = { navController.navigate(KomsRoute.PublicTournaments) },
+                onNavigateToAnnouncements = { navController.navigate(KomsRoute.PublicAnnouncements()) },
                 onNavigateToLogin = { navController.navigate(KomsRoute.Login) },
                 onNavigateBack = { navController.popBackStack() },
             )

@@ -74,6 +74,8 @@ fun KomsMartialHeroHeader(
     title: String = "KOMS",
     subtitle: String = "KARATE ORGANIZATION SYSTEM",
     motto: String = "Discipline · Strength · Internal Peace",
+    bannerUrl: String? = null,
+    logoUrl: String? = null,
     onLoginClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -82,10 +84,11 @@ fun KomsMartialHeroHeader(
             .fillMaxWidth()
             .background(KomsObsidian),
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.koms_hero_banner),
+        KomsRemoteImage(
+            imageUrl = bannerUrl,
             contentDescription = "KOMS Karate Organization banner",
             contentScale = ContentScale.Crop,
+            fallbackDrawableRes = R.drawable.koms_hero_banner,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(176.dp),
@@ -129,10 +132,11 @@ fun KomsMartialHeroHeader(
                 color = KomsObsidian,
                 modifier = Modifier.size(60.dp),
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.koms_emblem),
+                KomsRemoteImage(
+                    imageUrl = logoUrl,
                     contentDescription = "KOMS crest emblem",
                     contentScale = ContentScale.Crop,
+                    fallbackDrawableRes = R.drawable.koms_emblem,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -276,10 +280,11 @@ fun DojoCard(
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFF1A2230)),
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.dojo_cover_default),
+                    KomsRemoteImage(
+                        imageUrl = dojo.coverImageUrl ?: dojo.logoUrl,
                         contentDescription = dojo.name,
                         contentScale = ContentScale.Crop,
+                        fallbackDrawableRes = R.drawable.dojo_cover_default,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -519,6 +524,18 @@ fun EventCard(
         border = BorderStroke(1.dp, KomsObsidianBorder),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            if (!event.bannerUrl.isNullOrBlank()) {
+                KomsRemoteImage(
+                    imageUrl = event.bannerUrl,
+                    contentDescription = event.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -661,15 +678,30 @@ fun TournamentCard(
 @Composable
 fun AnnouncementCard(
     announcement: PublicAnnouncement,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = KomsObsidianCard),
         border = BorderStroke(1.dp, KomsObsidianBorder),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
+            if (!announcement.coverImageUrl.isNullOrBlank()) {
+                KomsRemoteImage(
+                    imageUrl = announcement.coverImageUrl,
+                    contentDescription = announcement.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(150.dp)
+                        .clip(RoundedCornerShape(10.dp)),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Campaign, contentDescription = null, tint = KomsWarmGold, modifier = Modifier.size(18.dp))
                 Text(
@@ -682,9 +714,11 @@ fun AnnouncementCard(
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = announcement.body,
+                text = announcement.shortDescription?.takeIf { it.isNotBlank() } ?: announcement.body,
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFD0D8E5),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(

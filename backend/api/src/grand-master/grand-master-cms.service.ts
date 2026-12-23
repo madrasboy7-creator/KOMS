@@ -4,12 +4,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
+import { FcmDispatcherService } from './fcm-dispatcher.service';
 import {
   ALLOWED_CMS_PAGE_KEYS,
   AddGmTournamentCategoryDto,
@@ -37,7 +39,10 @@ const FORBIDDEN_MARKUP_REGEX = /<\s*(script|style|iframe|object|embed|svg|link|m
 
 @Injectable()
 export class GrandMasterCmsService {
-  constructor(private readonly prismaService: PrismaService) {}
+  constructor(
+    private readonly prismaService: PrismaService,
+    @Optional() private readonly fcmDispatcherService?: FcmDispatcherService,
+  ) {}
 
   private ensureSafeStructuredValue(value: unknown, path = 'config'): void {
     if (typeof value === 'string') {
@@ -383,12 +388,22 @@ export class GrandMasterCmsService {
         },
       });
 
+      const fcmPush = await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+        contentType: 'CMS_PAGE',
+        action: 'PUBLISHED',
+        pageKey: key,
+        entityId: page.id,
+        title: `KOMS ${key.toUpperCase()} Updated`,
+        body: page.title,
+      });
+
       return {
         pageKey: key,
         status: 'PUBLISHED',
         version: nextVersion,
         publishedAt: publishedAt.toISOString(),
         cacheInvalidated: true,
+        pushStatus: fcmPush?.status ?? 'FCM_NOT_CONFIGURED',
       };
     });
   }
@@ -416,6 +431,13 @@ export class GrandMasterCmsService {
           entityId: page.id,
           metadata: { pageKey: key },
         },
+      });
+
+      await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+        contentType: 'CMS_PAGE',
+        action: 'UNPUBLISHED',
+        pageKey: key,
+        entityId: page.id,
       });
 
       return { pageKey: key, status: 'DRAFT', cacheInvalidated: true };
@@ -833,6 +855,11 @@ export class GrandMasterCmsService {
           metadata: { status: updated.status },
         },
       });
+      await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+        contentType: 'CATALOG',
+        action: updated.status === 'PUBLISHED' ? 'UPDATED' : 'UNPUBLISHED',
+        entityId: updated.id,
+      });
       return updated;
     });
   }
@@ -962,6 +989,11 @@ export class GrandMasterCmsService {
           metadata: { status: updated.status },
         },
       });
+      await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+        contentType: 'CATALOG',
+        action: updated.status === 'PUBLISHED' ? 'UPDATED' : 'UNPUBLISHED',
+        entityId: updated.id,
+      });
       return updated;
     });
   }
@@ -1075,6 +1107,11 @@ export class GrandMasterCmsService {
           entityId: dojoId,
           metadata: { isPublic: updated.isPublic, updatedFields: Object.keys(dto) },
         },
+      });
+      await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+        contentType: 'CATALOG',
+        action: updated.isPublic ? 'UPDATED' : 'UNPUBLISHED',
+        entityId: updated.id,
       });
       return updated;
     });
@@ -1281,6 +1318,16 @@ export class GrandMasterCmsService {
         },
       });
 
+      if (event.isPublic && event.status === 'PUBLISHED') {
+        await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+          contentType: 'EVENT',
+          action: 'PUBLISHED',
+          entityId: event.id,
+          title: `New Event: ${event.title}`,
+          body: event.description ?? `Scheduled on ${event.startsAt.toISOString().slice(0, 10)}`,
+        });
+      }
+
       return {
         id: event.id,
         title: event.title,
@@ -1324,6 +1371,16 @@ export class GrandMasterCmsService {
         });
       }
 
+      if (updated.isPublic || existing.isPublic) {
+        await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+          contentType: 'EVENT',
+          action: updated.status === 'PUBLISHED' && updated.isPublic ? 'UPDATED' : 'UNPUBLISHED',
+          entityId: updated.id,
+          title: updated.status === 'PUBLISHED' && updated.isPublic ? `Event Updated: ${updated.title}` : undefined,
+          body: updated.location ? `Location: ${updated.location}` : undefined,
+        });
+      }
+
       await tx.auditLog.create({
         data: {
           organisationId: orgId,
@@ -1346,6 +1403,13 @@ export class GrandMasterCmsService {
       const existing = await tx.event.findFirst({ where: { id: eventId, organisationId: orgId } });
       if (!existing) throw new NotFoundException('Event not found');
       await tx.event.delete({ where: { id: eventId } });
+      if (existing.isPublic) {
+        await this.fcmDispatcherService?.dispatchPublicContentUpdate({
+          contentType: 'EVENT',
+          action: 'DELETED',
+          entityId: eventId,
+        });
+      }
       await tx.auditLog.create({
         data: {
           organisationId: orgId,

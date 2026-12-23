@@ -2,6 +2,7 @@ package com.koms.app
 
 import com.koms.app.core.network.ApiErrorParser
 import com.koms.app.core.network.KomsApiService
+import com.koms.app.data.local.AppSyncMetadataEntity
 import com.koms.app.data.repository.PublicPortalRepositoryImpl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,6 +28,7 @@ class PublicPortalRepositoryCacheTest {
 
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var mockWebServer: MockWebServer
+    private lateinit var syncMetadataDao: InMemorySyncMetadataDao
     private lateinit var repository: PublicPortalRepositoryImpl
 
     @Before
@@ -45,10 +47,11 @@ class PublicPortalRepositoryCacheTest {
             .build()
             .create(KomsApiService::class.java)
 
+        syncMetadataDao = InMemorySyncMetadataDao()
         repository = PublicPortalRepositoryImpl(
             apiService = apiService,
             publicCatalogDao = InMemoryPublicCatalogDao(),
-            syncMetadataDao = InMemorySyncMetadataDao(),
+            syncMetadataDao = syncMetadataDao,
             errorParser = ApiErrorParser(json),
             json = json,
             dispatchers = TestDispatcherProvider(testDispatcher),
@@ -103,5 +106,51 @@ class PublicPortalRepositoryCacheTest {
         assertTrue(cachedResult.isFromCache)
         assertEquals(1, cachedResult.data.items.size)
         assertEquals("Honbu Dojo", cachedResult.data.items.first().name)
+    }
+
+    @Test
+    fun expiredTtlCacheIsNotServedAndUnpublishedAnnouncementsAreEvictedOnRefresh() = runTest(testDispatcher) {
+        mockWebServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "items": [
+                        {
+                          "id": "ann-live",
+                          "organisationId": "org-1",
+                          "title": "KOMS LIVE SYNC TEST",
+                          "shortDescription": "Live summary",
+                          "body": "Testing synchronization",
+                          "publishedAt": "2026-12-20T00:00:00Z",
+                          "expiresAt": null
+                        }
+                      ],
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "hasMore": false
+                    }
+                    """.trimIndent(),
+                ),
+        )
+        val first = repository.loadAnnouncements().getOrThrow()
+        assertEquals(1, first.data.items.size)
+
+        // When unpublished on server (empty list on page 1), cache replaces previous entries
+        mockWebServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"items":[],"page":1,"limit":20,"total":0,"hasMore":false}"""),
+        )
+        val afterUnpublish = repository.loadAnnouncements().getOrThrow()
+        assertTrue(afterUnpublish.data.items.isEmpty())
+
+        // Stale cache beyond 15m TTL must not be served offline
+        syncMetadataDao.upsert(AppSyncMetadataEntity("public_dojos", System.currentTimeMillis() - 20 * 60 * 1000L))
+        mockWebServer.enqueue(MockResponse().setResponseCode(503))
+        val expiredResult = repository.loadDojos()
+        assertTrue(expiredResult.isFailure)
     }
 }

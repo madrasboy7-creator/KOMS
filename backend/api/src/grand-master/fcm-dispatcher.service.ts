@@ -265,4 +265,89 @@ export class FcmDispatcherService {
       },
     );
   }
+
+  /**
+   * Broadcasts a topic push message to KOMS Community devices subscribed to "koms_public_content"
+   * whenever public CMS pages, announcements, events, categories/styles, or public dojos change.
+   * Returns honest delivery status without failing caller transactions if FCM is unconfigured.
+   */
+  async dispatchPublicContentUpdate(payload: {
+    contentType: 'CMS_PAGE' | 'ANNOUNCEMENT' | 'EVENT' | 'CATALOG';
+    action: 'PUBLISHED' | 'UPDATED' | 'UNPUBLISHED' | 'DELETED';
+    pageKey?: string;
+    entityId?: string;
+    title?: string;
+    body?: string;
+  }) {
+    const creds = this.loadCredentials();
+    if (!creds) {
+      return { configured: false, sent: false, status: 'FCM_NOT_CONFIGURED' };
+    }
+
+    let accessToken: string;
+    try {
+      accessToken = await this.getOAuthAccessToken(creds);
+    } catch (err) {
+      this.logger.warn(`FCM topic token error: ${err instanceof Error ? err.message : String(err)}`);
+      return { configured: true, sent: false, status: 'FCM_AUTH_FAILED' };
+    }
+
+    try {
+      const includeBanner =
+        (payload.action === 'PUBLISHED' || payload.action === 'UPDATED') &&
+        Boolean(payload.title && payload.body);
+
+      const message: Record<string, unknown> = {
+        topic: 'koms_public_content',
+        data: {
+          type: 'PUBLIC_CONTENT_UPDATED',
+          contentType: payload.contentType,
+          action: payload.action,
+          pageKey: payload.pageKey ?? '',
+          entityId: payload.entityId ?? '',
+          title: payload.title ?? '',
+          body: payload.body ?? '',
+        },
+        android: {
+          priority: 'HIGH',
+        },
+      };
+
+      if (includeBanner) {
+        message.notification = {
+          title: payload.title,
+          body: payload.body,
+        };
+      }
+
+      const fcmRes = await fetch(
+        `https://fcm.googleapis.com/v1/projects/${creds.projectId}/messages:send`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ message }),
+        },
+      );
+
+      if (fcmRes.ok) {
+        const resJson = (await fcmRes.json().catch(() => ({}))) as { name?: string };
+        return {
+          configured: true,
+          sent: true,
+          status: 'FCM_TOPIC_SENT',
+          messageId: resJson.name ?? null,
+        };
+      }
+
+      const errText = await fcmRes.text().catch(() => '');
+      this.logger.warn(`FCM topic send failed (${fcmRes.status}): ${errText.slice(0, 300)}`);
+      return { configured: true, sent: false, status: 'FCM_FAILED' };
+    } catch (err) {
+      this.logger.warn(`FCM topic exception: ${err instanceof Error ? err.message : String(err)}`);
+      return { configured: true, sent: false, status: 'FCM_FAILED' };
+    }
+  }
 }

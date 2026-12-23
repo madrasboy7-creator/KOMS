@@ -10,9 +10,20 @@ import androidx.core.app.NotificationCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.koms.core.R
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface ContentSyncEntryPoint {
+    fun contentSyncBus(): KomsContentSyncBus
+}
 
 /**
- * Handles incoming Firebase Cloud Messaging (FCM) notifications and token refreshes.
+ * Handles incoming Firebase Cloud Messaging (FCM) notifications, token refreshes,
+ * and background public content sync triggers.
  * Token is never logged in full to protect user privacy.
  */
 class KomsFirebaseMessagingService : FirebaseMessagingService() {
@@ -25,8 +36,25 @@ class KomsFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        val title = message.notification?.title ?: message.data["title"] ?: "KOMS"
-        val body = message.notification?.body ?: message.data["body"] ?: return
+        val msgType = message.data["type"] ?: message.data["notificationType"]
+        if (msgType == "PUBLIC_CONTENT_UPDATED" || msgType in setOf("ANNOUNCEMENT", "EVENT", "EVENT_UPDATE", "CMS_PAGE")) {
+            runCatching {
+                val entryPoint = EntryPointAccessors.fromApplication(
+                    applicationContext,
+                    ContentSyncEntryPoint::class.java,
+                )
+                entryPoint.contentSyncBus().emit(
+                    ContentSyncEvent(
+                        contentType = message.data["contentType"] ?: msgType ?: "ALL",
+                        action = message.data["action"] ?: "UPDATED",
+                        pageKey = message.data["pageKey"]?.takeIf { it.isNotBlank() },
+                        entityId = message.data["entityId"]?.takeIf { it.isNotBlank() },
+                    ),
+                )
+            }
+        }
+        val title = message.notification?.title ?: message.data["title"]?.takeIf { it.isNotBlank() } ?: return
+        val body = message.notification?.body ?: message.data["body"]?.takeIf { it.isNotBlank() } ?: return
         showNotification(title, body)
     }
 

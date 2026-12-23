@@ -113,7 +113,10 @@ export class PublicService {
             isPublic: true,
             status: 'PUBLISHED',
             publishedAt: { lte: now },
-            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+            AND: [
+              { OR: [{ scheduledAt: null }, { scheduledAt: { lte: now } }] },
+              { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+            ],
           },
           include: { dojo: { select: { name: true } } },
           orderBy: { publishedAt: 'desc' },
@@ -738,7 +741,10 @@ export class PublicService {
       isPublic: true,
       status: 'PUBLISHED',
       publishedAt: { lte: now },
-      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      AND: [
+        { OR: [{ scheduledAt: null }, { scheduledAt: { lte: now } }] },
+        { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+      ],
     };
 
     return this.prismaService.withIdentityContext({ portalRole: PortalRole.PUBLIC }, async (tx) => {

@@ -7,6 +7,7 @@ import com.koms.app.core.common.AsyncResource
 import com.koms.app.core.common.UiEvent
 import com.koms.app.core.common.UiState
 import com.koms.app.core.network.ApiException
+import com.koms.app.core.notifications.KomsContentSyncBus
 import com.koms.app.domain.model.PublicDataResult
 import com.koms.app.domain.model.PublicEvent
 import com.koms.app.domain.repository.PublicPortalRepository
@@ -30,6 +31,7 @@ sealed interface EventDetailsEvent : UiEvent {
 class EventDetailsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: PublicPortalRepository,
+    private val contentSyncBus: KomsContentSyncBus,
 ) : ViewModel() {
 
     private val eventId: String = checkNotNull(savedStateHandle["eventId"])
@@ -38,6 +40,14 @@ class EventDetailsViewModel @Inject constructor(
 
     init {
         loadDetail()
+        viewModelScope.launch {
+            contentSyncBus.events.collect { ev ->
+                if (ev.contentType in setOf("ALL", "EVENT") && (ev.entityId == null || ev.entityId == eventId)) {
+                    repository.invalidatePublicCaches()
+                    loadDetail()
+                }
+            }
+        }
     }
 
     fun onEvent(event: EventDetailsEvent) {

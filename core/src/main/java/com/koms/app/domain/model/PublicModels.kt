@@ -6,11 +6,24 @@ enum class TimeframeFilter(val apiValue: String, val label: String) {
     ALL("all", "All"),
 }
 
+data class PublicCategory(
+    val id: String,
+    val name: String,
+    val code: String,
+    val description: String?,
+    val imageUrl: String? = null,
+    val displayOrder: Int = 0,
+)
+
 data class PublicKarateStyle(
     val id: String,
     val name: String,
     val code: String,
     val description: String?,
+    val categoryId: String? = null,
+    val imageUrl: String? = null,
+    val features: List<String> = emptyList(),
+    val displayOrder: Int = 0,
 )
 
 data class PublicOrganisation(
@@ -37,6 +50,10 @@ data class PublicDojoSummary(
     val longitude: Double? = null,
     val distanceKm: Double? = null,
     val coverImageUrl: String? = null,
+    val logoUrl: String? = null,
+    val description: String? = null,
+    val styleNames: List<String> = emptyList(),
+    val socialLinks: Map<String, String> = emptyMap(),
     val trainingInfo: String? = null,
     val entryFeeInr: Double? = null,
     val monthlyFeeInr: Double? = null,
@@ -89,6 +106,9 @@ data class PublicEvent(
     val startsAtIso: String,
     val endsAtIso: String,
     val maxParticipants: Int?,
+    val bannerUrl: String? = null,
+    val registrationInfo: String? = null,
+    val contactInfo: String? = null,
 )
 
 data class PublicDojoDetail(
@@ -142,6 +162,26 @@ data class PublicAnnouncement(
     val body: String,
     val publishedAtIso: String,
     val expiresAtIso: String?,
+    val shortDescription: String? = null,
+    val coverImageUrl: String? = null,
+)
+
+data class PublicCmsSection(
+    val sectionKey: String,
+    val sectionType: String,
+    val title: String?,
+    val sortOrder: Int = 0,
+    val config: Map<String, String> = emptyMap(),
+)
+
+data class PublicCmsPage(
+    val pageKey: String,
+    val title: String,
+    val subtitle: String? = null,
+    val version: Int = 1,
+    val config: Map<String, String> = emptyMap(),
+    val publishedAtIso: String? = null,
+    val sections: List<PublicCmsSection> = emptyList(),
 )
 
 data class PublicHomeData(

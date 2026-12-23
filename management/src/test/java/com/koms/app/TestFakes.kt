@@ -9,6 +9,7 @@ import com.koms.app.data.local.CachedDojoEntity
 import com.koms.app.data.local.CachedMasterSnapshotEntity
 import com.koms.app.data.local.CachedOrganisationEntity
 import com.koms.app.data.local.CachedPublicAnnouncementEntity
+import com.koms.app.data.local.CachedPublicCmsPageEntity
 import com.koms.app.data.local.CachedPublicEventEntity
 import com.koms.app.data.local.CachedPublicTournamentEntity
 import com.koms.app.data.local.MasterCacheDao
@@ -68,6 +69,8 @@ import com.koms.app.domain.model.StudentTournamentParticipation
 import com.koms.app.domain.model.TournamentJudgeSlot
 import com.koms.app.domain.model.TournamentParticipantDetail
 import com.koms.app.domain.model.PublicAnnouncement
+import com.koms.app.domain.model.PublicCategory
+import com.koms.app.domain.model.PublicCmsPage
 import com.koms.app.domain.model.PublicDataResult
 import com.koms.app.domain.model.PublicDojoDetail
 import com.koms.app.domain.model.PublicDojoSummary
@@ -327,6 +330,13 @@ class FakePublicPortalRepository : PublicPortalRepository {
     )
 
     override suspend fun loadHome() = homeResult
+    override suspend fun loadPublishedCms(): Result<PublicDataResult<List<PublicCmsPage>>> =
+        Result.success(PublicDataResult(emptyList(), isFromCache = false, lastSyncedEpochMs = 1000L))
+    override suspend fun loadCategories(): Result<List<PublicCategory>> = Result.success(emptyList())
+    override suspend fun loadStyles(): Result<List<PublicKarateStyle>> = Result.success(emptyList())
+    override suspend fun loadAnnouncements(page: Int, limit: Int): Result<PublicDataResult<PaginatedList<PublicAnnouncement>>> =
+        Result.success(PublicDataResult(PaginatedList(emptyList(), 1, 20, 0, false), isFromCache = false, lastSyncedEpochMs = 1000L))
+    override suspend fun invalidatePublicCaches() {}
     override suspend fun loadDojos(
         query: String?,
         city: String?,
@@ -410,6 +420,13 @@ class InMemoryPublicCatalogDao : PublicCatalogDao {
         items.forEach { announcements[it.id] = it }
     }
     override suspend fun clearAnnouncements() = announcements.clear()
+
+    private val cmsPages = linkedMapOf<String, CachedPublicCmsPageEntity>()
+    override suspend fun getAllCmsPages(): List<CachedPublicCmsPageEntity> = cmsPages.values.toList()
+    override suspend fun upsertCmsPages(items: List<CachedPublicCmsPageEntity>) {
+        items.forEach { cmsPages[it.pageKey] = it }
+    }
+    override suspend fun clearCmsPages() = cmsPages.clear()
 }
 
 class InMemoryStudentCacheDao : StudentCacheDao {

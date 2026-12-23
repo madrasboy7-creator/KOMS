@@ -30,6 +30,7 @@ object StorageModule {
             KomsDatabase.MIGRATION_1_2,
             KomsDatabase.MIGRATION_2_3,
             KomsDatabase.MIGRATION_3_4,
+            KomsDatabase.MIGRATION_4_5,
         )
         .build()
 
