@@ -1735,99 +1735,16 @@ export class GrandMasterService {
     });
   }
 
-  async getAnalyticsAttendance(session: AuthUserSession, query: AnalyticsFilterQueryDto) {
-    return this.withGrandMasterContext(session, async (tx, orgId) => {
-      const dateFilter = this.buildDateRange(query.from, query.to);
-      const dojoScope = query.dojoId ? { dojoId: query.dojoId } : {};
-
-      const records = await tx.attendanceRecord.findMany({
-        where: {
-          organisationId: orgId,
-          ...dojoScope,
-          ...(dateFilter ? { session: { sessionDate: dateFilter } } : {}),
-        },
-        select: {
-          dojoId: true,
-          status: true,
-          session: { select: { sessionDate: true } },
-        },
-      });
-
-      const statusTotals = { PRESENT: 0, ABSENT: 0, LATE: 0, EXCUSED: 0 };
-      const monthly = new Map<string, { present: number; total: number }>();
-
-      for (const rec of records) {
-        statusTotals[rec.status] += 1;
-        const month = rec.session.sessionDate.toISOString().slice(0, 7);
-        const bucket = monthly.get(month) ?? { present: 0, total: 0 };
-        bucket.total += 1;
-        if (rec.status === 'PRESENT' || rec.status === 'LATE') bucket.present += 1;
-        monthly.set(month, bucket);
-      }
-
-      const total = records.length;
-      const presentEquivalent = statusTotals.PRESENT + statusTotals.LATE;
-
-      return {
-        totalRecords: total,
-        overallPercent: total > 0 ? Number(((presentEquivalent * 100) / total).toFixed(1)) : 0,
-        statusBreakdown: statusTotals,
-        monthlyTrends: Array.from(monthly.entries())
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([month, b]) => ({
-            month,
-            totalRecords: b.total,
-            presentEquivalent: b.present,
-            attendancePercent: b.total > 0 ? Number(((b.present * 100) / b.total).toFixed(1)) : 0,
-          })),
-      };
-    });
+  async getAnalyticsAttendance(session: AuthUserSession, _query: AnalyticsFilterQueryDto) {
+    throw new ForbiddenException(
+      'Grand Master role is restricted from accessing student attendance records.',
+    );
   }
 
-  async getAnalyticsFees(session: AuthUserSession, query: AnalyticsFilterQueryDto) {
-    return this.withGrandMasterContext(session, async (tx, orgId) => {
-      const dateFilter = this.buildDateRange(query.from, query.to);
-      const dojoScope = query.dojoId ? { dojoId: query.dojoId } : {};
-
-      const groups = await tx.feeAssessment.groupBy({
-        by: ['status'],
-        where: {
-          organisationId: orgId,
-          ...dojoScope,
-          ...(dateFilter ? { dueDate: dateFilter } : {}),
-        },
-        _count: { _all: true },
-        _sum: {
-          amountDueInr: true,
-          amountReceivedInr: true,
-          outstandingBalanceInr: true,
-        },
-      });
-
-      let due = 0n;
-      let received = 0n;
-      let outstanding = 0n;
-      const statuses = { PAID: 0, PENDING: 0, PARTIAL: 0, WAIVED: 0 };
-
-      for (const g of groups) {
-        statuses[g.status] = g._count._all;
-        due += this.toPaise(g._sum.amountDueInr);
-        received += this.toPaise(g._sum.amountReceivedInr);
-        outstanding += this.toPaise(g._sum.outstandingBalanceInr);
-      }
-
-      return {
-        currencyCode: 'INR',
-        reportingOnly: true,
-        totalDueInr: this.formatPaise(due),
-        totalReceivedInr: this.formatPaise(received),
-        totalOutstandingInr: this.formatPaise(outstanding),
-        paidCount: statuses.PAID,
-        pendingCount: statuses.PENDING,
-        partialCount: statuses.PARTIAL,
-        waivedCount: statuses.WAIVED,
-      };
-    });
+  async getAnalyticsFees(session: AuthUserSession, _query: AnalyticsFilterQueryDto) {
+    throw new ForbiddenException(
+      'Grand Master role is restricted from accessing student fee details or payment histories.',
+    );
   }
 
   // ==========================================================================

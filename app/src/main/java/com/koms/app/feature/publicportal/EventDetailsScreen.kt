@@ -168,7 +168,7 @@ fun EventDetailsScreen(
                                         Column {
                                             Text("Venue", style = MaterialTheme.typography.labelLarge)
                                             Text(
-                                                text = event.location,
+                                                text = event.location.orEmpty(),
                                                 style = MaterialTheme.typography.bodyMedium,
                                             )
                                         }
@@ -207,7 +207,7 @@ fun EventDetailsScreen(
                                 ) {
                                     Text("About this Event", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        text = event.description,
+                                        text = event.description.orEmpty(),
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
                                 }
@@ -215,11 +215,11 @@ fun EventDetailsScreen(
                         }
                     }
 
-                    if (!event.dojoId.isNullOrBlank()) {
+                    event.dojoId?.takeIf { it.isNotBlank() }?.let { dojoId ->
                         item {
                             KomsSecondaryButton(
                                 text = "View Host Dojo Details",
-                                onClick = { onNavigateToDojo(event.dojoId) },
+                                onClick = { onNavigateToDojo(dojoId) },
                             )
                         }
                     }

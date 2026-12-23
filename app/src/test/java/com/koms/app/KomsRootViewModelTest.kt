@@ -1,5 +1,6 @@
 package com.koms.app
 
+import com.koms.app.core.common.KomsAppConfig
 import com.koms.app.domain.model.AuthenticatedSession
 import com.koms.app.domain.model.PortalRole
 import com.koms.app.domain.model.SessionState
@@ -25,6 +26,15 @@ class KomsRootViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
+    private val studentPublicConfig = KomsAppConfig(
+        apiBaseUrl = "http://localhost/",
+        isDebug = true,
+        appTitle = "Welcome to KOMS",
+        appSubtitle = "Student & Public",
+        allowedRoles = setOf(PortalRole.STUDENT, PortalRole.SENIOR, PortalRole.PUBLIC),
+        rejectedRoleMessage = "Management accounts must use KOMS Management.",
+    )
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -39,7 +49,7 @@ class KomsRootViewModelTest {
     fun locallyStoredActivePortalPreferenceNeverGrantsPrivilegedPortalAccess() = runTest(testDispatcher) {
         val prefsRepo = InMemorySessionPreferencesRepository(initialRole = PortalRole.MASTER)
         val authRepo = FakeAuthRepository(initialState = SessionState.Unauthenticated())
-        val viewModel = KomsRootViewModel(authRepo, prefsRepo)
+        val viewModel = KomsRootViewModel(authRepo, prefsRepo, studentPublicConfig)
 
         advanceUntilIdle()
 
@@ -55,31 +65,31 @@ class KomsRootViewModelTest {
         runTest(testDispatcher) {
             val prefsRepo = InMemorySessionPreferencesRepository(initialRole = PortalRole.PUBLIC)
             val authRepo = FakeAuthRepository(initialState = SessionState.Restoring)
-            val viewModel = KomsRootViewModel(authRepo, prefsRepo)
+            val viewModel = KomsRootViewModel(authRepo, prefsRepo, studentPublicConfig)
 
             advanceUntilIdle()
             assertEquals(PortalRole.PUBLIC, viewModel.uiState.value.activePortal)
 
-            val masterSession = AuthenticatedSession(
+            val studentSession = AuthenticatedSession(
                 userId = "user-1",
-                fullName = "Sensei Arjun",
-                email = "master@koms.org",
+                fullName = "Student Maya",
+                email = "student@koms.org",
                 phone = null,
-                portalRole = PortalRole.MASTER,
+                portalRole = PortalRole.STUDENT,
                 organisationId = "org-1",
                 organisationName = "KOMS India",
                 dojoId = "dojo-1",
                 dojoName = "Honbu",
-                permissions = listOf("STUDENT_APPROVE"),
+                permissions = emptyList(),
                 assignments = emptyList(),
             )
-            authRepo.emitState(SessionState.Authenticated(masterSession))
+            authRepo.emitState(SessionState.Authenticated(studentSession))
             advanceUntilIdle()
 
-            assertEquals(PortalRole.MASTER, viewModel.uiState.value.activePortal)
-            assertEquals(KomsRoute.MasterPortal, viewModel.uiState.value.startDestination)
-            assertTrue(viewModel.uiState.value.sessionState.isAuthorisedFor(PortalRole.MASTER))
-            assertFalse(viewModel.uiState.value.sessionState.isAuthorisedFor(PortalRole.GRAND_MASTER))
+            assertEquals(PortalRole.STUDENT, viewModel.uiState.value.activePortal)
+            assertEquals(KomsRoute.StudentPortal, viewModel.uiState.value.startDestination)
+            assertTrue(viewModel.uiState.value.sessionState.isAuthorisedFor(PortalRole.STUDENT))
+            assertFalse(viewModel.uiState.value.sessionState.isAuthorisedFor(PortalRole.MASTER))
 
             viewModel.onEvent(KomsRootEvent.SignOutRequested)
             advanceUntilIdle()
@@ -88,4 +98,32 @@ class KomsRootViewModelTest {
             assertEquals(PortalRole.PUBLIC, viewModel.uiState.value.activePortal)
             assertEquals(KomsRoute.PublicPortal, viewModel.uiState.value.startDestination)
         }
+
+    @Test
+    fun masterSessionIsRejectedInStudentPublicApp() = runTest(testDispatcher) {
+        val prefsRepo = InMemorySessionPreferencesRepository(initialRole = PortalRole.PUBLIC)
+        val authRepo = FakeAuthRepository(initialState = SessionState.Restoring)
+        val viewModel = KomsRootViewModel(authRepo, prefsRepo, studentPublicConfig)
+        advanceUntilIdle()
+
+        val masterSession = AuthenticatedSession(
+            userId = "user-m",
+            fullName = "Sensei Arjun",
+            email = "master@koms.org",
+            phone = null,
+            portalRole = PortalRole.MASTER,
+            organisationId = "org-1",
+            organisationName = "KOMS India",
+            dojoId = "dojo-1",
+            dojoName = "Honbu",
+            permissions = emptyList(),
+            assignments = emptyList(),
+        )
+        authRepo.emitState(SessionState.Authenticated(masterSession))
+        advanceUntilIdle()
+
+        assertEquals(1, authRepo.logoutCalls)
+        assertEquals(PortalRole.PUBLIC, viewModel.uiState.value.activePortal)
+        assertEquals(KomsRoute.PublicPortal, viewModel.uiState.value.startDestination)
+    }
 }

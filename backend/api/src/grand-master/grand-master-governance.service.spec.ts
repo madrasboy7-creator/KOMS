@@ -201,20 +201,12 @@ describe('GrandMasterGovernanceService (Authorisations & Dojo Approvals)', () =>
     expect(mockTx.notificationOutbox.create).toHaveBeenCalledTimes(1);
   });
 
-  it('registers candidate account with KOMS-CAND ID and hashed temporary password', async () => {
-    mockTx.dojo.findFirst.mockResolvedValue({ id: 'dojo-ranga', name: 'Ranga Nagar Dojo' });
-    mockTx.profile.create.mockImplementation(({ data }: { data: any }) => Promise.resolve(data));
-    mockTx.membership.create.mockResolvedValue({ id: 'mem-1', status: 'ACTIVE' });
-    mockTx.role.findUnique.mockResolvedValue({ id: 'role-student' });
-
-    const res = await service.registerCandidateAccount(gmSession, 'dojo-ranga', {
-      fullName: 'Aarav Kumar',
-      phone: '9876543210',
-    });
-
-    expect(res.candidateCode).toBe('KOMS-CAND-000001');
-    expect(res.temporaryPassword).toMatch(/^Koms@/);
-    expect(res.status).toBe('ACTIVE');
-    expect(mockTx.profile.create.mock.calls[0][0].data.passwordHash).toMatch(/^scrypt:/);
+  it('rejects Grand Master attempts to register individual student candidate accounts', async () => {
+    await expect(
+      service.registerCandidateAccount(gmSession, 'dojo-ranga', {
+        fullName: 'Aarav Kumar',
+        phone: '9876543210',
+      }),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

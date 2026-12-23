@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "KOMS"
-include(":app")
+include(":core", ":app", ":management")

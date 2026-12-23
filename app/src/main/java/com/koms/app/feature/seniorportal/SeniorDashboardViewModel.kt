@@ -52,12 +52,13 @@ class SeniorDashboardViewModel @Inject constructor(
                         it.portalRole == PortalRole.SENIOR && !it.dojoId.isNullOrBlank()
                     }
                     val currentSelected = _uiState.value.selectedDojoId
+                    val sessionDojoId = sessionState.session.dojoId
                     val verifiedDojoId = when {
                         currentSelected.isNotBlank() && seniorAssignments.any { it.dojoId == currentSelected } -> currentSelected
-                        !sessionState.session.dojoId.isNullOrBlank() &&
-                            seniorAssignments.any { it.dojoId == sessionState.session.dojoId } -> sessionState.session.dojoId
+                        !sessionDojoId.isNullOrBlank() &&
+                            seniorAssignments.any { it.dojoId == sessionDojoId } -> sessionDojoId
                         else -> seniorAssignments.firstOrNull()?.dojoId
-                            ?: sessionState.session.dojoId.orEmpty()
+                            ?: sessionDojoId.orEmpty()
                     }
                     val shouldLoad = verifiedDojoId.isNotBlank() &&
                         (_uiState.value.selectedDojoId != verifiedDojoId || _uiState.value.resource !is AsyncResource.Success)

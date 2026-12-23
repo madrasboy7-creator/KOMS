@@ -930,100 +930,13 @@ export class GrandMasterGovernanceService {
   }
 
   async registerCandidateAccount(
-    session: AuthUserSession,
-    dojoId: string,
-    dto: RegisterCandidateAccountDto,
-  ) {
-    const cleanPhone = dto.phone.trim();
-    const generatedEmail =
-      dto.email?.trim().toLowerCase() ||
-      `cand.${cleanPhone.replace(/[^0-9]/g, '') || crypto.randomBytes(3).toString('hex')}@koms.local`;
-    const tempPassword = this.generateTemporaryPassword();
-    const passwordHash = this.hashPassword(tempPassword);
-    const provisioned = await this.provisionSupabaseUser(
-      generatedEmail,
-      cleanPhone,
-      tempPassword,
-      dto.fullName.trim(),
+    _session: AuthUserSession,
+    _dojoId: string,
+    _dto: RegisterCandidateAccountDto,
+  ): Promise<never> {
+    throw new ForbiddenException(
+      'Grand Master role is restricted from managing individual student accounts; only Dojo Masters manage dojo students.',
     );
-
-    return this.withGrandMasterContext(session, async (tx, orgId) => {
-      const dojo = await tx.dojo.findFirst({ where: { id: dojoId, organisationId: orgId } });
-      if (!dojo) throw new NotFoundException('Dojo not found');
-
-      const totalMemberships = await tx.membership.count({ where: { organisationId: orgId } });
-      const candidateCode = `KOMS-CAND-${String(totalMemberships + 1).padStart(6, '0')}`;
-
-      const profile = await tx.profile.create({
-        data: {
-          id: provisioned.userId,
-          fullName: dto.fullName.trim(),
-          email: generatedEmail,
-          phone: cleanPhone,
-          accountCode: candidateCode,
-          passwordHash,
-          mustChangePassword: true,
-          isActive: true,
-        },
-      });
-
-      const membership = await tx.membership.create({
-        data: {
-          organisationId: orgId,
-          dojoId,
-          userId: profile.id,
-          membershipNumber: candidateCode,
-          status: 'ACTIVE',
-          joinedAt: new Date(),
-        },
-      });
-
-      const studentRole = await tx.role.findUnique({ where: { code: RoleCode.STUDENT } });
-      if (studentRole) {
-        await tx.userRoleAssignment.create({
-          data: {
-            userId: profile.id,
-            roleId: studentRole.id,
-            organisationId: orgId,
-            dojoId,
-            isActive: true,
-            assignedByUserId: session.userId,
-          },
-        });
-      }
-
-      await tx.auditLog.create({
-        data: {
-          organisationId: orgId,
-          dojoId,
-          actorUserId: session.userId,
-          actorRole: PortalRole.GRAND_MASTER,
-          action: 'CANDIDATE_ACCOUNT_CREATED',
-          entityType: 'MEMBERSHIP',
-          entityId: membership.id,
-          metadata: {
-            candidateCode,
-            fullName: profile.fullName,
-            authProvisioningMode: provisioned.mode,
-          },
-        },
-      });
-
-      return {
-        userId: profile.id,
-        membershipId: membership.id,
-        candidateCode,
-        dojoId,
-        dojoName: dojo.name,
-        fullName: profile.fullName,
-        email: profile.email,
-        phone: profile.phone,
-        temporaryPassword: tempPassword,
-        mustChangePassword: true,
-        status: membership.status,
-        authProvisioningMode: provisioned.mode,
-      };
-    });
   }
 
   async getOnboardingOverview(session: AuthUserSession) {

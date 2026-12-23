@@ -31,15 +31,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Firebase Cloud Messaging receiver -->
-        <service
-            android:name=".core.notifications.KomsFirebaseMessagingService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
-
         <!-- Custom WorkManager initialization with HiltWorkerFactory -->
         <provider
             android:name="androidx.startup.InitializationProvider"

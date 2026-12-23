@@ -2,6 +2,7 @@ package com.koms.app.ui.navigation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.koms.app.core.common.KomsAppConfig
 import com.koms.app.core.common.UiEvent
 import com.koms.app.core.common.UiState
 import com.koms.app.core.network.KomsApiService
@@ -37,6 +38,7 @@ sealed interface KomsRootEvent : UiEvent {
 class KomsRootViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val sessionPreferences: SessionPreferencesRepository,
+    private val appConfig: KomsAppConfig,
 ) : ViewModel() {
 
     @Inject
@@ -54,6 +56,17 @@ class KomsRootViewModel @Inject constructor(
         }
         viewModelScope.launch {
             authRepository.sessionState.collect { session ->
+                if (session is SessionState.Authenticated && session.session.portalRole !in appConfig.allowedRoles) {
+                    authRepository.logout()
+                    _uiState.update {
+                        it.copy(
+                            sessionState = SessionState.Unauthenticated(notice = appConfig.rejectedRoleMessage),
+                            activePortal = PortalRole.PUBLIC,
+                            startDestination = KomsRoute.PublicPortal,
+                        )
+                    }
+                    return@collect
+                }
                 val authoritativeRole = session.activeRole
                 _uiState.update {
                     it.copy(

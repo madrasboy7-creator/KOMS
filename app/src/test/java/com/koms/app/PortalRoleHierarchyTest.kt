@@ -42,11 +42,11 @@ class PortalRoleHierarchyTest {
             PortalDestinationResolver.resolveStartDestination(PortalRole.SENIOR),
         )
         assertEquals(
-            KomsRoute.MasterPortal,
+            KomsRoute.PublicPortal,
             PortalDestinationResolver.resolveStartDestination(PortalRole.MASTER),
         )
         assertEquals(
-            KomsRoute.GrandMasterPortal,
+            KomsRoute.PublicPortal,
             PortalDestinationResolver.resolveStartDestination(PortalRole.GRAND_MASTER),
         )
     }

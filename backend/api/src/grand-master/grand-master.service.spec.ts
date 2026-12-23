@@ -423,4 +423,16 @@ describe('GrandMasterService & RBAC', () => {
     expect(meta.nested.apiKey).toBe('[REDACTED]');
     expect(meta.updatedFields).toEqual(['motto']);
   });
+
+  it('blocks Grand Master from accessing student attendance analytics', async () => {
+    await expect(service.getAnalyticsAttendance(gmSession, {})).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('blocks Grand Master from accessing student fee analytics', async () => {
+    await expect(service.getAnalyticsFees(gmSession, {})).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
 });

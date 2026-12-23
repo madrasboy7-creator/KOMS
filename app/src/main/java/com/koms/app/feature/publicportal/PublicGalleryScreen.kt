@@ -224,9 +224,9 @@ private fun GalleryPhotoCard(item: PublicGalleryItem) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (!item.dojoName.isNullOrBlank()) {
+                item.dojoName?.takeIf { it.isNotBlank() }?.let { dojoName ->
                     Text(
-                        text = item.dojoName,
+                        text = dojoName,
                         color = KomsWarmGold,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,

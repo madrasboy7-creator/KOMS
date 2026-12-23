@@ -1,5 +1,6 @@
 package com.koms.app
 
+import com.koms.app.core.common.KomsAppConfig
 import com.koms.app.core.network.ApiError
 import com.koms.app.core.network.ApiException
 import com.koms.app.domain.model.AuthenticatedSession
@@ -25,6 +26,15 @@ class LoginViewModelTest {
 
     private val testDispatcher = StandardTestDispatcher()
 
+    private val testAppConfig = KomsAppConfig(
+        apiBaseUrl = "http://localhost/",
+        isDebug = true,
+        appTitle = "Welcome to KOMS",
+        appSubtitle = "Sign in",
+        allowedRoles = setOf(PortalRole.STUDENT, PortalRole.SENIOR, PortalRole.GRAND_MASTER, PortalRole.MASTER),
+        rejectedRoleMessage = "Role not allowed",
+    )
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -38,7 +48,7 @@ class LoginViewModelTest {
     @Test
     fun invalidInputsProduceFieldValidationErrors() = runTest(testDispatcher) {
         val authRepo = FakeAuthRepository()
-        val viewModel = LoginViewModel(authRepo)
+        val viewModel = LoginViewModel(authRepo, testAppConfig)
 
         viewModel.onEvent(LoginEvent.IdentifierChanged("bad@"))
         viewModel.onEvent(LoginEvent.PasswordChanged("123"))
@@ -68,7 +78,7 @@ class LoginViewModelTest {
         )
         authRepo.loginResult = Result.success(expected)
 
-        val viewModel = LoginViewModel(authRepo)
+        val viewModel = LoginViewModel(authRepo, testAppConfig)
         viewModel.onEvent(LoginEvent.IdentifierChanged("arjun@koms.org"))
         viewModel.onEvent(LoginEvent.PasswordChanged("Password123!"))
         viewModel.onEvent(LoginEvent.SubmitLogin)
@@ -85,7 +95,7 @@ class LoginViewModelTest {
             ApiException(ApiError(statusCode = 401, message = "Invalid credentials")),
         )
 
-        val viewModel = LoginViewModel(authRepo)
+        val viewModel = LoginViewModel(authRepo, testAppConfig)
         viewModel.onEvent(LoginEvent.IdentifierChanged("arjun@koms.org"))
         viewModel.onEvent(LoginEvent.PasswordChanged("WrongPass123"))
         viewModel.onEvent(LoginEvent.SubmitLogin)

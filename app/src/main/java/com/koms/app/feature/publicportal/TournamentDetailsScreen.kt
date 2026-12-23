@@ -177,7 +177,7 @@ fun TournamentDetailsScreen(
                                 }
                                 if (!tournament.description.isNullOrBlank()) {
                                     Text(
-                                        text = tournament.description,
+                                        text = tournament.description.orEmpty(),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -243,11 +243,11 @@ fun TournamentDetailsScreen(
                         }
                     }
 
-                    if (!tournament.hostDojoId.isNullOrBlank()) {
+                    tournament.hostDojoId?.takeIf { it.isNotBlank() }?.let { hostDojoId ->
                         item {
                             KomsSecondaryButton(
                                 text = "View Host Dojo Details",
-                                onClick = { onNavigateToHostDojo(tournament.hostDojoId) },
+                                onClick = { onNavigateToHostDojo(hostDojoId) },
                             )
                         }
                     }
