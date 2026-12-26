@@ -49,6 +49,27 @@ export class UpdateStudentProfileDto {
   @MaxLength(255)
   @IsOptional()
   email?: string;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(30)
+  @IsOptional()
+  primaryWhatsapp?: string;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(30)
+  @IsOptional()
+  alternatePhone?: string;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(1000)
+  @IsOptional()
+  residentialAddress?: string;
 }
 
 export class VerifyStudentQrDto {
@@ -139,6 +160,25 @@ export interface StudentProfileDto {
   email: string;
   phone: string | null;
   dateOfBirth: string | null;
+  ageYears?: number | null;
+  dateOfJoining?: string | null;
+  registrationDate?: string | null;
+  gender?: string | null;
+  bloodGroup?: string | null;
+  photoUrl?: string | null;
+  fatherName?: string | null;
+  motherName?: string | null;
+  primaryWhatsapp?: string | null;
+  alternatePhone?: string | null;
+  residentialAddress?: string | null;
+  branchCode?: string | null;
+  assignedMasterName?: string | null;
+  assignedSeniorName?: string | null;
+  danKyuGrade?: string | null;
+  previousGradingDate?: string | null;
+  nextGradingEligibleDate?: string | null;
+  trainingBatchName?: string | null;
+  trainingBatchSchedule?: string | null;
   guardianName: string | null;
   previousExperience: string | null;
   organisationId: string;
@@ -401,6 +441,7 @@ export interface StudentFeeHistoryItemDto {
 }
 
 export interface StudentFeeReceiptDto {
+  receiptId?: string;
   receiptNumber: string;
   historyId: string;
   assessmentId: string;
@@ -409,6 +450,9 @@ export interface StudentFeeReceiptDto {
   currencyCode: 'INR';
   amountPaidInr: string;
   cumulativePaidInr: string;
+  balanceAfterInr?: string;
+  paymentMethod?: string;
+  paymentDate?: string;
   status: string;
   issuedByName: string;
   notes: string | null;

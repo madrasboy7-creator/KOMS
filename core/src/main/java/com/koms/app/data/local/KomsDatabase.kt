@@ -16,8 +16,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CachedPublicCmsPageEntity::class,
         CachedStudentSnapshotEntity::class,
         CachedMasterSnapshotEntity::class,
+        PendingAttendanceSyncEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class KomsDatabase : RoomDatabase() {
@@ -25,6 +26,7 @@ abstract class KomsDatabase : RoomDatabase() {
     abstract fun publicCatalogDao(): PublicCatalogDao
     abstract fun studentCacheDao(): StudentCacheDao
     abstract fun masterCacheDao(): MasterCacheDao
+    abstract fun pendingAttendanceDao(): PendingAttendanceDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -170,6 +172,38 @@ abstract class KomsDatabase : RoomDatabase() {
                         PRIMARY KEY(`pageKey`)
                     )
                     """.trimIndent(),
+                )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `pending_attendance_sync` (
+                        `id` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `portalRole` TEXT NOT NULL,
+                        `dojoId` TEXT NOT NULL,
+                        `sessionId` TEXT NOT NULL,
+                        `membershipId` TEXT NOT NULL,
+                        `studentName` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `notes` TEXT,
+                        `clientMarkedAtIso` TEXT NOT NULL,
+                        `syncStatus` TEXT NOT NULL,
+                        `attemptCount` INTEGER NOT NULL,
+                        `lastError` TEXT,
+                        `createdAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_pending_attendance_sync_userId_dojoId_sessionId_membershipId` ON `pending_attendance_sync` (`userId`, `dojoId`, `sessionId`, `membershipId`)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_pending_attendance_sync_dojoId_syncStatus` ON `pending_attendance_sync` (`dojoId`, `syncStatus`)",
                 )
             }
         }

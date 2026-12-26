@@ -1,13 +1,20 @@
 package com.koms.app.domain.repository
 
 import com.koms.app.domain.model.ApplicationDecisionResult
+import com.koms.app.domain.model.AttendanceDashboardData
+import com.koms.app.domain.model.FeeReceiptDetail
 import com.koms.app.domain.model.MasterAnnouncement
 import com.koms.app.domain.model.MasterApplication
+import com.koms.app.domain.model.MasterAttendanceReportData
 import com.koms.app.domain.model.MasterAttendanceSession
 import com.koms.app.domain.model.MasterAttendanceSessionDetail
 import com.koms.app.domain.model.MasterDojoSettings
 import com.koms.app.domain.model.MasterEvent
 import com.koms.app.domain.model.MasterEventRegistration
+import com.koms.app.domain.model.MasterFeePaymentItem
+import com.koms.app.domain.model.MasterFeePaymentOutcome
+import com.koms.app.domain.model.MasterFeeType
+import com.koms.app.domain.model.MasterStudentDetail
 import com.koms.app.domain.model.MasterStudentSummary
 import com.koms.app.domain.model.MasterTournamentDetail
 import com.koms.app.domain.model.MasterTournamentSummary
@@ -17,7 +24,9 @@ import com.koms.app.domain.model.SeniorDashboardData
 import com.koms.app.domain.model.SeniorFeesOverview
 import com.koms.app.domain.model.SeniorGradingsOverview
 import com.koms.app.domain.model.SeniorStudentDetail
+import com.koms.app.domain.model.StudentBiodataInput
 import com.koms.app.domain.model.TournamentCalculatedResult
+import com.koms.app.domain.model.TrainingBatch
 
 interface SeniorPortalRepository {
     suspend fun loadDashboard(dojoId: String? = null): Result<SeniorDashboardData>
@@ -47,10 +56,14 @@ interface SeniorPortalRepository {
         reason: String,
     ): Result<ApplicationDecisionResult>
 
+    suspend fun loadBatches(dojoId: String? = null): Result<List<TrainingBatch>>
+
     suspend fun loadStudents(
         dojoId: String? = null,
         query: String? = null,
         status: String? = null,
+        beltRankId: String? = null,
+        batchId: String? = null,
         page: Int = 1,
         limit: Int = 20,
     ): Result<PaginatedList<MasterStudentSummary>>
@@ -58,10 +71,32 @@ interface SeniorPortalRepository {
     suspend fun loadStudentDetail(
         dojoId: String? = null,
         membershipId: String,
-    ): Result<SeniorStudentDetail>
+    ): Result<MasterStudentDetail>
+
+    suspend fun updateStudentBiodata(
+        dojoId: String? = null,
+        membershipId: String,
+        input: StudentBiodataInput,
+    ): Result<MasterStudentDetail>
+
+    suspend fun loadAttendanceDashboard(
+        dojoId: String? = null,
+        date: String? = null,
+        batchId: String? = null,
+    ): Result<AttendanceDashboardData>
+
+    suspend fun loadAttendanceReport(
+        dojoId: String? = null,
+        period: String = "MONTHLY",
+        from: String? = null,
+        to: String? = null,
+        batchId: String? = null,
+    ): Result<MasterAttendanceReportData>
 
     suspend fun loadAttendanceSessions(
         dojoId: String? = null,
+        date: String? = null,
+        batchId: String? = null,
         page: Int = 1,
         limit: Int = 20,
     ): Result<PaginatedList<MasterAttendanceSession>>
@@ -72,6 +107,7 @@ interface SeniorPortalRepository {
         sessionDate: String,
         startTime: String? = null,
         endTime: String? = null,
+        trainingBatchId: String? = null,
     ): Result<MasterAttendanceSession>
 
     suspend fun loadAttendanceSessionDetail(
@@ -91,11 +127,37 @@ interface SeniorPortalRepository {
         token: String,
     ): Result<QrCheckInOutcome>
 
+    suspend fun loadFeeTypes(dojoId: String? = null): Result<List<MasterFeeType>>
+
+    suspend fun createFeeType(
+        dojoId: String? = null,
+        name: String,
+        code: String,
+        defaultAmountInr: String,
+        billingCycle: String,
+        feeCategory: String = "OTHER",
+        description: String? = null,
+    ): Result<MasterFeeType>
+
     suspend fun loadFeeAssessments(
         dojoId: String? = null,
+        status: String? = null,
+        billingPeriod: String? = null,
         page: Int = 1,
         limit: Int = 20,
     ): Result<SeniorFeesOverview>
+
+    suspend fun loadFeePayments(
+        dojoId: String? = null,
+        membershipId: String? = null,
+        page: Int = 1,
+        limit: Int = 20,
+    ): Result<PaginatedList<MasterFeePaymentItem>>
+
+    suspend fun loadFeeReceipt(
+        dojoId: String? = null,
+        receiptId: String,
+    ): Result<FeeReceiptDetail>
 
     suspend fun createFeeAssessment(
         dojoId: String? = null,
@@ -115,7 +177,10 @@ interface SeniorPortalRepository {
         amountReceivedInr: String,
         notes: String? = null,
         waiveRemaining: Boolean = false,
-    ): Result<String>
+        paymentMethod: String = "CASH",
+        paymentDate: String? = null,
+        referenceNote: String? = null,
+    ): Result<MasterFeePaymentOutcome>
 
     suspend fun loadGradings(dojoId: String? = null): Result<SeniorGradingsOverview>
 

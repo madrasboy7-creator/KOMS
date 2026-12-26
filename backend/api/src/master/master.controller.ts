@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -16,8 +17,10 @@ import { CurrentUser, Portals } from '../auth/auth.decorators';
 import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import {
+  AddStudentDocumentDto,
   AssignJudgeSlotDto,
   AssignSeniorDto,
+  AttendanceReportQueryDto,
   AwardAchievementDto,
   BulkMarkAttendanceDto,
   CreateAttendanceSessionDto,
@@ -25,10 +28,15 @@ import {
   CreateFeeTypeDto,
   CreateMasterAnnouncementDto,
   CreateMasterEventDto,
+  CreateMasterStudentDto,
   CreateMasterTournamentDto,
   CreateTournamentCategoryDto,
+  CreateTrainingBatchDto,
   IssueCertificateDto,
   MasterApplicationQueryDto,
+  MasterAttendanceQueryDto,
+  MasterFeeQueryDto,
+  MasterFeeReportQueryDto,
   MasterPaginationQueryDto,
   MasterReportQueryDto,
   MasterStudentQueryDto,
@@ -41,9 +49,12 @@ import {
   ReviewApplicationDto,
   SubmitJudgeScoreDto,
   UpdateDojoSettingsDto,
+  UpdateFeeTypeDto,
   UpdateMasterEventDto,
   UpdateMasterStudentDto,
   UpdateSeniorPermissionsDto,
+  UpdateStudentStatusDto,
+  UpdateTrainingBatchDto,
 } from './master.dto';
 import { MasterService } from './master.service';
 
@@ -116,7 +127,44 @@ export class MasterController {
     return this.masterService.requestCorrection(user, dojoId, applicationId, dto);
   }
 
+  // --- Training Batches & Classes ---
+
+  @Get('batches')
+  listTrainingBatches(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+  ) {
+    return this.masterService.listTrainingBatches(user, dojoId);
+  }
+
+  @Post('batches')
+  createTrainingBatch(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Body() dto: CreateTrainingBatchDto,
+  ) {
+    return this.masterService.createTrainingBatch(user, dojoId, dto);
+  }
+
+  @Patch('batches/:batchId')
+  updateTrainingBatch(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Param('batchId', ParseUUIDPipe) batchId: string,
+    @Body() dto: UpdateTrainingBatchDto,
+  ) {
+    return this.masterService.updateTrainingBatch(user, dojoId, batchId, dto);
+  }
+
   // --- Students ---
+
+  @Get('students/meta')
+  getStudentFormMetadata(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+  ) {
+    return this.masterService.getStudentFormMetadata(user, dojoId);
+  }
 
   @Get('students')
   listStudents(
@@ -125,6 +173,15 @@ export class MasterController {
     @Query() query: MasterStudentQueryDto,
   ) {
     return this.masterService.listStudents(user, dojoId, query);
+  }
+
+  @Post('students')
+  createStudent(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Body() dto: CreateMasterStudentDto,
+  ) {
+    return this.masterService.createStudent(user, dojoId, dto);
   }
 
   @Get('students/:membershipId')
@@ -144,6 +201,36 @@ export class MasterController {
     @Body() dto: UpdateMasterStudentDto,
   ) {
     return this.masterService.updateStudentMembership(user, dojoId, membershipId, dto);
+  }
+
+  @Patch('students/:membershipId/status')
+  updateStudentStatus(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+    @Body() dto: UpdateStudentStatusDto,
+  ) {
+    return this.masterService.updateStudentStatus(user, dojoId, membershipId, dto);
+  }
+
+  @Post('students/:membershipId/documents')
+  addStudentDocument(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+    @Body() dto: AddStudentDocumentDto,
+  ) {
+    return this.masterService.addStudentDocument(user, dojoId, membershipId, dto);
+  }
+
+  @Delete('students/:membershipId/documents/:documentId')
+  deleteStudentDocument(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+  ) {
+    return this.masterService.deleteStudentDocument(user, dojoId, membershipId, documentId);
   }
 
   // --- Seniors & Permissions ---
@@ -195,11 +282,30 @@ export class MasterController {
 
   // --- Attendance ---
 
+  @Get('attendance/dashboard')
+  getAttendanceDashboard(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Query('date') date?: string,
+    @Query('batchId') batchId?: string,
+  ) {
+    return this.masterService.getAttendanceDashboard(user, dojoId, date, batchId);
+  }
+
+  @Get('attendance/reports')
+  getAttendanceReport(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Query() query: AttendanceReportQueryDto,
+  ) {
+    return this.masterService.getAttendanceReport(user, dojoId, query);
+  }
+
   @Get('attendance/sessions')
   listAttendanceSessions(
     @CurrentUser() user: AuthUserSession,
     @Param('dojoId', ParseUUIDPipe) dojoId: string,
-    @Query() query: MasterPaginationQueryDto,
+    @Query() query: MasterAttendanceQueryDto,
   ) {
     return this.masterService.listAttendanceSessions(user, dojoId, query);
   }
@@ -220,6 +326,15 @@ export class MasterController {
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
   ) {
     return this.masterService.getAttendanceSessionDetail(user, dojoId, sessionId);
+  }
+
+  @Get('attendance/sessions/:sessionId/history')
+  getAttendanceSessionHistory(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+  ) {
+    return this.masterService.getAttendanceSessionHistory(user, dojoId, sessionId);
   }
 
   @Post('attendance/sessions/:sessionId/mark')
@@ -318,11 +433,21 @@ export class MasterController {
     return this.masterService.createFeeType(user, dojoId, dto);
   }
 
+  @Patch('fees/types/:feeTypeId')
+  updateFeeType(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Param('feeTypeId', ParseUUIDPipe) feeTypeId: string,
+    @Body() dto: UpdateFeeTypeDto,
+  ) {
+    return this.masterService.updateFeeType(user, dojoId, feeTypeId, dto);
+  }
+
   @Get('fees/assessments')
   listFeeAssessments(
     @CurrentUser() user: AuthUserSession,
     @Param('dojoId', ParseUUIDPipe) dojoId: string,
-    @Query() query: MasterPaginationQueryDto,
+    @Query() query: MasterFeeQueryDto,
   ) {
     return this.masterService.listFeeAssessments(user, dojoId, query);
   }
@@ -354,6 +479,41 @@ export class MasterController {
     @Param('assessmentId', ParseUUIDPipe) assessmentId: string,
   ) {
     return this.masterService.getFeeHistory(user, dojoId, assessmentId);
+  }
+
+  @Get('fees/payments')
+  listFeePayments(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Query('membershipId') membershipId?: string,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+  ) {
+    return this.masterService.listFeePayments(
+      user,
+      dojoId,
+      membershipId,
+      Math.max(1, Number(page) || 1),
+      Math.min(50, Math.max(1, Number(limit) || 20)),
+    );
+  }
+
+  @Get('fees/receipts/:receiptId')
+  getFeeReceipt(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Param('receiptId', ParseUUIDPipe) receiptId: string,
+  ) {
+    return this.masterService.getFeeReceipt(user, dojoId, receiptId);
+  }
+
+  @Get('fees/reports/monthly')
+  getMonthlyFeeReport(
+    @CurrentUser() user: AuthUserSession,
+    @Param('dojoId', ParseUUIDPipe) dojoId: string,
+    @Query() query: MasterFeeReportQueryDto,
+  ) {
+    return this.masterService.getMonthlyFeeReport(user, dojoId, query);
   }
 
   // --- Events ---

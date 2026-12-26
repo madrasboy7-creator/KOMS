@@ -445,13 +445,9 @@ class GrandMasterPortalRepositoryImpl @Inject constructor(
         coroutineScope {
             val overviewDeferred = async { apiService.getGrandMasterAnalyticsOverview(dojoId = dojoId) }
             val dojosDeferred = async { apiService.getGrandMasterAnalyticsDojos() }
-            val attendanceDeferred = async { apiService.getGrandMasterAnalyticsAttendance(dojoId = dojoId) }
-            val feesDeferred = async { apiService.getGrandMasterAnalyticsFees(dojoId = dojoId) }
 
             val overview = overviewDeferred.await()
             val dojos = dojosDeferred.await()
-            val attendance = attendanceDeferred.await()
-            val fees = feesDeferred.await()
 
             GmAnalyticsData(
                 totalDojos = overview.totalDojos,
@@ -485,14 +481,14 @@ class GrandMasterPortalRepositoryImpl @Inject constructor(
                         outstandingFeesInr = it.outstandingFeesInr,
                     )
                 },
-                attendanceTotalRecords = attendance.totalRecords,
-                attendanceOverallPercent = attendance.overallPercent,
-                attendancePresent = attendance.statusBreakdown.PRESENT,
-                attendanceAbsent = attendance.statusBreakdown.ABSENT,
-                attendanceLate = attendance.statusBreakdown.LATE,
-                attendanceExcused = attendance.statusBreakdown.EXCUSED,
-                attendanceTrends = attendance.monthlyTrends.map { it.month to it.attendancePercent },
-                feeSummary = fees.toDomain(),
+                attendanceTotalRecords = overview.attendanceSummary.totalRecords,
+                attendanceOverallPercent = overview.attendanceSummary.overallPercent,
+                attendancePresent = overview.attendanceSummary.statusBreakdown.PRESENT,
+                attendanceAbsent = overview.attendanceSummary.statusBreakdown.ABSENT,
+                attendanceLate = overview.attendanceSummary.statusBreakdown.LATE,
+                attendanceExcused = overview.attendanceSummary.statusBreakdown.EXCUSED,
+                attendanceTrends = emptyList(),
+                feeSummary = overview.feeSummary.toDomain(),
             )
         }
     }

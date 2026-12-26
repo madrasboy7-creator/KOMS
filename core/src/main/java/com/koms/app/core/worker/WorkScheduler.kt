@@ -10,10 +10,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+interface AttendanceSyncScheduler {
+    fun enqueueAttendanceSync()
+}
+
 @Singleton
 class WorkScheduler @Inject constructor(
     @param:ApplicationContext private val context: Context,
-) {
+) : AttendanceSyncScheduler {
     fun enqueueHealthSync() {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -26,6 +30,22 @@ class WorkScheduler @Inject constructor(
         WorkManager.getInstance(context).enqueueUniqueWork(
             SyncHealthWorker.WORK_NAME,
             ExistingWorkPolicy.KEEP,
+            request,
+        )
+    }
+
+    override fun enqueueAttendanceSync() {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+
+        val request = OneTimeWorkRequestBuilder<SyncAttendanceWorker>()
+            .setConstraints(constraints)
+            .build()
+
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            SyncAttendanceWorker.WORK_NAME,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
     }

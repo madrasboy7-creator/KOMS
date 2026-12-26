@@ -63,10 +63,11 @@ import com.koms.app.ui.components.MasterStatusBadge
 @Composable
 fun SeniorDashboardScreen(
     onNavigateToApplications: (String, Boolean) -> Unit,
-    onNavigateToStudents: (String) -> Unit,
-    onNavigateToAttendance: (String, Boolean) -> Unit,
-    onNavigateToFees: (String, Boolean) -> Unit,
+    onNavigateToStudents: (String, Boolean) -> Unit,
+    onNavigateToAttendance: (String, Boolean, Boolean, Boolean) -> Unit,
+    onNavigateToFees: (String, Boolean, Boolean) -> Unit,
     onNavigateToGradings: (String, Boolean) -> Unit,
+    onNavigateToReports: (String) -> Unit,
     onNavigateToEvents: (String) -> Unit,
     onNavigateToTournaments: (String) -> Unit,
     onNavigateToAnnouncements: (String) -> Unit,
@@ -122,6 +123,7 @@ fun SeniorDashboardScreen(
                 onNavigateToAttendance = onNavigateToAttendance,
                 onNavigateToFees = onNavigateToFees,
                 onNavigateToGradings = onNavigateToGradings,
+                onNavigateToReports = onNavigateToReports,
                 onNavigateToEvents = onNavigateToEvents,
                 onNavigateToTournaments = onNavigateToTournaments,
                 onNavigateToAnnouncements = onNavigateToAnnouncements,
@@ -139,10 +141,11 @@ internal fun SeniorDashboardContent(
     uiState: SeniorDashboardUiState,
     onSelectDojo: (String) -> Unit,
     onNavigateToApplications: (String, Boolean) -> Unit,
-    onNavigateToStudents: (String) -> Unit,
-    onNavigateToAttendance: (String, Boolean) -> Unit,
-    onNavigateToFees: (String, Boolean) -> Unit,
+    onNavigateToStudents: (String, Boolean) -> Unit,
+    onNavigateToAttendance: (String, Boolean, Boolean, Boolean) -> Unit,
+    onNavigateToFees: (String, Boolean, Boolean) -> Unit,
     onNavigateToGradings: (String, Boolean) -> Unit,
+    onNavigateToReports: (String) -> Unit,
     onNavigateToEvents: (String) -> Unit,
     onNavigateToTournaments: (String) -> Unit,
     onNavigateToAnnouncements: (String) -> Unit,
@@ -201,7 +204,7 @@ internal fun SeniorDashboardContent(
 
         item {
             Text(
-                text = "Active Master-Granted Permissions (${perms.size}/13)",
+                text = "Active Master-Granted Permissions (${perms.size}/17)",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -321,33 +324,47 @@ internal fun SeniorDashboardContent(
             }
             if (SeniorPermission.STUDENT_VIEW in perms) {
                 item {
+                    val canEdit = SeniorPermission.STUDENT_EDIT in perms
                     MasterQuickActionCard(
-                        title = "Student Directory (Read-Only)",
-                        subtitle = "Search dojo students & inspect attendance summary",
+                        title = if (canEdit) "Student Directory (View & Edit)" else "Student Directory (Read-Only)",
+                        subtitle = if (canEdit) "Search, inspect & update student biodata" else "Search dojo students & inspect attendance summary",
                         icon = Icons.Default.Groups,
-                        onClick = { onNavigateToStudents(dojoId) },
+                        onClick = { onNavigateToStudents(dojoId, canEdit) },
                     )
                 }
             }
             if (SeniorPermission.ATTENDANCE_VIEW in perms || SeniorPermission.ATTENDANCE_MARK in perms) {
                 item {
                     val canMark = SeniorPermission.ATTENDANCE_MARK in perms
+                    val canEdit = SeniorPermission.ATTENDANCE_EDIT in perms
+                    val canReport = SeniorPermission.REPORT_VIEW in perms
                     MasterQuickActionCard(
                         title = "Attendance & QR Check-In",
                         subtitle = if (canMark) "Create sessions, mark attendance & scan Student QR IDs" else "View dojo attendance sessions",
                         icon = Icons.Default.EventAvailable,
-                        onClick = { onNavigateToAttendance(dojoId, canMark) },
+                        onClick = { onNavigateToAttendance(dojoId, canMark, canEdit, canReport) },
                     )
                 }
             }
-            if (SeniorPermission.FEE_VIEW in perms || SeniorPermission.FEE_RECORD in perms) {
+            if (SeniorPermission.REPORT_VIEW in perms) {
+                item {
+                    MasterQuickActionCard(
+                        title = "Attendance Reports & Export",
+                        subtitle = "Daily, Weekly, Monthly PDF/CSV reports",
+                        icon = Icons.Default.EventAvailable,
+                        onClick = { onNavigateToReports(dojoId) },
+                    )
+                }
+            }
+            if (SeniorPermission.FEE_VIEW in perms || SeniorPermission.FEE_RECORD in perms || SeniorPermission.FEE_CONFIG in perms) {
                 item {
                     val canRecord = SeniorPermission.FEE_RECORD in perms
+                    val canConfig = SeniorPermission.FEE_CONFIG in perms
                     MasterQuickActionCard(
                         title = "Manual Fee Management (INR)",
-                        subtitle = if (canRecord) "Assess INR dues & record manual payments (no payment gateway)" else "View dojo INR fee balances",
+                        subtitle = if (canRecord) "Assess INR dues, record payments & issue receipts" else "View dojo INR fee balances & receipts",
                         icon = Icons.Default.CurrencyRupee,
-                        onClick = { onNavigateToFees(dojoId, canRecord) },
+                        onClick = { onNavigateToFees(dojoId, canRecord, canConfig) },
                     )
                 }
             }

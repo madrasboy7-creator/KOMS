@@ -206,6 +206,23 @@ interface KomsApiService {
         @Query("limit") limit: Int = 20,
     ): StudentFeesResponseDto
 
+    @GET("student/fees/history")
+    suspend fun getStudentFeeHistory(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<StudentFeeHistoryItemDto>
+
+    @GET("student/fees/receipts")
+    suspend fun getStudentFeeReceipts(
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<StudentFeeReceiptDto>
+
+    @GET("student/fees/receipts/{receiptId}")
+    suspend fun getStudentFeeReceiptDetail(
+        @Path("receiptId") receiptId: String,
+    ): StudentFeeReceiptDto
+
     @GET("student/tournaments")
     suspend fun getStudentTournaments(): List<StudentTournamentParticipationDto>
 
@@ -280,15 +297,41 @@ interface KomsApiService {
         @Body request: RequestCorrectionRequestDto,
     ): RejectApplicationResponseDto
 
+    @GET("dojo/{dojoId}/batches")
+    suspend fun getMasterBatches(@Path("dojoId") dojoId: String): List<TrainingBatchDto>
+
+    @POST("dojo/{dojoId}/batches")
+    suspend fun createMasterBatch(
+        @Path("dojoId") dojoId: String,
+        @Body request: CreateTrainingBatchRequestDto,
+    ): TrainingBatchDto
+
+    @PATCH("dojo/{dojoId}/batches/{batchId}")
+    suspend fun updateMasterBatch(
+        @Path("dojoId") dojoId: String,
+        @Path("batchId") batchId: String,
+        @Body request: UpdateTrainingBatchRequestDto,
+    ): TrainingBatchDto
+
+    @GET("dojo/{dojoId}/students/meta")
+    suspend fun getMasterStudentFormMetadata(@Path("dojoId") dojoId: String): MasterStudentFormMetadataDto
+
     @GET("dojo/{dojoId}/students")
     suspend fun getMasterStudents(
         @Path("dojoId") dojoId: String,
         @Query("q") query: String? = null,
         @Query("status") status: String? = null,
         @Query("beltRankId") beltRankId: String? = null,
+        @Query("batchId") batchId: String? = null,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20,
     ): PaginatedResponseDto<MasterStudentSummaryDto>
+
+    @POST("dojo/{dojoId}/students")
+    suspend fun createMasterStudent(
+        @Path("dojoId") dojoId: String,
+        @Body request: CreateMasterStudentRequestDto,
+    ): CreateMasterStudentResponseDto
 
     @GET("dojo/{dojoId}/students/{membershipId}")
     suspend fun getMasterStudentDetail(
@@ -302,6 +345,27 @@ interface KomsApiService {
         @Path("membershipId") membershipId: String,
         @Body request: UpdateMasterStudentRequestDto,
     ): MasterStudentDetailDto
+
+    @PATCH("dojo/{dojoId}/students/{membershipId}/status")
+    suspend fun updateMasterStudentStatus(
+        @Path("dojoId") dojoId: String,
+        @Path("membershipId") membershipId: String,
+        @Body request: UpdateStudentStatusRequestDto,
+    ): MasterStudentDetailDto
+
+    @POST("dojo/{dojoId}/students/{membershipId}/documents")
+    suspend fun addMasterStudentDocument(
+        @Path("dojoId") dojoId: String,
+        @Path("membershipId") membershipId: String,
+        @Body request: AddStudentDocumentRequestDto,
+    ): StudentDocumentDto
+
+    @DELETE("dojo/{dojoId}/students/{membershipId}/documents/{documentId}")
+    suspend fun deleteMasterStudentDocument(
+        @Path("dojoId") dojoId: String,
+        @Path("membershipId") membershipId: String,
+        @Path("documentId") documentId: String,
+    ): DeleteResultDto
 
     @GET("dojo/{dojoId}/seniors")
     suspend fun getMasterSeniors(@Path("dojoId") dojoId: String): List<MasterSeniorItemDto>
@@ -328,9 +392,30 @@ interface KomsApiService {
         @Body request: UpdateSeniorPermissionsRequestDto,
     ): UpdateSeniorPermissionsResponseDto
 
+    @GET("dojo/{dojoId}/attendance/dashboard")
+    suspend fun getMasterAttendanceDashboard(
+        @Path("dojoId") dojoId: String,
+        @Query("date") date: String? = null,
+        @Query("batchId") batchId: String? = null,
+    ): AttendanceDashboardDto
+
+    @GET("dojo/{dojoId}/attendance/reports")
+    suspend fun getMasterAttendanceReport(
+        @Path("dojoId") dojoId: String,
+        @Query("period") period: String = "MONTHLY",
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+        @Query("batchId") batchId: String? = null,
+        @Query("membershipId") membershipId: String? = null,
+    ): MasterAttendanceReportResponseDto
+
     @GET("dojo/{dojoId}/attendance/sessions")
     suspend fun getMasterAttendanceSessions(
         @Path("dojoId") dojoId: String,
+        @Query("date") date: String? = null,
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+        @Query("batchId") batchId: String? = null,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20,
     ): PaginatedResponseDto<MasterAttendanceSessionDto>
@@ -346,6 +431,12 @@ interface KomsApiService {
         @Path("dojoId") dojoId: String,
         @Path("sessionId") sessionId: String,
     ): AttendanceSessionDetailDto
+
+    @GET("dojo/{dojoId}/attendance/sessions/{sessionId}/history")
+    suspend fun getMasterAttendanceSessionHistory(
+        @Path("dojoId") dojoId: String,
+        @Path("sessionId") sessionId: String,
+    ): List<AttendanceSessionHistoryItemDto>
 
     @POST("dojo/{dojoId}/attendance/sessions/{sessionId}/mark")
     suspend fun markMasterAttendance(
@@ -397,9 +488,19 @@ interface KomsApiService {
         @Body request: CreateFeeTypeRequestDto,
     ): MasterFeeTypeDto
 
+    @PATCH("dojo/{dojoId}/fees/types/{feeTypeId}")
+    suspend fun updateMasterFeeType(
+        @Path("dojoId") dojoId: String,
+        @Path("feeTypeId") feeTypeId: String,
+        @Body request: UpdateFeeTypeRequestDto,
+    ): MasterFeeTypeDto
+
     @GET("dojo/{dojoId}/fees/assessments")
     suspend fun getMasterFeeAssessments(
         @Path("dojoId") dojoId: String,
+        @Query("status") status: String? = null,
+        @Query("billingPeriod") billingPeriod: String? = null,
+        @Query("membershipId") membershipId: String? = null,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20,
     ): MasterFeesOverviewDto
@@ -415,13 +516,35 @@ interface KomsApiService {
         @Path("dojoId") dojoId: String,
         @Path("assessmentId") assessmentId: String,
         @Body request: RecordManualPaymentRequestDto,
-    ): MasterFeeAssessmentItemDto
+    ): MasterFeePaymentOutcomeDto
 
     @GET("dojo/{dojoId}/fees/assessments/{assessmentId}/history")
     suspend fun getMasterFeeHistory(
         @Path("dojoId") dojoId: String,
         @Path("assessmentId") assessmentId: String,
     ): List<FeeHistoryEntryDto>
+
+    @GET("dojo/{dojoId}/fees/payments")
+    suspend fun getMasterFeePayments(
+        @Path("dojoId") dojoId: String,
+        @Query("membershipId") membershipId: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<MasterFeePaymentItemDto>
+
+    @GET("dojo/{dojoId}/fees/receipts/{receiptId}")
+    suspend fun getMasterFeeReceipt(
+        @Path("dojoId") dojoId: String,
+        @Path("receiptId") receiptId: String,
+    ): FeeReceiptDetailDto
+
+    @GET("dojo/{dojoId}/fees/reports/monthly")
+    suspend fun getMasterMonthlyFeeReport(
+        @Path("dojoId") dojoId: String,
+        @Query("month") month: String? = null,
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+    ): MonthlyFeeReportDto
 
     @GET("dojo/{dojoId}/events")
     suspend fun getMasterEvents(@Path("dojoId") dojoId: String): List<MasterEventItemDto>
@@ -554,11 +677,16 @@ interface KomsApiService {
         @Query("dojoId") dojoId: String? = null,
     ): RejectApplicationResponseDto
 
+    @GET("senior/batches")
+    suspend fun getSeniorBatches(@Query("dojoId") dojoId: String? = null): List<TrainingBatchDto>
+
     @GET("senior/students")
     suspend fun getSeniorStudents(
         @Query("dojoId") dojoId: String? = null,
         @Query("q") query: String? = null,
         @Query("status") status: String? = null,
+        @Query("beltRankId") beltRankId: String? = null,
+        @Query("batchId") batchId: String? = null,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20,
     ): PaginatedResponseDto<MasterStudentSummaryDto>
@@ -567,11 +695,36 @@ interface KomsApiService {
     suspend fun getSeniorStudentDetail(
         @Path("membershipId") membershipId: String,
         @Query("dojoId") dojoId: String? = null,
-    ): SeniorStudentDetailDto
+    ): MasterStudentDetailDto
+
+    @PATCH("senior/students/{membershipId}")
+    suspend fun updateSeniorStudentBiodata(
+        @Path("membershipId") membershipId: String,
+        @Body request: UpdateMasterStudentRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): MasterStudentDetailDto
+
+    @GET("senior/attendance/dashboard")
+    suspend fun getSeniorAttendanceDashboard(
+        @Query("dojoId") dojoId: String? = null,
+        @Query("date") date: String? = null,
+        @Query("batchId") batchId: String? = null,
+    ): AttendanceDashboardDto
+
+    @GET("senior/attendance/reports")
+    suspend fun getSeniorAttendanceReport(
+        @Query("dojoId") dojoId: String? = null,
+        @Query("period") period: String = "MONTHLY",
+        @Query("from") from: String? = null,
+        @Query("to") to: String? = null,
+        @Query("batchId") batchId: String? = null,
+    ): MasterAttendanceReportResponseDto
 
     @GET("senior/attendance/sessions")
     suspend fun getSeniorAttendanceSessions(
         @Query("dojoId") dojoId: String? = null,
+        @Query("date") date: String? = null,
+        @Query("batchId") batchId: String? = null,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20,
     ): PaginatedResponseDto<MasterAttendanceSessionDto>
@@ -593,7 +746,7 @@ interface KomsApiService {
         @Path("sessionId") sessionId: String,
         @Body request: BulkMarkAttendanceRequestDto,
         @Query("dojoId") dojoId: String? = null,
-    ): SeniorMarkAttendanceResponseDto
+    ): AttendanceSessionDetailDto
 
     @POST("senior/attendance/sessions/{sessionId}/qr-checkin")
     suspend fun seniorQrCheckIn(
@@ -602,12 +755,37 @@ interface KomsApiService {
         @Query("dojoId") dojoId: String? = null,
     ): QrCheckInResponseDto
 
+    @GET("senior/fees/types")
+    suspend fun getSeniorFeeTypes(@Query("dojoId") dojoId: String? = null): List<MasterFeeTypeDto>
+
+    @POST("senior/fees/types")
+    suspend fun createSeniorFeeType(
+        @Body request: CreateFeeTypeRequestDto,
+        @Query("dojoId") dojoId: String? = null,
+    ): MasterFeeTypeDto
+
     @GET("senior/fees/assessments")
     suspend fun getSeniorFeeAssessments(
         @Query("dojoId") dojoId: String? = null,
+        @Query("status") status: String? = null,
+        @Query("billingPeriod") billingPeriod: String? = null,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 20,
     ): SeniorFeesOverviewDto
+
+    @GET("senior/fees/payments")
+    suspend fun getSeniorFeePayments(
+        @Query("dojoId") dojoId: String? = null,
+        @Query("membershipId") membershipId: String? = null,
+        @Query("page") page: Int = 1,
+        @Query("limit") limit: Int = 20,
+    ): PaginatedResponseDto<MasterFeePaymentItemDto>
+
+    @GET("senior/fees/receipts/{receiptId}")
+    suspend fun getSeniorFeeReceipt(
+        @Path("receiptId") receiptId: String,
+        @Query("dojoId") dojoId: String? = null,
+    ): FeeReceiptDetailDto
 
     @POST("senior/fees/assessments")
     suspend fun createSeniorFeeAssessment(

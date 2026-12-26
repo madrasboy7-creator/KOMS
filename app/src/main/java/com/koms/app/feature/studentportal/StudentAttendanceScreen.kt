@@ -81,7 +81,7 @@ fun StudentAttendanceScreen(
         topBar = {
             KomsTopBar(
                 title = "Attendance History",
-                subtitle = "Read-only dojo records",
+                subtitle = "Read-only • Excludes approved leave",
                 onNavigateBack = onNavigateBack,
                 actions = {
                     IconButton(onClick = { showDateFilter = !showDateFilter }) {

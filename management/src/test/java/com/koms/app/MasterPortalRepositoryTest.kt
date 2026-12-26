@@ -3,7 +3,9 @@ package com.koms.app
 import com.koms.app.core.network.ApiErrorParser
 import com.koms.app.core.network.ApiException
 import com.koms.app.core.network.KomsApiService
+import com.koms.app.core.worker.AttendanceSyncScheduler
 import com.koms.app.data.repository.MasterPortalRepositoryImpl
+import com.koms.app.data.repository.OfflineAttendanceQueueCoordinator
 import com.koms.app.domain.model.AuthenticatedSession
 import com.koms.app.domain.model.PortalRole
 import com.koms.app.domain.model.RoleAssignmentSummary
@@ -34,6 +36,8 @@ class MasterPortalRepositoryTest {
     private lateinit var mockWebServer: MockWebServer
     private lateinit var authRepo: FakeAuthRepository
     private lateinit var masterCacheDao: InMemoryMasterCacheDao
+    private lateinit var pendingDao: InMemoryPendingAttendanceDao
+    private var syncEnqueuedCount = 0
     private lateinit var repository: MasterPortalRepositoryImpl
 
     private val masterSession = AuthenticatedSession(
@@ -78,10 +82,20 @@ class MasterPortalRepositoryTest {
 
         authRepo = FakeAuthRepository(SessionState.Authenticated(masterSession))
         masterCacheDao = InMemoryMasterCacheDao()
+        pendingDao = InMemoryPendingAttendanceDao()
+        syncEnqueuedCount = 0
         repository = MasterPortalRepositoryImpl(
             apiService = apiService,
             authRepository = authRepo,
             masterCacheDao = masterCacheDao,
+            offlineAttendanceQueue = OfflineAttendanceQueueCoordinator(
+                pendingAttendanceDao = pendingDao,
+                workScheduler = object : AttendanceSyncScheduler {
+                    override fun enqueueAttendanceSync() {
+                        syncEnqueuedCount += 1
+                    }
+                },
+            ),
             errorParser = ApiErrorParser(json),
             json = json,
             dispatchers = TestDispatcherProvider(testDispatcher),
@@ -150,5 +164,61 @@ class MasterPortalRepositoryTest {
         assertTrue(forbidden.isFailure)
         val exception = forbidden.exceptionOrNull() as ApiException
         assertEquals(403, exception.apiError.statusCode)
+    }
+
+    @Test
+    fun `markAttendance queues entries into Room DAO on network failure and overlays session roster`() = runTest {
+        mockWebServer.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """
+                    {
+                      "id": "sess-1",
+                      "sessionDate": "2026-12-26",
+                      "sessionTitle": "Morning Kata",
+                      "roster": [
+                        {
+                          "membershipId": "mem-1",
+                          "membershipNumber": "KOMS-CHN-0042",
+                          "studentName": "Karthik Subramanian",
+                          "status": null,
+                          "notes": null,
+                          "recordedAt": null
+                        }
+                      ]
+                    }
+                    """.trimIndent(),
+                ),
+        )
+        val initialDetail = repository.loadAttendanceSessionDetail("dojo-1", "sess-1")
+        assertTrue(initialDetail.isSuccess)
+
+        // Simulate transient backend/offline 503 failure during attendance submit
+        mockWebServer.enqueue(MockResponse().setResponseCode(503).setBody("""{"message":"Offline"}"""))
+        val queuedResult = repository.markAttendance(
+            dojoId = "dojo-1",
+            sessionId = "sess-1",
+            entries = listOf(Triple("mem-1", "PRESENT", "Offline mark")),
+        )
+        assertTrue(queuedResult.isSuccess)
+        assertEquals(1, queuedResult.getOrThrow().queuedOfflineCount)
+        assertEquals("PRESENT", queuedResult.getOrThrow().roster.first().status)
+        assertTrue(queuedResult.getOrThrow().roster.first().isPendingOfflineSync)
+        assertEquals(1, pendingDao.getAllPending().size)
+        assertEquals(1, syncEnqueuedCount)
+    }
+
+    @Test
+    fun `markAttendance does not enqueue offline retry on HTTP 403 unauthorized`() = runTest {
+        mockWebServer.enqueue(MockResponse().setResponseCode(403).setBody("""{"message":"Forbidden dojo access"}"""))
+        val result = repository.markAttendance(
+            dojoId = "dojo-other",
+            sessionId = "sess-1",
+            entries = listOf(Triple("mem-1", "PRESENT", null)),
+        )
+        assertTrue(result.isFailure)
+        assertEquals(0, pendingDao.getAllPending().size)
+        assertEquals(0, syncEnqueuedCount)
     }
 }

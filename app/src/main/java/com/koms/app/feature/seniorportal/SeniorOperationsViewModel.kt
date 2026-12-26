@@ -1,15 +1,24 @@
 package com.koms.app.feature.seniorportal
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.koms.app.core.common.AsyncResource
+import com.koms.app.core.export.FeeReceiptPdfData
+import com.koms.app.core.export.KomsDocumentExporter
+import com.koms.app.domain.model.AttendanceDashboardData
+import com.koms.app.domain.model.FeeReceiptDetail
 import com.koms.app.domain.model.MasterAnnouncement
 import com.koms.app.domain.model.MasterApplication
+import com.koms.app.domain.model.MasterAttendanceReportData
 import com.koms.app.domain.model.MasterAttendanceSession
 import com.koms.app.domain.model.MasterAttendanceSessionDetail
 import com.koms.app.domain.model.MasterDojoSettings
 import com.koms.app.domain.model.MasterEvent
 import com.koms.app.domain.model.MasterEventRegistration
+import com.koms.app.domain.model.MasterFeePaymentItem
+import com.koms.app.domain.model.MasterFeePaymentOutcome
+import com.koms.app.domain.model.MasterStudentDetail
 import com.koms.app.domain.model.MasterStudentSummary
 import com.koms.app.domain.model.MasterTournamentDetail
 import com.koms.app.domain.model.MasterTournamentSummary
@@ -17,7 +26,8 @@ import com.koms.app.domain.model.PaginatedList
 import com.koms.app.domain.model.QrCheckInOutcome
 import com.koms.app.domain.model.SeniorFeesOverview
 import com.koms.app.domain.model.SeniorGradingsOverview
-import com.koms.app.domain.model.SeniorStudentDetail
+import com.koms.app.domain.model.StudentBiodataInput
+import com.koms.app.domain.model.TrainingBatch
 import com.koms.app.domain.repository.SeniorPortalRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,11 +42,20 @@ data class SeniorOperationsUiState(
     val selectedAppStatus: String? = "PENDING",
     val students: AsyncResource<PaginatedList<MasterStudentSummary>> = AsyncResource.Loading,
     val studentQuery: String = "",
-    val selectedStudentDetail: SeniorStudentDetail? = null,
+    val selectedStudentStatus: String? = null,
+    val selectedBatchFilterId: String? = null,
+    val selectedStudentDetail: MasterStudentDetail? = null,
+    val batches: List<TrainingBatch> = emptyList(),
+    val attendanceDashboard: AttendanceDashboardData? = null,
+    val attendanceReport: AsyncResource<MasterAttendanceReportData> = AsyncResource.Idle,
     val sessions: AsyncResource<PaginatedList<MasterAttendanceSession>> = AsyncResource.Loading,
     val sessionDetail: AsyncResource<MasterAttendanceSessionDetail> = AsyncResource.Loading,
     val lastQrOutcome: QrCheckInOutcome? = null,
     val fees: AsyncResource<SeniorFeesOverview> = AsyncResource.Loading,
+    val selectedFeeStatus: String? = null,
+    val paymentHistory: List<MasterFeePaymentItem> = emptyList(),
+    val selectedReceiptDetail: FeeReceiptDetail? = null,
+    val lastPaymentOutcome: MasterFeePaymentOutcome? = null,
     val gradings: AsyncResource<SeniorGradingsOverview> = AsyncResource.Loading,
     val events: AsyncResource<List<MasterEvent>> = AsyncResource.Loading,
     val eventRegistrations: List<MasterEventRegistration> = emptyList(),
@@ -149,10 +168,34 @@ class SeniorOperationsViewModel @Inject constructor(
         _uiState.update { it.copy(studentQuery = query) }
     }
 
+    fun updateStudentFilters(dojoId: String, status: String?, batchId: String?) {
+        _uiState.update { it.copy(selectedStudentStatus = status, selectedBatchFilterId = batchId) }
+        loadStudents(dojoId)
+    }
+
+    fun loadBatches(dojoId: String) {
+        viewModelScope.launch {
+            seniorRepository.loadBatches(dojoId).onSuccess { items ->
+                _uiState.update { it.copy(batches = items) }
+            }
+        }
+    }
+
     fun loadStudents(dojoId: String) {
         viewModelScope.launch {
+            if (_uiState.value.batches.isEmpty()) {
+                loadBatches(dojoId)
+            }
             _uiState.update { it.copy(students = AsyncResource.Loading, permissionRevoked = false) }
-            seniorRepository.loadStudents(dojoId, _uiState.value.studentQuery.takeIf { it.isNotBlank() }).fold(
+            val current = _uiState.value
+            seniorRepository.loadStudents(
+                dojoId = dojoId,
+                query = current.studentQuery.takeIf { it.isNotBlank() },
+                status = current.selectedStudentStatus,
+                batchId = current.selectedBatchFilterId,
+                page = 1,
+                limit = 100,
+            ).fold(
                 onSuccess = { list -> _uiState.update { it.copy(students = AsyncResource.Success(list)) } },
                 onFailure = { e -> _uiState.update { it.copy(students = AsyncResource.Error(handleError(e, "Unable to load students"))) } },
             )
@@ -169,26 +212,67 @@ class SeniorOperationsViewModel @Inject constructor(
         }
     }
 
+    fun updateStudentBiodata(dojoId: String, membershipId: String, input: StudentBiodataInput) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionInFlight = true, errorMessage = null) }
+            seniorRepository.updateStudentBiodata(dojoId, membershipId, input).fold(
+                onSuccess = { updated ->
+                    _uiState.update {
+                        it.copy(
+                            actionInFlight = false,
+                            selectedStudentDetail = updated,
+                            actionMessage = "Student biodata updated.",
+                        )
+                    }
+                    loadStudents(dojoId)
+                },
+                onFailure = { e ->
+                    _uiState.update {
+                        it.copy(actionInFlight = false, errorMessage = handleError(e, "Unable to update student biodata"))
+                    }
+                },
+            )
+        }
+    }
+
     // --- ATTENDANCE & QR CHECK-IN ---
 
     fun loadAttendanceSessions(dojoId: String) {
         viewModelScope.launch {
+            if (_uiState.value.batches.isEmpty()) loadBatches(dojoId)
+            seniorRepository.loadAttendanceDashboard(dojoId).onSuccess { dash ->
+                _uiState.update { it.copy(attendanceDashboard = dash) }
+            }
             _uiState.update { it.copy(sessions = AsyncResource.Loading, permissionRevoked = false) }
-            seniorRepository.loadAttendanceSessions(dojoId).fold(
+            seniorRepository.loadAttendanceSessions(dojoId, batchId = _uiState.value.selectedBatchFilterId).fold(
                 onSuccess = { list -> _uiState.update { it.copy(sessions = AsyncResource.Success(list)) } },
                 onFailure = { e -> _uiState.update { it.copy(sessions = AsyncResource.Error(handleError(e, "Unable to load attendance sessions"))) } },
             )
         }
     }
 
-    fun createAttendanceSession(dojoId: String, title: String, dateIso: String, startTime: String?, endTime: String?) {
+    fun createAttendanceSession(
+        dojoId: String,
+        title: String,
+        dateIso: String,
+        startTime: String?,
+        endTime: String?,
+        trainingBatchId: String? = null,
+    ) {
         if (title.isBlank() || dateIso.isBlank()) {
             _uiState.update { it.copy(errorMessage = "Session title and date (YYYY-MM-DD) are required.") }
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(actionInFlight = true, errorMessage = null) }
-            seniorRepository.createAttendanceSession(dojoId, title.trim(), dateIso.trim(), startTime?.takeIf { it.isNotBlank() }, endTime?.takeIf { it.isNotBlank() }).fold(
+            seniorRepository.createAttendanceSession(
+                dojoId = dojoId,
+                sessionTitle = title.trim(),
+                sessionDate = dateIso.trim(),
+                startTime = startTime?.takeIf { it.isNotBlank() },
+                endTime = endTime?.takeIf { it.isNotBlank() },
+                trainingBatchId = trainingBatchId,
+            ).fold(
                 onSuccess = {
                     _uiState.update { it.copy(actionInFlight = false, actionMessage = "Training session created.") }
                     loadAttendanceSessions(dojoId)
@@ -243,14 +327,98 @@ class SeniorOperationsViewModel @Inject constructor(
         }
     }
 
+    fun markAllPresent(dojoId: String, sessionId: String) {
+        val roster = (_uiState.value.sessionDetail as? AsyncResource.Success)?.data?.roster.orEmpty()
+        if (roster.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionInFlight = true, errorMessage = null) }
+            seniorRepository.markAttendance(dojoId, sessionId, roster.map { it.membershipId to "PRESENT" }).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(actionInFlight = false, actionMessage = "Marked/queued ${roster.size} students PRESENT") }
+                    loadAttendanceSessionDetail(dojoId, sessionId)
+                },
+                onFailure = { e -> _uiState.update { it.copy(actionInFlight = false, errorMessage = handleError(e, "Bulk attendance failed")) } },
+            )
+        }
+    }
+
+    fun loadAttendanceReport(dojoId: String, period: String = "MONTHLY", from: String? = null, to: String? = null) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(attendanceReport = AsyncResource.Loading, permissionRevoked = false) }
+            seniorRepository.loadAttendanceReport(dojoId, period, from?.takeIf { it.isNotBlank() }, to?.takeIf { it.isNotBlank() }).fold(
+                onSuccess = { report -> _uiState.update { it.copy(attendanceReport = AsyncResource.Success(report)) } },
+                onFailure = { e -> _uiState.update { it.copy(attendanceReport = AsyncResource.Error(handleError(e, "Unable to load attendance report"))) } },
+            )
+        }
+    }
+
+    fun exportAttendanceReportPdf(context: Context, report: MasterAttendanceReportData) {
+        viewModelScope.launch {
+            KomsDocumentExporter.generateReportPdf(
+                context = context,
+                fileNamePrefix = "KOMS_Senior_Attendance_${report.period}",
+                title = "DOJO ATTENDANCE REPORT (${report.period})",
+                subtitle = "Excludes approved leave",
+                summaryRows = listOf(
+                    "Attendance % (Excl. Leave)" to "${report.overall.attendancePercentage}%",
+                    "Present / Late / Absent / Leave" to "${report.overall.presentCount} / ${report.overall.lateCount} / ${report.overall.absentCount} / ${report.overall.excusedCount}",
+                ),
+                tableHeader = "STUDENT ATTENDANCE SUMMARY",
+                tableLines = report.studentBreakdown.take(28).map { st ->
+                    "${st.label} (${st.sublabel ?: ""}) — P:${st.presentCount} L:${st.lateCount} A:${st.absentCount} Lv:${st.excusedCount} (${st.attendancePercentage}%)"
+                },
+            ).fold(
+                onSuccess = { file -> KomsDocumentExporter.shareOrOpenExportedFile(context, file, "application/pdf") },
+                onFailure = { e -> _uiState.update { it.copy(errorMessage = e.message ?: "PDF export failed") } },
+            )
+        }
+    }
+
+    fun exportAttendanceReportCsv(context: Context, report: MasterAttendanceReportData) {
+        viewModelScope.launch {
+            KomsDocumentExporter.writeCsvReportFile(context, "KOMS_Senior_Attendance_${report.period}", report.csvContent).fold(
+                onSuccess = { file -> KomsDocumentExporter.shareOrOpenExportedFile(context, file, "text/csv") },
+                onFailure = { e -> _uiState.update { it.copy(errorMessage = e.message ?: "CSV export failed") } },
+            )
+        }
+    }
+
     // --- MANUAL FEE MANAGEMENT (INR) ---
+
+    fun updateFeeStatusFilter(dojoId: String, status: String?) {
+        _uiState.update { it.copy(selectedFeeStatus = status) }
+        loadFees(dojoId)
+    }
 
     fun loadFees(dojoId: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(fees = AsyncResource.Loading, permissionRevoked = false) }
-            seniorRepository.loadFeeAssessments(dojoId).fold(
+            seniorRepository.loadFeeAssessments(dojoId, status = _uiState.value.selectedFeeStatus, page = 1, limit = 100).fold(
                 onSuccess = { overview -> _uiState.update { it.copy(fees = AsyncResource.Success(overview)) } },
                 onFailure = { e -> _uiState.update { it.copy(fees = AsyncResource.Error(handleError(e, "Unable to load fees"))) } },
+            )
+        }
+        viewModelScope.launch {
+            seniorRepository.loadFeePayments(dojoId, page = 1, limit = 50).onSuccess { res ->
+                _uiState.update { it.copy(paymentHistory = res.items) }
+            }
+        }
+    }
+
+    fun createFeeType(dojoId: String, name: String, code: String, defaultAmountInr: String, billingCycle: String, feeCategory: String) {
+        val numeric = defaultAmountInr.toDoubleOrNull()
+        if (name.isBlank() || code.isBlank() || numeric == null || numeric < 0.0) {
+            _uiState.update { it.copy(errorMessage = "Enter valid fee name, code, and INR amount.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionInFlight = true, errorMessage = null) }
+            seniorRepository.createFeeType(dojoId, name.trim(), code.trim(), String.format("%.2f", numeric), billingCycle, feeCategory).fold(
+                onSuccess = {
+                    _uiState.update { it.copy(actionInFlight = false, actionMessage = "Fee category saved.") }
+                    loadFees(dojoId)
+                },
+                onFailure = { e -> _uiState.update { it.copy(actionInFlight = false, errorMessage = handleError(e, "Unable to configure fee category")) } },
             )
         }
     }
@@ -290,7 +458,62 @@ class SeniorOperationsViewModel @Inject constructor(
         }
     }
 
-    fun recordManualPayment(dojoId: String, assessmentId: String, amountInr: String, notes: String?, waiveRemaining: Boolean) {
+    fun dismissLastPaymentOutcome() {
+        _uiState.update { it.copy(lastPaymentOutcome = null) }
+    }
+
+    fun dismissReceiptDetail() {
+        _uiState.update { it.copy(selectedReceiptDetail = null) }
+    }
+
+    fun openReceiptDetail(dojoId: String, receiptId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(actionInFlight = true, errorMessage = null) }
+            seniorRepository.loadFeeReceipt(dojoId, receiptId).fold(
+                onSuccess = { detail -> _uiState.update { it.copy(actionInFlight = false, selectedReceiptDetail = detail) } },
+                onFailure = { e -> _uiState.update { it.copy(actionInFlight = false, errorMessage = handleError(e, "Unable to load receipt")) } },
+            )
+        }
+    }
+
+    fun exportReceiptPdf(context: Context, detail: FeeReceiptDetail) {
+        viewModelScope.launch {
+            KomsDocumentExporter.generateFeeReceiptPdf(
+                context = context,
+                receipt = FeeReceiptPdfData(
+                    receiptNumber = detail.receiptNumber,
+                    dojoName = detail.dojoName,
+                    dojoAddress = detail.dojoAddress,
+                    studentName = detail.studentName,
+                    studentId = detail.membershipNumber,
+                    feeTypeName = detail.feeTypeName,
+                    billingPeriod = detail.billingPeriod,
+                    totalAmountInr = detail.totalAmountInr,
+                    amountPaidInr = detail.amountPaidInr,
+                    balanceAfterInr = detail.balanceAfterInr,
+                    paymentMethod = detail.paymentMethod,
+                    paymentDate = detail.paymentDate,
+                    status = detail.assessmentStatus,
+                    issuedByName = detail.issuedByName,
+                    remarks = detail.remarks,
+                ),
+            ).fold(
+                onSuccess = { file -> KomsDocumentExporter.shareOrOpenExportedFile(context, file, "application/pdf") },
+                onFailure = { e -> _uiState.update { it.copy(errorMessage = e.message ?: "Receipt PDF export failed") } },
+            )
+        }
+    }
+
+    fun recordManualPayment(
+        dojoId: String,
+        assessmentId: String,
+        amountInr: String,
+        notes: String?,
+        waiveRemaining: Boolean,
+        paymentMethod: String = "CASH",
+        paymentDate: String? = null,
+        referenceNote: String? = null,
+    ) {
         val numeric = amountInr.toDoubleOrNull()
         if (numeric == null || numeric < 0.0 || (numeric == 0.0 && !waiveRemaining)) {
             _uiState.update { it.copy(errorMessage = "Enter a valid INR amount received.") }
@@ -298,9 +521,24 @@ class SeniorOperationsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(actionInFlight = true, errorMessage = null) }
-            seniorRepository.recordManualFeePayment(dojoId, assessmentId, String.format("%.2f", numeric), notes, waiveRemaining).fold(
-                onSuccess = { status ->
-                    _uiState.update { it.copy(actionInFlight = false, actionMessage = "Manual fee updated ($status).") }
+            seniorRepository.recordManualFeePayment(
+                dojoId = dojoId,
+                assessmentId = assessmentId,
+                amountReceivedInr = String.format("%.2f", numeric),
+                notes = notes,
+                waiveRemaining = waiveRemaining,
+                paymentMethod = paymentMethod,
+                paymentDate = paymentDate?.takeIf { it.isNotBlank() },
+                referenceNote = referenceNote?.takeIf { it.isNotBlank() },
+            ).fold(
+                onSuccess = { outcome ->
+                    _uiState.update {
+                        it.copy(
+                            actionInFlight = false,
+                            lastPaymentOutcome = outcome,
+                            actionMessage = "Manual fee updated (${outcome.status}). Receipt: ${outcome.receiptNumber ?: "N/A"}",
+                        )
+                    }
                     loadFees(dojoId)
                 },
                 onFailure = { e -> _uiState.update { it.copy(actionInFlight = false, errorMessage = handleError(e, "Unable to record payment")) } },

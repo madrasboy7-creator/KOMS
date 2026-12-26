@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthUserSession } from '../auth/auth.dto';
+import { computeAttendanceStats } from '../common/student-management.helpers';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
 import { FcmDispatcherService } from './fcm-dispatcher.service';
@@ -305,19 +306,17 @@ export class GrandMasterService {
       }
 
       const studentByDojo = new Map(dojoStudentGroups.map((g) => [g.dojoId, g._count._all]));
-      const attendanceByDojo = new Map<string, { present: number; total: number }>();
-      let orgPresent = 0;
-      let orgTotalAttendance = 0;
+      const attendanceRecordsByDojo = new Map<string, Array<{ status: string }>>();
+      const orgAllAttendance: Array<{ status: string }> = [];
       for (const row of attendanceGroups) {
-        const entry = attendanceByDojo.get(row.dojoId) ?? { present: 0, total: 0 };
-        entry.total += row._count._all;
-        orgTotalAttendance += row._count._all;
-        if (row.status === 'PRESENT' || row.status === 'LATE') {
-          entry.present += row._count._all;
-          orgPresent += row._count._all;
+        const entry = attendanceRecordsByDojo.get(row.dojoId) ?? [];
+        for (let i = 0; i < row._count._all; i += 1) {
+          entry.push({ status: row.status });
+          orgAllAttendance.push({ status: row.status });
         }
-        attendanceByDojo.set(row.dojoId, entry);
+        attendanceRecordsByDojo.set(row.dojoId, entry);
       }
+      const orgAttStats = computeAttendanceStats(orgAllAttendance);
 
       const growthBuckets = new Map<string, number>();
       for (let i = 5; i >= 0; i--) {
@@ -364,10 +363,7 @@ export class GrandMasterService {
           totalSeniors,
           pendingApplications,
           upcomingEvents,
-          overallAttendancePercent:
-            orgTotalAttendance > 0
-              ? Number(((orgPresent * 100) / orgTotalAttendance).toFixed(1))
-              : 0,
+          overallAttendancePercent: orgAttStats.attendancePercentage,
         },
         analytics: {
           monthlyGrowth: Array.from(growthBuckets.entries()).map(([month, count]) => ({
@@ -375,15 +371,14 @@ export class GrandMasterService {
             newMembers: count,
           })),
           dojoDistribution: allDojos.map((d) => {
-            const att = attendanceByDojo.get(d.id) ?? { present: 0, total: 0 };
+            const attStats = computeAttendanceStats(attendanceRecordsByDojo.get(d.id) ?? []);
             return {
               dojoId: d.id,
               dojoName: d.name,
               dojoCode: d.code,
               isActive: d.isActive,
               activeStudents: studentByDojo.get(d.id) ?? 0,
-              attendancePercent:
-                att.total > 0 ? Number(((att.present * 100) / att.total).toFixed(1)) : 0,
+              attendancePercent: attStats.attendancePercentage,
             };
           }),
           feeSummary: {
@@ -1631,6 +1626,8 @@ export class GrandMasterService {
         upcomingEvents,
         upcomingTournaments,
         recentMembers,
+        attendanceGroups,
+        feeGroups,
       ] = await Promise.all([
         tx.dojo.count({ where: { organisationId: orgId } }),
         tx.dojo.count({ where: { organisationId: orgId, isActive: true } }),
@@ -1671,6 +1668,17 @@ export class GrandMasterService {
           },
           select: { joinedAt: true },
         }),
+        tx.attendanceRecord.groupBy({
+          by: ['status'],
+          where: { organisationId: orgId, ...dojoScope },
+          _count: { _all: true },
+        }),
+        tx.feeAssessment.groupBy({
+          by: ['status'],
+          where: { organisationId: orgId, ...dojoScope },
+          _count: { _all: true },
+          _sum: { amountDueInr: true, amountReceivedInr: true, outstandingBalanceInr: true },
+        }),
       ]);
 
       const beltIds = beltRanks.map((b) => b.currentBeltRankId).filter((id): id is string => Boolean(id));
@@ -1705,6 +1713,25 @@ export class GrandMasterService {
         else failedGradings += g._count._all;
       }
 
+      const attStatusRows: Array<{ status: string }> = [];
+      for (const ag of attendanceGroups) {
+        for (let i = 0; i < ag._count._all; i += 1) {
+          attStatusRows.push({ status: ag.status });
+        }
+      }
+      const aggAtt = computeAttendanceStats(attStatusRows);
+
+      const feeCounts = { PAID: 0, PENDING: 0, PARTIAL: 0, WAIVED: 0 };
+      let totalDuePaise = 0n;
+      let totalReceivedPaise = 0n;
+      let totalOutstandingPaise = 0n;
+      for (const fg of feeGroups) {
+        feeCounts[fg.status] = fg._count._all;
+        totalDuePaise += this.toPaise(fg._sum.amountDueInr);
+        totalReceivedPaise += this.toPaise(fg._sum.amountReceivedInr);
+        totalOutstandingPaise += this.toPaise(fg._sum.outstandingBalanceInr);
+      }
+
       return {
         totalDojos,
         activeDojos,
@@ -1722,6 +1749,27 @@ export class GrandMasterService {
           totalAssessments: passedGradings + failedGradings,
           passed: passedGradings,
           failed: failedGradings,
+        },
+        attendanceSummary: {
+          totalRecords: aggAtt.totalSessions,
+          eligibleRecords: aggAtt.eligibleSessions,
+          overallPercent: aggAtt.attendancePercentage,
+          statusBreakdown: {
+            PRESENT: aggAtt.presentCount,
+            ABSENT: aggAtt.absentCount,
+            LATE: aggAtt.lateCount,
+            EXCUSED: aggAtt.excusedCount,
+          },
+        },
+        feeSummary: {
+          currencyCode: 'INR',
+          totalDueInr: this.formatPaise(totalDuePaise),
+          totalReceivedInr: this.formatPaise(totalReceivedPaise),
+          totalOutstandingInr: this.formatPaise(totalOutstandingPaise),
+          paidCount: feeCounts.PAID,
+          pendingCount: feeCounts.PENDING,
+          partialCount: feeCounts.PARTIAL,
+          waivedCount: feeCounts.WAIVED,
         },
         beltDistribution: beltRanks
           .map((b) => {
@@ -1772,19 +1820,20 @@ export class GrandMasterService {
         if (s.status === 'ACTIVE') activeMap.set(s.dojoId, s._count._all);
       }
 
-      const attMap = new Map<string, { present: number; total: number }>();
+      const attMap = new Map<string, Array<{ status: string }>>();
       for (const a of attendanceGroups) {
-        const entry = attMap.get(a.dojoId) ?? { present: 0, total: 0 };
-        entry.total += a._count._all;
-        if (a.status === 'PRESENT' || a.status === 'LATE') entry.present += a._count._all;
-        attMap.set(a.dojoId, entry);
+        const list = attMap.get(a.dojoId) ?? [];
+        for (let i = 0; i < a._count._all; i += 1) {
+          list.push({ status: a.status });
+        }
+        attMap.set(a.dojoId, list);
       }
 
       const feeMap = new Map(feeGroups.map((f) => [f.dojoId, f._sum]));
 
       return {
         items: dojos.map((d) => {
-          const att = attMap.get(d.id) ?? { present: 0, total: 0 };
+          const attStats = computeAttendanceStats(attMap.get(d.id) ?? []);
           const fee = feeMap.get(d.id);
           return {
             dojoId: d.id,
@@ -1794,8 +1843,7 @@ export class GrandMasterService {
             isActive: d.isActive,
             activeStudents: activeMap.get(d.id) ?? 0,
             totalStudents: totalMap.get(d.id) ?? 0,
-            attendancePercent:
-              att.total > 0 ? Number(((att.present * 100) / att.total).toFixed(1)) : 0,
+            attendancePercent: attStats.attendancePercentage,
             totalFeesDueInr: this.formatPaise(this.toPaise(fee?.amountDueInr)),
             totalFeesReceivedInr: this.formatPaise(this.toPaise(fee?.amountReceivedInr)),
             outstandingFeesInr: this.formatPaise(this.toPaise(fee?.outstandingBalanceInr)),

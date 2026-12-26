@@ -78,6 +78,12 @@ data class SeniorFeePaymentUpdatedDto(
     val amountDueInr: String,
     val amountReceivedInr: String,
     val outstandingBalanceInr: String,
+    val paymentId: String? = null,
+    val receiptId: String? = null,
+    val receiptNumber: String? = null,
+    val paymentMethod: String = "CASH",
+    val paymentDate: String? = null,
+    val deltaPaidInr: String = "0.00",
 )
 
 @Serializable

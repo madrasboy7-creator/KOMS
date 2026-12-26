@@ -38,14 +38,15 @@ import com.koms.app.domain.model.SessionState
 import com.koms.app.feature.auth.LoginScreen
 import com.koms.app.feature.seniorportal.SeniorAnnouncementsScreen
 import com.koms.app.feature.seniorportal.SeniorApplicationsScreen
-import com.koms.app.feature.seniorportal.SeniorAttendanceScreen
-import com.koms.app.feature.seniorportal.SeniorAttendanceSessionDetailScreen
+import com.koms.app.feature.seniorportal.SeniorAttendanceOpsScreen
+import com.koms.app.feature.seniorportal.SeniorAttendanceSessionDetailOpsScreen
 import com.koms.app.feature.seniorportal.SeniorDashboardScreen
 import com.koms.app.feature.seniorportal.SeniorEventsScreen
-import com.koms.app.feature.seniorportal.SeniorFeesScreen
+import com.koms.app.feature.seniorportal.SeniorFeesOpsScreen
 import com.koms.app.feature.seniorportal.SeniorGradingsScreen
+import com.koms.app.feature.seniorportal.SeniorReportsScreen
 import com.koms.app.feature.seniorportal.SeniorSettingsScreen
-import com.koms.app.feature.seniorportal.SeniorStudentsScreen
+import com.koms.app.feature.seniorportal.SeniorStudentsOpsScreen
 import com.koms.app.feature.seniorportal.SeniorTournamentDetailScreen
 import com.koms.app.feature.seniorportal.SeniorTournamentsScreen
 import com.koms.app.feature.publicportal.DojoDetailsScreen
@@ -612,17 +613,20 @@ fun KomsNavHost(
                     onNavigateToApplications = { dojoId, canApprove ->
                         navController.navigate(KomsRoute.SeniorApplications(dojoId, canApprove))
                     },
-                    onNavigateToStudents = { dojoId ->
-                        navController.navigate(KomsRoute.SeniorStudents(dojoId))
+                    onNavigateToStudents = { dojoId, canEdit ->
+                        navController.navigate(KomsRoute.SeniorStudents(dojoId, canEdit))
                     },
-                    onNavigateToAttendance = { dojoId, canMark ->
-                        navController.navigate(KomsRoute.SeniorAttendance(dojoId, canMark))
+                    onNavigateToAttendance = { dojoId, canMark, canEdit, canViewReports ->
+                        navController.navigate(KomsRoute.SeniorAttendance(dojoId, canMark, canEdit, canViewReports))
                     },
-                    onNavigateToFees = { dojoId, canRecord ->
-                        navController.navigate(KomsRoute.SeniorFees(dojoId, canRecord))
+                    onNavigateToFees = { dojoId, canRecord, canConfigure ->
+                        navController.navigate(KomsRoute.SeniorFees(dojoId, canRecord, canConfigure))
                     },
                     onNavigateToGradings = { dojoId, canRecord ->
                         navController.navigate(KomsRoute.SeniorGradings(dojoId, canRecord))
+                    },
+                    onNavigateToReports = { dojoId ->
+                        navController.navigate(KomsRoute.SeniorReports(dojoId))
                     },
                     onNavigateToEvents = { dojoId ->
                         navController.navigate(KomsRoute.SeniorEvents(dojoId))
@@ -658,8 +662,9 @@ fun KomsNavHost(
         composable<KomsRoute.SeniorStudents> { entry ->
             val route = entry.toRoute<KomsRoute.SeniorStudents>()
             ProtectedSeniorContent(uiState.sessionState, navController, dojoId = route.dojoId) {
-                SeniorStudentsScreen(
+                SeniorStudentsOpsScreen(
                     dojoId = route.dojoId,
+                    canEdit = route.canEdit,
                     onNavigateBack = { navController.popBackStack() },
                 )
             }
@@ -668,12 +673,14 @@ fun KomsNavHost(
         composable<KomsRoute.SeniorAttendance> { entry ->
             val route = entry.toRoute<KomsRoute.SeniorAttendance>()
             ProtectedSeniorContent(uiState.sessionState, navController, dojoId = route.dojoId) {
-                SeniorAttendanceScreen(
+                SeniorAttendanceOpsScreen(
                     dojoId = route.dojoId,
                     canMark = route.canMark,
+                    canEdit = route.canEdit,
+                    canViewReports = route.canViewReports,
                     onNavigateBack = { navController.popBackStack() },
                     onOpenSession = { sessionId ->
-                        navController.navigate(KomsRoute.SeniorAttendanceSessionDetail(route.dojoId, sessionId, route.canMark))
+                        navController.navigate(KomsRoute.SeniorAttendanceSessionDetail(route.dojoId, sessionId, route.canMark, route.canEdit))
                     },
                 )
             }
@@ -682,10 +689,11 @@ fun KomsNavHost(
         composable<KomsRoute.SeniorAttendanceSessionDetail> { entry ->
             val route = entry.toRoute<KomsRoute.SeniorAttendanceSessionDetail>()
             ProtectedSeniorContent(uiState.sessionState, navController, dojoId = route.dojoId) {
-                SeniorAttendanceSessionDetailScreen(
+                SeniorAttendanceSessionDetailOpsScreen(
                     dojoId = route.dojoId,
                     sessionId = route.sessionId,
                     canMark = route.canMark,
+                    canEdit = route.canEdit,
                     onNavigateBack = { navController.popBackStack() },
                 )
             }
@@ -694,9 +702,20 @@ fun KomsNavHost(
         composable<KomsRoute.SeniorFees> { entry ->
             val route = entry.toRoute<KomsRoute.SeniorFees>()
             ProtectedSeniorContent(uiState.sessionState, navController, dojoId = route.dojoId) {
-                SeniorFeesScreen(
+                SeniorFeesOpsScreen(
                     dojoId = route.dojoId,
                     canRecord = route.canRecord,
+                    canConfigure = route.canConfigure,
+                    onNavigateBack = { navController.popBackStack() },
+                )
+            }
+        }
+
+        composable<KomsRoute.SeniorReports> { entry ->
+            val route = entry.toRoute<KomsRoute.SeniorReports>()
+            ProtectedSeniorContent(uiState.sessionState, navController, dojoId = route.dojoId) {
+                SeniorReportsScreen(
+                    dojoId = route.dojoId,
                     onNavigateBack = { navController.popBackStack() },
                 )
             }

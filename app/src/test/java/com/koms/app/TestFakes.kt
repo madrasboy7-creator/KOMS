@@ -13,19 +13,26 @@ import com.koms.app.data.local.CachedPublicCmsPageEntity
 import com.koms.app.data.local.CachedPublicEventEntity
 import com.koms.app.data.local.CachedPublicTournamentEntity
 import com.koms.app.data.local.MasterCacheDao
+import com.koms.app.data.local.PendingAttendanceDao
+import com.koms.app.data.local.PendingAttendanceSyncEntity
 import com.koms.app.data.local.PublicCatalogDao
 import com.koms.app.data.local.SessionPreferencesRepository
 import com.koms.app.data.local.StudentCacheDao
 import com.koms.app.data.local.CachedStudentSnapshotEntity
 import com.koms.app.domain.model.ApplicationDecisionResult
+import com.koms.app.domain.model.AttendanceBucketMetrics
+import com.koms.app.domain.model.AttendanceDashboardData
 import com.koms.app.domain.model.AttendanceFilterStatus
 import com.koms.app.domain.model.AttendanceRosterEntry
+import com.koms.app.domain.model.AttendanceSessionHistoryEntry
 import com.koms.app.domain.model.AuthenticatedSession
 import com.koms.app.domain.model.BeltDistributionItem
 import com.koms.app.domain.model.FeeHistoryEntry
+import com.koms.app.domain.model.FeeReceiptDetail
 import com.koms.app.domain.model.MasterAchievement
 import com.koms.app.domain.model.MasterAnnouncement
 import com.koms.app.domain.model.MasterApplication
+import com.koms.app.domain.model.MasterAttendanceReportData
 import com.koms.app.domain.model.MasterAttendanceSession
 import com.koms.app.domain.model.MasterAttendanceSessionDetail
 import com.koms.app.domain.model.MasterAuditLogItem
@@ -40,6 +47,8 @@ import com.koms.app.domain.model.MasterDojoSummary
 import com.koms.app.domain.model.MasterEvent
 import com.koms.app.domain.model.MasterEventRegistration
 import com.koms.app.domain.model.MasterFeeAssessment
+import com.koms.app.domain.model.MasterFeePaymentItem
+import com.koms.app.domain.model.MasterFeePaymentOutcome
 import com.koms.app.domain.model.MasterFeeSummary
 import com.koms.app.domain.model.MasterFeeType
 import com.koms.app.domain.model.MasterFeesOverview
@@ -48,10 +57,14 @@ import com.koms.app.domain.model.MasterGradingRecord
 import com.koms.app.domain.model.MasterRecentActivity
 import com.koms.app.domain.model.MasterReportsData
 import com.koms.app.domain.model.MasterSenior
+import com.koms.app.domain.model.MasterStudentCreatedResult
 import com.koms.app.domain.model.MasterStudentDetail
+import com.koms.app.domain.model.MasterStudentDocument
+import com.koms.app.domain.model.MasterStudentFormMetadata
 import com.koms.app.domain.model.MasterStudentSummary
 import com.koms.app.domain.model.MasterTournamentDetail
 import com.koms.app.domain.model.MasterTournamentSummary
+import com.koms.app.domain.model.MonthlyFeeReportData
 import com.koms.app.domain.model.PaginatedList
 import com.koms.app.domain.model.PermissionCatalogItem
 import com.koms.app.domain.model.PortalRole
@@ -61,7 +74,9 @@ import com.koms.app.domain.model.SeniorDashboardStats
 import com.koms.app.domain.model.SeniorFeesOverview
 import com.koms.app.domain.model.SeniorGradingsOverview
 import com.koms.app.domain.model.SeniorIdentity
-import com.koms.app.domain.model.SeniorStudentDetail
+import com.koms.app.domain.model.StudentBiodataInput
+import com.koms.app.domain.model.StudentFeeReceipt
+import com.koms.app.domain.model.TrainingBatch
 import com.koms.app.domain.model.TournamentCalculatedResult
 import com.koms.app.domain.model.TournamentCategoryDetail
 import com.koms.app.domain.model.StudentEventRegistration
@@ -697,7 +712,13 @@ class FakeStudentPortalRepository : StudentPortalRepository {
 
     override suspend fun loadDashboard() = dashboardResult
     override suspend fun loadProfile() = profileResult
-    override suspend fun updateProfile(phone: String?, email: String?) = updateProfileResult
+    override suspend fun updateProfile(
+        phone: String?,
+        email: String?,
+        primaryWhatsapp: String?,
+        alternatePhone: String?,
+        residentialAddress: String?,
+    ) = updateProfileResult
     override suspend fun fetchQrId() = qrResult
     override suspend fun verifyQrId(token: String) = verifyQrResult
     override suspend fun loadAttendance(status: AttendanceFilterStatus, month: String?, from: String?, to: String?, page: Int, limit: Int) = attendanceResult
@@ -707,6 +728,20 @@ class FakeStudentPortalRepository : StudentPortalRepository {
     override suspend fun loadCertificateDetail(certificateId: String) = certificateDetailResult
     override suspend fun fetchCertificateFile(certificateId: String) = certificateFileResult
     override suspend fun loadFees(page: Int, limit: Int) = feesResult
+    override suspend fun loadFeeReceipts(page: Int, limit: Int) = Result.success(
+        PaginatedList(
+            items = listOf(
+                StudentFeeReceipt("rcpt-1", "RCPT-2026-0001", "fh-1", "fee-1", "Monthly Training Fee", "2026-12", "INR", "500.00", "500.00", "1000.00", "CASH", "2026-12-04", "PARTIAL", "Sensei Arun", "Cash payment", "2026-12-04T10:00:00Z"),
+            ),
+            page = 1,
+            limit = 20,
+            total = 1,
+            hasMore = false,
+        ),
+    )
+    override suspend fun loadFeeReceiptDetail(receiptId: String) = Result.success(
+        StudentFeeReceipt(receiptId, "RCPT-2026-0001", "fh-1", "fee-1", "Monthly Training Fee", "2026-12", "INR", "500.00", "500.00", "1000.00", "CASH", "2026-12-04", "PARTIAL", "Sensei Arun", "Cash payment", "2026-12-04T10:00:00Z"),
+    )
     override suspend fun loadAnnouncements(page: Int, limit: Int) = announcementsResult
     override suspend fun loadAnnouncementDetail(announcementId: String) = Result.success(StudentDataResult(sampleAnnouncement, false))
     override suspend fun loadNotifications(unreadOnly: Boolean, page: Int, limit: Int) = notificationsResult
@@ -842,11 +877,26 @@ class FakeMasterPortalRepository : MasterPortalRepository {
         startTime = "18:00",
         endTime = "19:30",
         roster = listOf(
-            AttendanceRosterEntry("mem-1", "KOMS-CHN-0042", "Karthik Subramanian", "PRESENT", null, "2026-12-16T18:05:00Z"),
+            AttendanceRosterEntry(
+                membershipId = "mem-1",
+                membershipNumber = "KOMS-CHN-0042",
+                studentName = "Karthik Subramanian",
+                status = "PRESENT",
+                notes = null,
+                recordedAtIso = "2026-12-16T18:05:00Z",
+            ),
         ),
     )
 
-    val sampleFeeType = MasterFeeType("ftype-1", "Monthly Training Fee", "MONTHLY_TRAINING", "1500.00", "MONTHLY")
+    val sampleFeeType = MasterFeeType(
+        id = "ftype-1",
+        name = "Monthly Training Fee",
+        code = "MONTHLY_TRAINING",
+        feeCategory = "MONTHLY_TRAINING",
+        description = null,
+        defaultAmountInr = "1500.00",
+        billingCycle = "MONTHLY",
+    )
 
     val sampleFeeAssessment = MasterFeeAssessment(
         id = "fee-1",
@@ -947,7 +997,7 @@ class FakeMasterPortalRepository : MasterPortalRepository {
     )
     var feesOverviewResult: Result<MasterFeesOverview> = Result.success(
         MasterFeesOverview(
-            summary = MasterFeeSummary("INR", "1500.00", "500.00", "1000.00", 1),
+            summary = MasterFeeSummary("INR", "1500.00", "1500.00", "500.00", "1000.00", 1),
             assessments = PaginatedList(listOf(sampleFeeAssessment), 1, 20, 1, false),
         ),
     )
@@ -962,20 +1012,49 @@ class FakeMasterPortalRepository : MasterPortalRepository {
     override suspend fun rejectApplication(dojoId: String, applicationId: String, reason: String) = rejectResult
     override suspend fun requestCorrection(dojoId: String, applicationId: String, notes: String) =
         Result.success(ApplicationDecisionResult(applicationId, "NEEDS_CORRECTION", message = "Correction requested"))
-    override suspend fun loadStudents(dojoId: String, query: String?, status: String?, beltRankId: String?, page: Int, limit: Int) = studentsResult
+    override suspend fun loadTrainingBatches(dojoId: String) = Result.success(
+        listOf(TrainingBatch("batch-1", "Morning Batch", "MORN-A", "Mon/Wed/Fri", "06:30", "08:00", "Sensei Arun", 30, true, 16, 4)),
+    )
+    override suspend fun createTrainingBatch(dojoId: String, name: String, code: String, scheduleSummary: String?, startTime: String?, endTime: String?, instructorName: String?, maxCapacity: Int?) =
+        Result.success(TrainingBatch("batch-new", name, code, scheduleSummary, startTime, endTime, instructorName, maxCapacity, true, 0, 0))
+    override suspend fun updateTrainingBatch(dojoId: String, batchId: String, name: String?, scheduleSummary: String?, startTime: String?, endTime: String?, instructorName: String?, maxCapacity: Int?, isActive: Boolean?) =
+        Result.success(TrainingBatch(batchId, name ?: "Morning Batch", "MORN-A", scheduleSummary, startTime, endTime, instructorName, maxCapacity, isActive ?: true, 16, 4))
+    override suspend fun loadStudentFormMetadata(dojoId: String) = Result.success(
+        MasterStudentFormMetadata(null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+    )
+    override suspend fun loadStudents(dojoId: String, query: String?, status: String?, beltRankId: String?, batchId: String?, page: Int, limit: Int) = studentsResult
+    override suspend fun createStudent(dojoId: String, input: StudentBiodataInput) = Result.success(
+        MasterStudentCreatedResult("mem-new", "KOMS-CHN-9999", "TempPass@123", "DIRECT_CREATE"),
+    )
     override suspend fun loadStudentDetail(dojoId: String, membershipId: String) = studentDetailResult
     override suspend fun updateStudentMembership(dojoId: String, membershipId: String, membershipStatus: String?, reason: String?, phone: String?, email: String?) = updateStudentResult
+    override suspend fun updateStudentFullProfile(dojoId: String, membershipId: String, input: StudentBiodataInput) = updateStudentResult
+    override suspend fun updateStudentStatus(dojoId: String, membershipId: String, status: String, reason: String?) =
+        studentDetailResult.map { it.copy(status = status) }
+    override suspend fun addStudentDocument(dojoId: String, membershipId: String, documentType: String, title: String, mediaObjectId: String?, fileUrl: String) =
+        Result.success(MasterStudentDocument("doc-1", documentType, title, fileUrl, "2026-12-20T00:00:00Z"))
+    override suspend fun deleteStudentDocument(dojoId: String, membershipId: String, documentId: String) = Result.success(Unit)
     override suspend fun loadSeniors(dojoId: String) = seniorsResult
     override suspend fun assignSenior(dojoId: String, email: String) = Result.success(sampleSenior)
     override suspend fun revokeSenior(dojoId: String, seniorUserId: String) = Result.success(Unit)
     override suspend fun loadPermissionCatalog(dojoId: String) = permissionCatalogResult
     override suspend fun updateSeniorPermissions(dojoId: String, seniorUserId: String, permissionCodes: List<String>) = updatePermissionsResult
-    override suspend fun loadAttendanceSessions(dojoId: String, page: Int, limit: Int) =
+    override suspend fun loadAttendanceDashboard(dojoId: String, date: String?, batchId: String?) = Result.success(
+        AttendanceDashboardData("2026-12-26", 18, 15, 1, 1, 1, 17, 94.1, 1, emptyList()),
+    )
+    override suspend fun loadAttendanceReport(dojoId: String, period: String, from: String?, to: String?, batchId: String?, membershipId: String?) = Result.success(
+        MasterAttendanceReportData(period, AttendanceBucketMetrics(period, null, 20, 17, 1, 1, 1, 19, 94.7), emptyList(), emptyList(), emptyList(), "student,status\n"),
+    )
+    override suspend fun loadAttendanceSessions(dojoId: String, date: String?, from: String?, to: String?, batchId: String?, page: Int, limit: Int) =
         Result.success(MasterDataResult(PaginatedList(listOf(sampleAttendanceSession), 1, 20, 1, false), false))
-    override suspend fun createAttendanceSession(dojoId: String, sessionTitle: String, sessionDate: String, startTime: String?, endTime: String?) =
-        Result.success(sampleAttendanceSession.copy(sessionTitle = sessionTitle, sessionDate = sessionDate))
+    override suspend fun createAttendanceSession(dojoId: String, sessionTitle: String, sessionDate: String, startTime: String?, endTime: String?, trainingBatchId: String?) =
+        Result.success(sampleAttendanceSession.copy(sessionTitle = sessionTitle, sessionDate = sessionDate, trainingBatchId = trainingBatchId))
     override suspend fun loadAttendanceSessionDetail(dojoId: String, sessionId: String) = Result.success(sampleAttendanceDetail)
+    override suspend fun loadAttendanceSessionHistory(dojoId: String, sessionId: String) = Result.success(emptyList<AttendanceSessionHistoryEntry>())
     override suspend fun markAttendance(dojoId: String, sessionId: String, entries: List<Triple<String, String, String?>>) = Result.success(sampleAttendanceDetail)
+    private val pendingQueueCountFlow = MutableStateFlow(0)
+    override fun observePendingAttendanceForDojo(dojoId: String): Flow<Int> = pendingQueueCountFlow
+    override suspend fun retryPendingAttendanceSync() = Unit
     override suspend fun qrCheckIn(dojoId: String, sessionId: String, token: String) = qrCheckInResult
     override suspend fun loadGradings(dojoId: String) = Result.success(
         MasterDataResult(
@@ -997,12 +1076,31 @@ class FakeMasterPortalRepository : MasterPortalRepository {
     )
     override suspend fun issueCertificate(dojoId: String, membershipId: String, title: String, issuedFor: String?, issuedDate: String) = Result.success("CERT-2026-0002")
     override suspend fun loadFeeTypes(dojoId: String) = Result.success(listOf(sampleFeeType))
-    override suspend fun createFeeType(dojoId: String, name: String, code: String, defaultAmountInr: String, billingCycle: String) = Result.success(sampleFeeType)
-    override suspend fun loadFeeAssessments(dojoId: String, page: Int, limit: Int) = feesOverviewResult
+    override suspend fun createFeeType(dojoId: String, name: String, code: String, defaultAmountInr: String, billingCycle: String, feeCategory: String, description: String?) = Result.success(sampleFeeType.copy(name = name, code = code, defaultAmountInr = defaultAmountInr, billingCycle = billingCycle, feeCategory = feeCategory))
+    override suspend fun updateFeeType(dojoId: String, feeTypeId: String, name: String?, defaultAmountInr: String?, billingCycle: String?, feeCategory: String?, description: String?, isActive: Boolean?) =
+        Result.success(sampleFeeType.copy(id = feeTypeId, isActive = isActive ?: true))
+    override suspend fun loadFeeAssessments(dojoId: String, status: String?, billingPeriod: String?, membershipId: String?, page: Int, limit: Int) = feesOverviewResult
     override suspend fun createFeeAssessment(dojoId: String, membershipId: String, feeTypeId: String, billingPeriod: String, billingPeriodStart: String, billingPeriodEnd: String, dueDate: String, amountDueInr: String, notes: String?) = Result.success(Unit)
-    override suspend fun recordManualFeePayment(dojoId: String, assessmentId: String, amountReceivedInr: String, notes: String?, waiveRemaining: Boolean) = Result.success(Unit)
+    override suspend fun recordManualFeePayment(dojoId: String, assessmentId: String, amountReceivedInr: String, notes: String?, waiveRemaining: Boolean, paymentMethod: String, paymentDate: String?, referenceNote: String?) = Result.success(
+        MasterFeePaymentOutcome(assessmentId, if (waiveRemaining) "WAIVED" else "PAID", "1500.00", "1500.00", "0.00", "pay-1", "rcpt-1", "RCPT-2026-0001", paymentMethod, paymentDate ?: "2026-12-26", amountReceivedInr),
+    )
     override suspend fun loadFeeHistory(dojoId: String, assessmentId: String) = Result.success(
         listOf(FeeHistoryEntry("fh-1", "PENDING", "PARTIAL", "500.00", "500.00", "Cash receipt #12", "2026-12-04T10:00:00Z")),
+    )
+    override suspend fun loadFeePayments(dojoId: String, membershipId: String?, page: Int, limit: Int) = Result.success(
+        PaginatedList(
+            listOf(MasterFeePaymentItem("pay-1", "fee-1", "mem-1", "Karthik Subramanian", "KOMS-CHN-0042", "Monthly Training Fee", "2026-12", "500.00", "CASH", "2026-12-04", null, "First payment", false, "Sensei Arun", "rcpt-1", "RCPT-2026-0001", "2026-12-04T10:00:00Z")),
+            1,
+            20,
+            1,
+            false,
+        ),
+    )
+    override suspend fun loadFeeReceipt(dojoId: String, receiptId: String) = Result.success(
+        FeeReceiptDetail(receiptId, "RCPT-2026-0001", "INR", "500.00", "1000.00", "1500.00", "PARTIAL", "CASH", "2026-12-04", "2026-12", "Monthly Training Fee", "Karthik Subramanian", "KOMS-CHN-0042", "+919811122233", "Chennai Honbu", "CHN-01", "12 Anna Salai", "Sensei Arun", null, null, false, "2026-12-04T10:00:00Z"),
+    )
+    override suspend fun loadMonthlyFeeReport(dojoId: String, month: String?, from: String?, to: String?) = Result.success(
+        MonthlyFeeReportData("INR", "1500.00", "500.00", "1000.00", 1, 0, 0, 1, 0, listOf("2026-12" to "500.00"), listOf("CASH" to "500.00"), "receipt,amount\n"),
     )
     override suspend fun loadEvents(dojoId: String) = Result.success(
         listOf(MasterEvent("ev-1", "Winter Gasshuku", "Intensive training", "SEMINAR", "Chennai Honbu", "2026-12-22T09:00:00Z", "2026-12-22T17:00:00Z", true, 60, 12)),
@@ -1126,10 +1224,14 @@ class FakeSeniorPortalRepository : SeniorPortalRepository {
         ApplicationDecisionResult(applicationId, "REJECTED", message = "Application rejected."),
     )
 
-    override suspend fun loadStudents(dojoId: String?, query: String?, status: String?, page: Int, limit: Int) = studentsResult
+    override suspend fun loadBatches(dojoId: String?) = Result.success(
+        listOf(TrainingBatch("batch-1", "Morning Batch", "MORN-A", "Mon/Wed/Fri", "06:30", "08:00", "Senpai Vikram", 25, true, 12, 3)),
+    )
+
+    override suspend fun loadStudents(dojoId: String?, query: String?, status: String?, beltRankId: String?, batchId: String?, page: Int, limit: Int) = studentsResult
 
     override suspend fun loadStudentDetail(dojoId: String?, membershipId: String) = Result.success(
-        SeniorStudentDetail(
+        MasterStudentDetail(
             membershipId = membershipId,
             userId = "user-stu-1",
             membershipNumber = "KOMS-CHN-0042",
@@ -1137,21 +1239,39 @@ class FakeSeniorPortalRepository : SeniorPortalRepository {
             fullName = "Karthik Subramanian",
             email = "karthik@koms.org",
             phone = "+919876543210",
+            dateOfBirth = "2008-03-21",
+            guardianName = null,
+            previousExperience = "1 year",
             karateStyleName = "Shotokan",
             currentBeltName = "Yellow Belt",
             joinedAtIso = "2026-01-15T00:00:00Z",
             totalAttendanceSessions = 20,
             presentAttendanceCount = 18,
             attendancePercentage = 90.0,
+            gradings = emptyList(),
+            achievements = emptyList(),
+            certificates = emptyList(),
+            fees = emptyList(),
         ),
     )
 
-    override suspend fun loadAttendanceSessions(dojoId: String?, page: Int, limit: Int) = Result.success(
-        PaginatedList(listOf(MasterAttendanceSession("ses-1", "2026-12-18", "Evening Kata", "18:00", "19:30", 12, 11)), 1, 20, 1, false),
+    override suspend fun updateStudentBiodata(dojoId: String?, membershipId: String, input: StudentBiodataInput) =
+        loadStudentDetail(dojoId, membershipId)
+
+    override suspend fun loadAttendanceDashboard(dojoId: String?, date: String?, batchId: String?) = Result.success(
+        AttendanceDashboardData("2026-12-26", 16, 14, 1, 0, 1, 16, 93.8, 1, emptyList()),
     )
 
-    override suspend fun createAttendanceSession(dojoId: String?, sessionTitle: String, sessionDate: String, startTime: String?, endTime: String?) = Result.success(
-        MasterAttendanceSession("ses-new", sessionDate, sessionTitle, startTime, endTime, 0, 0),
+    override suspend fun loadAttendanceReport(dojoId: String?, period: String, from: String?, to: String?, batchId: String?) = Result.success(
+        MasterAttendanceReportData(period, AttendanceBucketMetrics(period, null, 20, 17, 1, 2, 0, 20, 90.0), emptyList(), emptyList(), emptyList(), "student,status\n"),
+    )
+
+    override suspend fun loadAttendanceSessions(dojoId: String?, date: String?, batchId: String?, page: Int, limit: Int) = Result.success(
+        PaginatedList(listOf(MasterAttendanceSession("ses-1", "2026-12-18", "Evening Kata", "18:00", "19:30", null, null, 12, 11)), 1, 20, 1, false),
+    )
+
+    override suspend fun createAttendanceSession(dojoId: String?, sessionTitle: String, sessionDate: String, startTime: String?, endTime: String?, trainingBatchId: String?) = Result.success(
+        MasterAttendanceSession("ses-new", sessionDate, sessionTitle, startTime, endTime, trainingBatchId, null, 0, 0),
     )
 
     override suspend fun loadAttendanceSessionDetail(dojoId: String?, sessionId: String) = Result.success(
@@ -1161,7 +1281,7 @@ class FakeSeniorPortalRepository : SeniorPortalRepository {
             sessionTitle = "Evening Kata",
             startTime = "18:00",
             endTime = "19:30",
-            roster = listOf(AttendanceRosterEntry("mem-1", "KOMS-CHN-0042", "Karthik Subramanian", "PRESENT", null, "2026-12-18T18:05:00Z")),
+            roster = listOf(AttendanceRosterEntry("mem-1", "KOMS-CHN-0042", "Karthik Subramanian", status = "PRESENT", notes = null, recordedAtIso = "2026-12-18T18:05:00Z")),
         ),
     )
 
@@ -1171,12 +1291,20 @@ class FakeSeniorPortalRepository : SeniorPortalRepository {
         QrCheckInOutcome("rec-1", "mem-1", "KOMS-CHN-0042", "Karthik Subramanian", "PRESENT", "2026-12-18T18:06:00Z"),
     )
 
-    override suspend fun loadFeeAssessments(dojoId: String?, page: Int, limit: Int) = Result.success(
+    override suspend fun loadFeeTypes(dojoId: String?) = Result.success(
+        listOf(MasterFeeType("ft-1", "Monthly Training Fee", "MONTHLY", "MONTHLY_TRAINING", null, "1500.00", "MONTHLY")),
+    )
+
+    override suspend fun createFeeType(dojoId: String?, name: String, code: String, defaultAmountInr: String, billingCycle: String, feeCategory: String, description: String?) = Result.success(
+        MasterFeeType("ft-new", name, code, feeCategory, description, defaultAmountInr, billingCycle),
+    )
+
+    override suspend fun loadFeeAssessments(dojoId: String?, status: String?, billingPeriod: String?, page: Int, limit: Int) = Result.success(
         SeniorFeesOverview(
-            summary = MasterFeeSummary("INR", "4500.00", "3000.00", "1500.00", 1),
-            feeTypes = listOf(MasterFeeType("ft-1", "Monthly Training Fee", "MONTHLY", "1500.00", "MONTHLY")),
+            summary = MasterFeeSummary("INR", "4500.00", "4500.00", "3000.00", "1500.00", 1),
+            feeTypes = listOf(MasterFeeType("ft-1", "Monthly Training Fee", "MONTHLY", "MONTHLY_TRAINING", null, "1500.00", "MONTHLY")),
             assessments = PaginatedList(
-                listOf(MasterFeeAssessment("fee-1", "mem-1", "Karthik Subramanian", "KOMS-CHN-0042", "Monthly Training Fee", "2026-12", "1500.00", "500.00", "1000.00", "PARTIAL", "2026-12-10", null)),
+                listOf(MasterFeeAssessment("fee-1", "mem-1", "Karthik Subramanian", "KOMS-CHN-0042", "Monthly Training Fee", "MONTHLY_TRAINING", "2026-12", "1500.00", "500.00", "1000.00", "PARTIAL", "2026-12-10", null)),
                 1,
                 20,
                 1,
@@ -1185,9 +1313,25 @@ class FakeSeniorPortalRepository : SeniorPortalRepository {
         ),
     )
 
+    override suspend fun loadFeePayments(dojoId: String?, membershipId: String?, page: Int, limit: Int) = Result.success(
+        PaginatedList(
+            listOf(MasterFeePaymentItem("pay-1", "fee-1", "mem-1", "Karthik Subramanian", "KOMS-CHN-0042", "Monthly Training Fee", "2026-12", "500.00", "CASH", "2026-12-04", null, null, false, "Senpai Vikram", "rcpt-1", "RCPT-2026-0001", "2026-12-04T10:00:00Z")),
+            1,
+            20,
+            1,
+            false,
+        ),
+    )
+
+    override suspend fun loadFeeReceipt(dojoId: String?, receiptId: String) = Result.success(
+        FeeReceiptDetail(receiptId, "RCPT-2026-0001", "INR", "500.00", "1000.00", "1500.00", "PARTIAL", "CASH", "2026-12-04", "2026-12", "Monthly Training Fee", "Karthik Subramanian", "KOMS-CHN-0042", "+919876543210", "Chennai Honbu", "CHN-01", "12 Anna Salai", "Senpai Vikram", null, null, false, "2026-12-04T10:00:00Z"),
+    )
+
     override suspend fun createFeeAssessment(dojoId: String?, membershipId: String, feeTypeId: String, billingPeriod: String, billingPeriodStart: String, billingPeriodEnd: String, dueDate: String, amountDueInr: String, notes: String?) = Result.success("fee-new")
 
-    override suspend fun recordManualFeePayment(dojoId: String?, assessmentId: String, amountReceivedInr: String, notes: String?, waiveRemaining: Boolean) = Result.success("PAID")
+    override suspend fun recordManualFeePayment(dojoId: String?, assessmentId: String, amountReceivedInr: String, notes: String?, waiveRemaining: Boolean, paymentMethod: String, paymentDate: String?, referenceNote: String?) = Result.success(
+        MasterFeePaymentOutcome(assessmentId, if (waiveRemaining) "WAIVED" else "PAID", "1500.00", "1500.00", "0.00", "pay-1", "rcpt-1", "RCPT-2026-0001", paymentMethod, paymentDate ?: "2026-12-26", amountReceivedInr),
+    )
 
     override suspend fun loadGradings(dojoId: String?) = Result.success(
         SeniorGradingsOverview(

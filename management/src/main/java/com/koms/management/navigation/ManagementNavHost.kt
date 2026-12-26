@@ -31,6 +31,7 @@ import com.koms.app.domain.model.AuthenticatedSession
 import com.koms.app.domain.model.PortalRole
 import com.koms.app.domain.model.SessionState
 import com.koms.app.feature.auth.LoginScreen
+import com.koms.app.feature.grandmaster.analytics.GrandMasterAnalyticsScreen
 import com.koms.app.feature.grandmaster.announcements.GrandMasterAnnouncementsScreen
 import com.koms.app.feature.grandmaster.audit.GrandMasterAuditLogsScreen
 import com.koms.app.feature.grandmaster.authorisations.GrandMasterAuthorisationsScreen
@@ -278,6 +279,8 @@ fun ManagementNavHost(
                     dojoId = route.dojoId,
                     membershipId = route.membershipId,
                     onNavigateBack = { navController.popBackStack() },
+                    onNavigateToAttendance = { navController.navigate(ManagementRoute.MasterAttendance(route.dojoId)) },
+                    onNavigateToFees = { navController.navigate(ManagementRoute.MasterFees(route.dojoId)) },
                 )
             }
         }
@@ -431,7 +434,7 @@ fun ManagementNavHost(
                     onNavigateToOrganisation = { navController.navigate(ManagementRoute.GrandMasterOrganisation) },
                     onNavigateToDojos = { navController.navigate(ManagementRoute.GrandMasterDojos) },
                     onNavigateToMasters = { navController.navigate(ManagementRoute.GrandMasterMasters) },
-                    onNavigateToAnalytics = { navController.navigate(ManagementRoute.GrandMasterOrganisation) },
+                    onNavigateToAnalytics = { navController.navigate(ManagementRoute.GrandMasterAnalytics) },
                     onNavigateToAnnouncements = { navController.navigate(ManagementRoute.GrandMasterAnnouncements) },
                     onNavigateToAuditLogs = { navController.navigate(ManagementRoute.GrandMasterAuditLogs) },
                     onNavigateToSettings = { navController.navigate(ManagementRoute.GrandMasterSettings) },
@@ -458,6 +461,12 @@ fun ManagementNavHost(
         composable<ManagementRoute.GrandMasterOrganisation> {
             ProtectedGrandMasterContent(uiState.sessionState, navController) {
                 GrandMasterOrganisationScreen(onNavigateBack = { navController.popBackStack() })
+            }
+        }
+
+        composable<ManagementRoute.GrandMasterAnalytics> {
+            ProtectedGrandMasterContent(uiState.sessionState, navController) {
+                GrandMasterAnalyticsScreen(onNavigateBack = { navController.popBackStack() })
             }
         }
 

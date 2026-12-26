@@ -58,6 +58,11 @@ describe('SeniorService', () => {
           settings: null,
         }),
       },
+      trainingBatch: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      studentProfile: { upsert: jest.fn().mockResolvedValue({ id: 'sp-1' }) },
+      profile: { update: jest.fn() },
+      feePayment: { create: jest.fn().mockResolvedValue({ id: 'pay-s1', paymentDate: new Date('2026-12-26T00:00:00Z') }), findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+      feeReceipt: { create: jest.fn().mockResolvedValue({ id: 'rcpt-s1', receiptNumber: 'RCPT-CHN01-20261226-PAYS1' }), findFirst: jest.fn() },
       studentApplication: { count: jest.fn().mockResolvedValue(2), findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), update: jest.fn() },
       membership: { count: jest.fn().mockResolvedValue(15), findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn(), update: jest.fn() },
       attendanceSession: { count: jest.fn().mockResolvedValue(1), findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
@@ -309,28 +314,68 @@ describe('SeniorService', () => {
     mockTx.feeAssessment.findFirst.mockResolvedValue({
       id: 'fee-1',
       dojoId: dojoAId,
+      membershipId: 'mem-1',
+      billingPeriod: '2026-12',
       amountDueInr: '2000.00',
       amountReceivedInr: '500.00',
       outstandingBalanceInr: '1500.00',
       status: 'PARTIAL',
       notes: null,
+      feeType: { name: 'Monthly Tuition', code: 'TUITION' },
+      membership: { membershipNumber: 'KOMS-001', user: { fullName: 'Karthik' } },
     });
     mockTx.feeAssessment.update.mockResolvedValue({
       id: 'fee-1',
       status: 'PARTIAL',
+      amountDueInr: '2000.00',
       amountReceivedInr: '1250.00',
       outstandingBalanceInr: '750.00',
     });
 
     const updated = await service.recordManualFeePayment(seniorSession, 'fee-1', {
       amountReceivedInr: '750.00',
+      paymentMethod: 'CASH',
       notes: 'Manual installment #2',
     });
     expect(updated.outstandingBalanceInr).toBe('750.00');
+    expect(mockTx.feePayment.create).toHaveBeenCalledTimes(1);
+    expect(mockTx.feeReceipt.create).toHaveBeenCalledTimes(1);
     expect(mockTx.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ actorRole: 'SENIOR', action: 'SENIOR_FEE_PAYMENT_RECORDED' }),
       }),
     );
+  });
+
+  it('prevents overwriting existing attendance records without explicit ATTENDANCE_EDIT permission', async () => {
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([
+      { permission: { code: SENIOR_PERMISSIONS.ATTENDANCE_MARK } },
+    ]);
+    mockTx.attendanceSession.findFirst.mockResolvedValue({ id: 'ses-1', dojoId: dojoAId });
+    mockTx.membership.findFirst.mockResolvedValue({ id: 'mem-1' });
+    mockTx.attendanceRecord.findUnique.mockResolvedValue({
+      id: 'rec-1',
+      status: 'ABSENT',
+      updatedAt: new Date('2026-12-26T00:00:00Z'),
+    });
+
+    await expect(
+      service.markAttendance(seniorSession, 'ses-1', {
+        entries: [{ membershipId: 'mem-1', status: 'PRESENT' }],
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('enforces zero default privileges on STUDENT_EDIT, FEE_CONFIG, and REPORT_VIEW until granted', async () => {
+    mockTx.seniorPermissionGrant.findMany.mockResolvedValue([]);
+    await expect(
+      service.updateStudentProfile(seniorSession, 'mem-1', { bloodGroup: 'B+' }),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.createFeeType(seniorSession, { name: 'Tournament', code: 'TOURN', defaultAmountInr: '500.00', billingCycle: 'ONE_TIME' }),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.getAttendanceReport(seniorSession, { period: 'MONTHLY' }),
+    ).rejects.toThrow(ForbiddenException);
   });
 });

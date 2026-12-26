@@ -113,6 +113,9 @@ data class MasterStudentSummaryDto(
     val fullName: String,
     val email: String,
     val phone: String? = null,
+    val photoUrl: String? = null,
+    val trainingBatchId: String? = null,
+    val trainingBatchName: String? = null,
     val karateStyleName: String? = null,
     val currentBeltName: String? = null,
     val currentBeltColorHex: String? = null,
@@ -123,7 +126,161 @@ data class MasterStudentSummaryDto(
 data class MasterStudentAttendanceSummaryDto(
     val totalSessions: Int = 0,
     val presentCount: Int = 0,
+    val exactPresentCount: Int = 0,
+    val lateCount: Int = 0,
+    val absentCount: Int = 0,
+    val excusedCount: Int = 0,
+    val eligibleSessions: Int = 0,
     val attendancePercentage: Double = 0.0,
+)
+
+@Serializable
+data class TrainingBatchDto(
+    val id: String,
+    val name: String,
+    val code: String,
+    val scheduleSummary: String? = null,
+    val startTime: String? = null,
+    val endTime: String? = null,
+    val instructorName: String? = null,
+    val maxCapacity: Int? = null,
+    val isActive: Boolean = true,
+    val studentCount: Int = 0,
+    val sessionCount: Int = 0,
+)
+
+@Serializable
+data class CreateTrainingBatchRequestDto(
+    val name: String,
+    val code: String,
+    val scheduleSummary: String? = null,
+    val startTime: String? = null,
+    val endTime: String? = null,
+    val instructorName: String? = null,
+    val maxCapacity: Int? = null,
+)
+
+@Serializable
+data class UpdateTrainingBatchRequestDto(
+    val name: String? = null,
+    val scheduleSummary: String? = null,
+    val startTime: String? = null,
+    val endTime: String? = null,
+    val instructorName: String? = null,
+    val maxCapacity: Int? = null,
+    val isActive: Boolean? = null,
+)
+
+@Serializable
+data class StudentFormDojoDto(
+    val id: String,
+    val name: String,
+    val code: String,
+    val branchIdentifier: String? = null,
+)
+
+@Serializable
+data class StudentFormStyleDto(
+    val id: String,
+    val name: String,
+    val code: String,
+)
+
+@Serializable
+data class StudentFormStaffDto(
+    val userId: String,
+    val fullName: String,
+)
+
+@Serializable
+data class MasterStudentFormMetadataDto(
+    val dojo: StudentFormDojoDto? = null,
+    val batches: List<TrainingBatchDto> = emptyList(),
+    val karateStyles: List<StudentFormStyleDto> = emptyList(),
+    val beltRanks: List<MasterBeltCatalogItemDto> = emptyList(),
+    val masters: List<StudentFormStaffDto> = emptyList(),
+    val seniors: List<StudentFormStaffDto> = emptyList(),
+)
+
+@Serializable
+data class CreateMasterStudentRequestDto(
+    val fullName: String,
+    val email: String,
+    val primaryWhatsapp: String,
+    val alternatePhone: String? = null,
+    val dateOfBirth: String? = null,
+    val dateOfJoining: String? = null,
+    val gender: String? = null,
+    val bloodGroup: String? = null,
+    val photoUrl: String? = null,
+    val photoMediaId: String? = null,
+    val fatherName: String? = null,
+    val motherName: String? = null,
+    val residentialAddress: String? = null,
+    val branchCode: String? = null,
+    val assignedMasterUserId: String? = null,
+    val assignedSeniorUserId: String? = null,
+    val karateStyleId: String? = null,
+    val currentBeltRankId: String? = null,
+    val danKyuGrade: String? = null,
+    val previousGradingDate: String? = null,
+    val nextGradingEligibleDate: String? = null,
+    val trainingBatchId: String? = null,
+    val registrationDate: String? = null,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
+)
+
+@Serializable
+data class CreateMasterStudentResponseDto(
+    val membershipId: String,
+    val membershipNumber: String,
+    val temporaryPassword: String? = null,
+    val provisioningMode: String = "LOCAL_PROVISIONED",
+)
+
+@Serializable
+data class StudentDocumentDto(
+    val id: String,
+    val documentType: String,
+    val title: String,
+    val fileUrl: String,
+    val createdAt: String,
+)
+
+@Serializable
+data class StudentStatusHistoryDto(
+    val id: String,
+    val previousStatus: String? = null,
+    val newStatus: String,
+    val reason: String? = null,
+    val changedAt: String,
+)
+
+@Serializable
+data class StudentPaymentHistoryItemDto(
+    val id: String,
+    val receiptId: String? = null,
+    val receiptNumber: String? = null,
+    val amountPaidInr: String,
+    val paymentMethod: String,
+    val paymentDate: String,
+    val referenceNote: String? = null,
+    val remarks: String? = null,
+)
+
+@Serializable
+data class AddStudentDocumentRequestDto(
+    val documentType: String,
+    val title: String,
+    val mediaObjectId: String? = null,
+    val fileUrl: String,
+)
+
+@Serializable
+data class UpdateStudentStatusRequestDto(
+    val status: String,
+    val reason: String? = null,
 )
 
 @Serializable
@@ -174,24 +331,81 @@ data class MasterStudentDetailDto(
     val email: String,
     val phone: String? = null,
     val dateOfBirth: String? = null,
+    val ageYears: Int? = null,
+    val dateOfJoining: String? = null,
+    val registrationDate: String? = null,
+    val gender: String? = null,
+    val bloodGroup: String? = null,
+    val photoUrl: String? = null,
+    val fatherName: String? = null,
+    val motherName: String? = null,
     val guardianName: String? = null,
+    val primaryWhatsapp: String? = null,
+    val alternatePhone: String? = null,
+    val residentialAddress: String? = null,
     val previousExperience: String? = null,
+    val dojoId: String? = null,
+    val dojoName: String? = null,
+    val dojoCode: String? = null,
+    val branchCode: String? = null,
+    val assignedMasterUserId: String? = null,
+    val assignedMasterName: String? = null,
+    val assignedSeniorUserId: String? = null,
+    val assignedSeniorName: String? = null,
+    val karateStyleId: String? = null,
     val karateStyleName: String? = null,
+    val currentBeltRankId: String? = null,
     val currentBeltName: String? = null,
+    val currentBeltColorHex: String? = null,
+    val danKyuGrade: String? = null,
+    val previousGradingDate: String? = null,
+    val nextGradingEligibleDate: String? = null,
+    val trainingBatchId: String? = null,
+    val trainingBatchName: String? = null,
+    val trainingBatchSchedule: String? = null,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
     val joinedAt: String,
     val attendanceSummary: MasterStudentAttendanceSummaryDto,
+    val documents: List<StudentDocumentDto> = emptyList(),
+    val statusHistory: List<StudentStatusHistoryDto> = emptyList(),
     val gradings: List<MasterStudentGradingDto> = emptyList(),
     val achievements: List<MasterStudentAchievementDto> = emptyList(),
     val certificates: List<MasterStudentCertificateDto> = emptyList(),
     val fees: List<MasterStudentFeeDto> = emptyList(),
+    val paymentHistory: List<StudentPaymentHistoryItemDto> = emptyList(),
 )
 
 @Serializable
 data class UpdateMasterStudentRequestDto(
     val membershipStatus: String? = null,
+    val fullName: String? = null,
     val phone: String? = null,
     val email: String? = null,
     val reason: String? = null,
+    val dateOfBirth: String? = null,
+    val dateOfJoining: String? = null,
+    val gender: String? = null,
+    val bloodGroup: String? = null,
+    val photoUrl: String? = null,
+    val photoMediaId: String? = null,
+    val fatherName: String? = null,
+    val motherName: String? = null,
+    val primaryWhatsapp: String? = null,
+    val alternatePhone: String? = null,
+    val residentialAddress: String? = null,
+    val branchCode: String? = null,
+    val assignedMasterUserId: String? = null,
+    val assignedSeniorUserId: String? = null,
+    val karateStyleId: String? = null,
+    val currentBeltRankId: String? = null,
+    val danKyuGrade: String? = null,
+    val previousGradingDate: String? = null,
+    val nextGradingEligibleDate: String? = null,
+    val trainingBatchId: String? = null,
+    val registrationDate: String? = null,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
 )
 
 @Serializable
@@ -247,8 +461,13 @@ data class MasterAttendanceSessionDto(
     val sessionTitle: String,
     val startTime: String? = null,
     val endTime: String? = null,
+    val trainingBatchId: String? = null,
+    val trainingBatchName: String? = null,
     val totalMarked: Int = 0,
     val presentCount: Int = 0,
+    val absentCount: Int = 0,
+    val leaveCount: Int = 0,
+    val lateCount: Int = 0,
 )
 
 @Serializable
@@ -257,6 +476,7 @@ data class CreateAttendanceSessionRequestDto(
     val sessionDate: String,
     val startTime: String? = null,
     val endTime: String? = null,
+    val trainingBatchId: String? = null,
 )
 
 @Serializable
@@ -264,9 +484,19 @@ data class AttendanceRosterItemDto(
     val membershipId: String,
     val membershipNumber: String,
     val studentName: String,
+    val trainingBatchId: String? = null,
+    val trainingBatchName: String? = null,
     val status: String? = null,
     val notes: String? = null,
     val recordedAt: String? = null,
+    val updatedAt: String? = null,
+)
+
+@Serializable
+data class AttendanceSyncMetaDto(
+    val processedCount: Int = 0,
+    val deduplicatedCount: Int = 0,
+    val skippedStaleCount: Int = 0,
 )
 
 @Serializable
@@ -276,7 +506,109 @@ data class AttendanceSessionDetailDto(
     val sessionTitle: String,
     val startTime: String? = null,
     val endTime: String? = null,
+    val trainingBatchId: String? = null,
+    val trainingBatchName: String? = null,
     val roster: List<AttendanceRosterItemDto> = emptyList(),
+    val syncMeta: AttendanceSyncMetaDto? = null,
+)
+
+@Serializable
+data class AttendanceSessionHistoryItemDto(
+    val id: String,
+    val studentName: String,
+    val membershipNumber: String,
+    val previousStatus: String? = null,
+    val newStatus: String,
+    val changedByName: String,
+    val notes: String? = null,
+    val changedAt: String,
+)
+
+@Serializable
+data class AttendanceBatchSummaryDto(
+    val sessionId: String,
+    val sessionTitle: String,
+    val batchId: String? = null,
+    val batchName: String,
+    val presentCount: Int = 0,
+    val absentCount: Int = 0,
+    val lateCount: Int = 0,
+    val leaveCount: Int = 0,
+    val attendancePercentage: Double = 0.0,
+)
+
+@Serializable
+data class AttendanceDashboardDto(
+    val date: String,
+    val totalStudents: Int = 0,
+    val presentToday: Int = 0,
+    val absentToday: Int = 0,
+    val leaveToday: Int = 0,
+    val lateToday: Int = 0,
+    val eligibleRecordsToday: Int = 0,
+    val attendancePercentage: Double = 0.0,
+    val sessionsCount: Int = 0,
+    val batchesSummary: List<AttendanceBatchSummaryDto> = emptyList(),
+)
+
+@Serializable
+data class AttendanceStatsBucketDto(
+    val totalSessions: Int = 0,
+    val presentCount: Int = 0,
+    val lateCount: Int = 0,
+    val absentCount: Int = 0,
+    val excusedCount: Int = 0,
+    val eligibleSessions: Int = 0,
+    val attendancePercentage: Double = 0.0,
+)
+
+@Serializable
+data class AttendancePeriodBucketDto(
+    val label: String,
+    val totalSessions: Int = 0,
+    val presentCount: Int = 0,
+    val lateCount: Int = 0,
+    val absentCount: Int = 0,
+    val excusedCount: Int = 0,
+    val eligibleSessions: Int = 0,
+    val attendancePercentage: Double = 0.0,
+)
+
+@Serializable
+data class AttendanceBatchReportBucketDto(
+    val batchId: String? = null,
+    val batchName: String,
+    val totalSessions: Int = 0,
+    val presentCount: Int = 0,
+    val lateCount: Int = 0,
+    val absentCount: Int = 0,
+    val excusedCount: Int = 0,
+    val eligibleSessions: Int = 0,
+    val attendancePercentage: Double = 0.0,
+)
+
+@Serializable
+data class AttendanceStudentReportBucketDto(
+    val membershipId: String,
+    val membershipNumber: String,
+    val studentName: String,
+    val totalSessions: Int = 0,
+    val presentCount: Int = 0,
+    val lateCount: Int = 0,
+    val absentCount: Int = 0,
+    val excusedCount: Int = 0,
+    val eligibleSessions: Int = 0,
+    val attendancePercentage: Double = 0.0,
+)
+
+@Serializable
+data class MasterAttendanceReportResponseDto(
+    val period: String,
+    val overall: AttendanceStatsBucketDto = AttendanceStatsBucketDto(),
+    val periodBreakdown: List<AttendancePeriodBucketDto> = emptyList(),
+    val batchBreakdown: List<AttendanceBatchReportBucketDto> = emptyList(),
+    val studentBreakdown: List<AttendanceStudentReportBucketDto> = emptyList(),
+    val csvContent: String = "",
 )
 
 @Serializable
@@ -284,6 +616,8 @@ data class MarkAttendanceEntryRequestDto(
     val membershipId: String,
     val status: String,
     val notes: String? = null,
+    val clientMutationId: String? = null,
+    val clientMarkedAt: String? = null,
 )
 
 @Serializable
@@ -400,8 +734,11 @@ data class MasterFeeTypeDto(
     val id: String,
     val name: String,
     val code: String,
+    val feeCategory: String = "OTHER",
+    val description: String? = null,
     val defaultAmountInr: String,
     val billingCycle: String,
+    val isActive: Boolean = true,
 )
 
 @Serializable
@@ -410,15 +747,33 @@ data class CreateFeeTypeRequestDto(
     val code: String,
     val defaultAmountInr: String,
     val billingCycle: String,
+    val feeCategory: String = "OTHER",
+    val description: String? = null,
+)
+
+@Serializable
+data class UpdateFeeTypeRequestDto(
+    val name: String? = null,
+    val defaultAmountInr: String? = null,
+    val billingCycle: String? = null,
+    val feeCategory: String? = null,
+    val description: String? = null,
+    val isActive: Boolean? = null,
 )
 
 @Serializable
 data class MasterFeeSummaryDto(
     val currencyCode: String = "INR",
     val totalAssessedInr: String,
+    val totalExpectedInr: String = "0.00",
     val totalCollectedInr: String,
     val totalOutstandingInr: String,
     val pendingCount: Int,
+    val partialCount: Int = 0,
+    val partialCollectedInr: String = "0.00",
+    val waivedCount: Int = 0,
+    val waivedAmountInr: String = "0.00",
+    val monthlyCollectionInr: String = "0.00",
 )
 
 @Serializable
@@ -428,6 +783,7 @@ data class MasterFeeAssessmentItemDto(
     val studentName: String,
     val membershipNumber: String,
     val feeTypeName: String,
+    val feeCategory: String = "OTHER",
     val billingPeriod: String,
     val amountDueInr: String,
     val amountReceivedInr: String,
@@ -464,6 +820,104 @@ data class RecordManualPaymentRequestDto(
     val amountReceivedInr: String,
     val notes: String? = null,
     val waiveRemaining: Boolean = false,
+    val paymentMethod: String = "CASH",
+    val paymentDate: String? = null,
+    val referenceNote: String? = null,
+)
+
+@Serializable
+data class MasterFeePaymentOutcomeDto(
+    val id: String,
+    val status: String,
+    val amountDueInr: String = "0.00",
+    val amountReceivedInr: String,
+    val outstandingBalanceInr: String,
+    val paymentId: String? = null,
+    val receiptId: String? = null,
+    val receiptNumber: String? = null,
+    val paymentMethod: String = "CASH",
+    val paymentDate: String? = null,
+    val deltaPaidInr: String = "0.00",
+)
+
+@Serializable
+data class MasterFeePaymentItemDto(
+    val id: String,
+    val assessmentId: String,
+    val membershipId: String,
+    val studentName: String,
+    val membershipNumber: String,
+    val feeTypeName: String,
+    val billingPeriod: String,
+    val amountPaidInr: String,
+    val paymentMethod: String,
+    val paymentDate: String,
+    val referenceNote: String? = null,
+    val remarks: String? = null,
+    val isWaiver: Boolean = false,
+    val recordedByName: String,
+    val receiptId: String? = null,
+    val receiptNumber: String? = null,
+    val recordedAt: String,
+)
+
+@Serializable
+data class FeeReceiptDetailDto(
+    val id: String,
+    val receiptNumber: String,
+    val currencyCode: String = "INR",
+    val amountPaidInr: String,
+    val balanceAfterInr: String,
+    val totalAmountInr: String,
+    val assessmentStatus: String,
+    val paymentMethod: String,
+    val paymentDate: String,
+    val billingPeriod: String,
+    val feeTypeName: String,
+    val studentName: String,
+    val membershipNumber: String,
+    val studentPhone: String? = null,
+    val dojoName: String,
+    val dojoCode: String,
+    val dojoAddress: String? = null,
+    val issuedByName: String,
+    val referenceNote: String? = null,
+    val remarks: String? = null,
+    val isWaiver: Boolean = false,
+    val issuedAt: String,
+)
+
+@Serializable
+data class FeeReportSummaryDto(
+    val totalExpectedInr: String = "0.00",
+    val totalCollectedInr: String = "0.00",
+    val totalOutstandingInr: String = "0.00",
+    val paymentCount: Int = 0,
+    val paidCount: Int = 0,
+    val pendingCount: Int = 0,
+    val partialCount: Int = 0,
+    val waivedCount: Int = 0,
+)
+
+@Serializable
+data class MonthlyCollectionPointDto(
+    val month: String,
+    val collectedInr: String,
+)
+
+@Serializable
+data class PaymentMethodCollectionDto(
+    val paymentMethod: String,
+    val collectedInr: String,
+)
+
+@Serializable
+data class MonthlyFeeReportDto(
+    val currencyCode: String = "INR",
+    val summary: FeeReportSummaryDto = FeeReportSummaryDto(),
+    val monthlyCollections: List<MonthlyCollectionPointDto> = emptyList(),
+    val methodBreakdown: List<PaymentMethodCollectionDto> = emptyList(),
+    val csvContent: String = "",
 )
 
 @Serializable

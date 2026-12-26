@@ -86,10 +86,119 @@ data class MasterStudentSummary(
     val fullName: String,
     val email: String,
     val phone: String?,
+    val photoUrl: String? = null,
+    val trainingBatchId: String? = null,
+    val trainingBatchName: String? = null,
     val karateStyleName: String?,
     val currentBeltName: String?,
     val currentBeltColorHex: String?,
     val joinedAtIso: String,
+)
+
+data class TrainingBatch(
+    val id: String,
+    val name: String,
+    val code: String,
+    val scheduleSummary: String?,
+    val startTime: String?,
+    val endTime: String?,
+    val instructorName: String?,
+    val maxCapacity: Int?,
+    val isActive: Boolean,
+    val studentCount: Int = 0,
+    val sessionCount: Int = 0,
+)
+
+data class StudentFormDojoRef(
+    val id: String,
+    val name: String,
+    val code: String,
+    val branchIdentifier: String?,
+)
+
+data class StudentFormStyleRef(
+    val id: String,
+    val name: String,
+    val code: String,
+)
+
+data class StudentFormStaffRef(
+    val userId: String,
+    val fullName: String,
+)
+
+data class MasterStudentFormMetadata(
+    val dojo: StudentFormDojoRef?,
+    val batches: List<TrainingBatch>,
+    val karateStyles: List<StudentFormStyleRef>,
+    val beltRanks: List<MasterBeltCatalogItem>,
+    val masters: List<StudentFormStaffRef>,
+    val seniors: List<StudentFormStaffRef>,
+)
+
+data class StudentBiodataInput(
+    val fullName: String? = null,
+    val email: String? = null,
+    val phone: String? = null,
+    val membershipStatus: String? = null,
+    val reason: String? = null,
+    val dateOfBirth: String? = null,
+    val dateOfJoining: String? = null,
+    val gender: String? = null,
+    val bloodGroup: String? = null,
+    val photoUrl: String? = null,
+    val photoMediaId: String? = null,
+    val fatherName: String? = null,
+    val motherName: String? = null,
+    val primaryWhatsapp: String? = null,
+    val alternatePhone: String? = null,
+    val residentialAddress: String? = null,
+    val branchCode: String? = null,
+    val assignedMasterUserId: String? = null,
+    val assignedSeniorUserId: String? = null,
+    val karateStyleId: String? = null,
+    val currentBeltRankId: String? = null,
+    val danKyuGrade: String? = null,
+    val previousGradingDate: String? = null,
+    val nextGradingEligibleDate: String? = null,
+    val trainingBatchId: String? = null,
+    val registrationDate: String? = null,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
+)
+
+data class MasterStudentCreatedResult(
+    val membershipId: String,
+    val membershipNumber: String,
+    val temporaryPassword: String?,
+    val provisioningMode: String,
+)
+
+data class MasterStudentDocument(
+    val id: String,
+    val documentType: String,
+    val title: String,
+    val fileUrl: String,
+    val createdAtIso: String,
+)
+
+data class MasterStudentStatusHistoryItem(
+    val id: String,
+    val previousStatus: String?,
+    val newStatus: String,
+    val reason: String?,
+    val changedAtIso: String,
+)
+
+data class MasterStudentPaymentHistoryItem(
+    val id: String,
+    val receiptId: String?,
+    val receiptNumber: String?,
+    val amountPaidInr: String,
+    val paymentMethod: String,
+    val paymentDate: String,
+    val referenceNote: String?,
+    val remarks: String?,
 )
 
 data class MasterStudentDetail(
@@ -101,18 +210,56 @@ data class MasterStudentDetail(
     val email: String,
     val phone: String?,
     val dateOfBirth: String?,
+    val ageYears: Int? = null,
+    val dateOfJoining: String? = null,
+    val registrationDate: String? = null,
+    val gender: String? = null,
+    val bloodGroup: String? = null,
+    val photoUrl: String? = null,
+    val fatherName: String? = null,
+    val motherName: String? = null,
     val guardianName: String?,
+    val primaryWhatsapp: String? = null,
+    val alternatePhone: String? = null,
+    val residentialAddress: String? = null,
     val previousExperience: String?,
+    val dojoId: String? = null,
+    val dojoName: String? = null,
+    val dojoCode: String? = null,
+    val branchCode: String? = null,
+    val assignedMasterUserId: String? = null,
+    val assignedMasterName: String? = null,
+    val assignedSeniorUserId: String? = null,
+    val assignedSeniorName: String? = null,
+    val karateStyleId: String? = null,
     val karateStyleName: String?,
+    val currentBeltRankId: String? = null,
     val currentBeltName: String?,
+    val currentBeltColorHex: String? = null,
+    val danKyuGrade: String? = null,
+    val previousGradingDate: String? = null,
+    val nextGradingEligibleDate: String? = null,
+    val trainingBatchId: String? = null,
+    val trainingBatchName: String? = null,
+    val trainingBatchSchedule: String? = null,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
     val joinedAtIso: String,
     val totalAttendanceSessions: Int,
     val presentAttendanceCount: Int,
+    val exactPresentCount: Int = 0,
+    val lateCount: Int = 0,
+    val absentCount: Int = 0,
+    val excusedCount: Int = 0,
+    val eligibleAttendanceSessions: Int = 0,
     val attendancePercentage: Double,
+    val documents: List<MasterStudentDocument> = emptyList(),
+    val statusHistory: List<MasterStudentStatusHistoryItem> = emptyList(),
     val gradings: List<MasterStudentGradingEntry>,
     val achievements: List<MasterStudentAchievementEntry>,
     val certificates: List<MasterStudentCertificateEntry>,
     val fees: List<MasterStudentFeeEntry>,
+    val paymentHistory: List<MasterStudentPaymentHistoryItem> = emptyList(),
 )
 
 data class MasterStudentGradingEntry(
@@ -173,17 +320,26 @@ data class MasterAttendanceSession(
     val sessionTitle: String,
     val startTime: String?,
     val endTime: String?,
+    val trainingBatchId: String? = null,
+    val trainingBatchName: String? = null,
     val totalMarked: Int,
     val presentCount: Int,
+    val absentCount: Int = 0,
+    val leaveCount: Int = 0,
+    val lateCount: Int = 0,
 )
 
 data class AttendanceRosterEntry(
     val membershipId: String,
     val membershipNumber: String,
     val studentName: String,
+    val trainingBatchId: String? = null,
+    val trainingBatchName: String? = null,
     val status: String?,
     val notes: String?,
     val recordedAtIso: String?,
+    val updatedAtIso: String? = null,
+    val isPendingOfflineSync: Boolean = false,
 )
 
 data class MasterAttendanceSessionDetail(
@@ -192,7 +348,67 @@ data class MasterAttendanceSessionDetail(
     val sessionTitle: String,
     val startTime: String?,
     val endTime: String?,
+    val trainingBatchId: String? = null,
+    val trainingBatchName: String? = null,
     val roster: List<AttendanceRosterEntry>,
+    val queuedOfflineCount: Int = 0,
+)
+
+data class AttendanceSessionHistoryEntry(
+    val id: String,
+    val studentName: String,
+    val membershipNumber: String,
+    val previousStatus: String?,
+    val newStatus: String,
+    val changedByName: String,
+    val notes: String?,
+    val changedAtIso: String,
+)
+
+data class AttendanceBatchSummary(
+    val sessionId: String,
+    val sessionTitle: String,
+    val batchId: String?,
+    val batchName: String,
+    val presentCount: Int,
+    val absentCount: Int,
+    val lateCount: Int,
+    val leaveCount: Int,
+    val attendancePercentage: Double,
+)
+
+data class AttendanceDashboardData(
+    val date: String,
+    val totalStudents: Int,
+    val presentToday: Int,
+    val absentToday: Int,
+    val leaveToday: Int,
+    val lateToday: Int,
+    val eligibleRecordsToday: Int,
+    val attendancePercentage: Double,
+    val sessionsCount: Int,
+    val batchesSummary: List<AttendanceBatchSummary>,
+)
+
+data class AttendanceBucketMetrics(
+    val label: String,
+    val sublabel: String? = null,
+    val totalSessions: Int,
+    val presentCount: Int,
+    val lateCount: Int,
+    val absentCount: Int,
+    val excusedCount: Int,
+    val eligibleSessions: Int,
+    val attendancePercentage: Double,
+)
+
+data class MasterAttendanceReportData(
+    val period: String,
+    val overall: AttendanceBucketMetrics,
+    val periodBreakdown: List<AttendanceBucketMetrics>,
+    val batchBreakdown: List<AttendanceBucketMetrics>,
+    val studentBreakdown: List<AttendanceBucketMetrics>,
+    val csvContent: String,
 )
 
 data class QrCheckInOutcome(
@@ -265,16 +481,25 @@ data class MasterFeeType(
     val id: String,
     val name: String,
     val code: String,
+    val feeCategory: String = "OTHER",
+    val description: String? = null,
     val defaultAmountInr: String,
     val billingCycle: String,
+    val isActive: Boolean = true,
 )
 
 data class MasterFeeSummary(
     val currencyCode: String,
     val totalAssessedInr: String,
+    val totalExpectedInr: String = totalAssessedInr,
     val totalCollectedInr: String,
     val totalOutstandingInr: String,
     val pendingCount: Int,
+    val partialCount: Int = 0,
+    val partialCollectedInr: String = "0.00",
+    val waivedCount: Int = 0,
+    val waivedAmountInr: String = "0.00",
+    val monthlyCollectionInr: String = "0.00",
 )
 
 data class MasterFeeAssessment(
@@ -283,6 +508,7 @@ data class MasterFeeAssessment(
     val studentName: String,
     val membershipNumber: String,
     val feeTypeName: String,
+    val feeCategory: String = "OTHER",
     val billingPeriod: String,
     val amountDueInr: String,
     val amountReceivedInr: String,
@@ -290,6 +516,80 @@ data class MasterFeeAssessment(
     val status: String,
     val dueDate: String,
     val notes: String?,
+)
+
+data class MasterFeePaymentOutcome(
+    val assessmentId: String,
+    val status: String,
+    val amountDueInr: String,
+    val amountReceivedInr: String,
+    val outstandingBalanceInr: String,
+    val paymentId: String?,
+    val receiptId: String?,
+    val receiptNumber: String?,
+    val paymentMethod: String,
+    val paymentDate: String?,
+    val deltaPaidInr: String,
+)
+
+data class MasterFeePaymentItem(
+    val id: String,
+    val assessmentId: String,
+    val membershipId: String,
+    val studentName: String,
+    val membershipNumber: String,
+    val feeTypeName: String,
+    val billingPeriod: String,
+    val amountPaidInr: String,
+    val paymentMethod: String,
+    val paymentDate: String,
+    val referenceNote: String?,
+    val remarks: String?,
+    val isWaiver: Boolean,
+    val recordedByName: String,
+    val receiptId: String?,
+    val receiptNumber: String?,
+    val recordedAtIso: String,
+)
+
+data class FeeReceiptDetail(
+    val id: String,
+    val receiptNumber: String,
+    val currencyCode: String,
+    val amountPaidInr: String,
+    val balanceAfterInr: String,
+    val totalAmountInr: String,
+    val assessmentStatus: String,
+    val paymentMethod: String,
+    val paymentDate: String,
+    val billingPeriod: String,
+    val feeTypeName: String,
+    val studentName: String,
+    val membershipNumber: String,
+    val studentPhone: String?,
+    val dojoName: String,
+    val dojoCode: String,
+    val dojoAddress: String?,
+    val issuedByName: String,
+    val referenceNote: String?,
+    val remarks: String?,
+    val isWaiver: Boolean,
+    val issuedAtIso: String,
+)
+
+data class MonthlyFeeReportData(
+    val currencyCode: String,
+    val totalExpectedInr: String,
+    val totalCollectedInr: String,
+    val totalOutstandingInr: String,
+    val paymentCount: Int,
+    val paidCount: Int,
+    val pendingCount: Int,
+    val partialCount: Int,
+    val waivedCount: Int,
+    val monthlyCollections: List<Pair<String, String>>,
+    val methodBreakdown: List<Pair<String, String>>,
+    val csvContent: String,
 )
 
 data class MasterFeesOverview(

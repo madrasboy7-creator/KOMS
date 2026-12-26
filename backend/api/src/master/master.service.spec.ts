@@ -53,15 +53,26 @@ describe('MasterService', () => {
       notification: { create: jest.fn() },
       permission: { findMany: jest.fn() },
       seniorPermissionGrant: { updateMany: jest.fn(), upsert: jest.fn(), findMany: jest.fn() },
-      attendanceSession: { findFirst: jest.fn(), create: jest.fn() },
-      attendanceRecord: { findUnique: jest.fn(), create: jest.fn() },
-      feeAssessment: { findFirst: jest.fn(), update: jest.fn() },
+      attendanceSession: { findFirst: jest.fn(), create: jest.fn(), findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+      attendanceRecord: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      attendanceRecordHistory: { findMany: jest.fn().mockResolvedValue([]) },
+      trainingBatch: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn(), update: jest.fn() },
+      studentProfile: { upsert: jest.fn().mockResolvedValue({ id: 'sp-1' }), findUnique: jest.fn() },
+      studentDocument: { create: jest.fn(), findFirst: jest.fn(), delete: jest.fn() },
+      feeType: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+      feeAssessment: { findFirst: jest.fn(), update: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      feePayment: { create: jest.fn().mockResolvedValue({ id: 'pay-1', paymentDate: new Date('2026-12-26T00:00:00Z') }), findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+      feeReceipt: { create: jest.fn().mockResolvedValue({ id: 'rcpt-1', receiptNumber: 'RCPT-CHN01-20261226-PAY100' }), findFirst: jest.fn() },
+      feeRecordHistory: { findMany: jest.fn().mockResolvedValue([]) },
+      dojo: { findUnique: jest.fn().mockResolvedValue({ id: dojoAId, name: 'Chennai Honbu', code: 'CHN-01', branchIdentifier: 'HONBU' }) },
+      karateStyle: { findMany: jest.fn().mockResolvedValue([]) },
+      beltRank: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       judgeAssignment: { findFirst: jest.fn() },
       tournamentParticipant: { findFirst: jest.fn() },
       judgeScore: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
       tournamentResult: { findUnique: jest.fn() },
       membershipHistory: { create: jest.fn() },
-      profile: { update: jest.fn() },
+      profile: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
       event: { findFirst: jest.fn() },
       eventRegistration: { findMany: jest.fn() },
       announcement: { create: jest.fn() },
@@ -201,26 +212,35 @@ describe('MasterService', () => {
     mockTx.feeAssessment.findFirst.mockResolvedValue({
       id: 'fee-1',
       dojoId: dojoAId,
+      membershipId: 'mem-1',
+      billingPeriod: '2026-12',
       amountDueInr: '1500.00',
       amountReceivedInr: '500.00',
       outstandingBalanceInr: '1000.00',
       status: 'PARTIAL',
       notes: null,
+      feeType: { name: 'Monthly Tuition', code: 'TUITION' },
+      membership: { membershipNumber: 'KOMS-CHN-001', user: { fullName: 'Aarav' } },
     });
     mockTx.feeAssessment.update.mockResolvedValue({
       id: 'fee-1',
       status: 'PAID',
+      amountDueInr: '1500.00',
       amountReceivedInr: '1500.00',
       outstandingBalanceInr: '0.00',
     });
 
     const res = await service.recordManualFeePayment(masterSession, dojoAId, 'fee-1', {
       amountReceivedInr: '1000.00',
-      notes: 'Cash receipt #99',
+      paymentMethod: 'BANK_TRANSFER',
+      notes: 'NEFT #99',
     });
 
     expect(res.status).toBe('PAID');
     expect(res.outstandingBalanceInr).toBe('0.00');
+    expect(res.paymentMethod).toBe('BANK_TRANSFER');
+    expect(mockTx.feePayment.create).toHaveBeenCalledTimes(1);
+    expect(mockTx.feeReceipt.create).toHaveBeenCalledTimes(1);
   });
 
   it('blocks Master from submitting tournament judge score unless explicitly assigned as judge', async () => {
@@ -272,14 +292,19 @@ describe('MasterService', () => {
         status: 'TRANSFERRED',
         joinedAt: new Date('2026-01-01T00:00:00Z'),
         user: {
+          id: 'stu-user-1',
           fullName: 'Aarav',
           email: 'updated.student@koms.org',
           phone: '+919999988888',
-          dateOfBirth: null,
-          guardianName: null,
-          previousExperience: null,
+          avatarUrl: null,
         },
+        dojo: { id: dojoAId, name: 'Chennai Honbu', code: 'CHN-01', branchIdentifier: 'HONBU' },
+        application: null,
+        studentProfile: null,
         currentBeltRank: null,
+        documents: [],
+        history: [],
+        feePayments: [],
         attendanceRecords: [],
         gradingRecords: [],
         studentAchievements: [],
@@ -307,6 +332,98 @@ describe('MasterService', () => {
       where: { id: 'stu-user-1' },
       data: { phone: '+919999988888', email: 'updated.student@koms.org' },
     });
+  });
+
+  it('creates direct student with unique auto-generated ID, StudentProfile biodata, and audit log', async () => {
+    mockTx.profile.findUnique.mockResolvedValue(null);
+    mockTx.profile.create.mockResolvedValue({ id: 'new-student-uuid' });
+    mockTx.membership.findUnique.mockResolvedValue(null);
+    mockTx.membership.create.mockResolvedValue({
+      id: 'mem-new-1',
+      membershipNumber: 'KOMS-CHN01-ABC123',
+    });
+    mockTx.role.findUnique.mockResolvedValue({ id: 'role-student' });
+    mockTx.userRoleAssignment.findFirst
+      .mockResolvedValueOnce({ id: 'assign-m1' })
+      .mockResolvedValueOnce(null);
+
+    const created = await service.createStudent(masterSession, dojoAId, {
+      fullName: 'Kiran Rao',
+      email: 'kiran@koms.org',
+      primaryWhatsapp: '+919900112233',
+      gender: 'MALE',
+      bloodGroup: 'O+',
+      fatherName: 'Ramesh Rao',
+      dateOfBirth: '2008-05-12',
+    });
+
+    expect(created.membershipId).toBe('mem-new-1');
+    expect(created.membershipNumber).toMatch(/^KOMS-CHN-01-[A-F0-9]{6}$/);
+    expect(created.temporaryPassword).toBeTruthy();
+    expect(mockTx.studentProfile.upsert).toHaveBeenCalledTimes(1);
+    expect(mockTx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: 'STUDENT_CREATED' }),
+      }),
+    );
+  });
+
+  it('deduplicates offline attendance sync mutations by clientMutationId without creating duplicate records', async () => {
+    mockTx.attendanceSession.findFirst.mockResolvedValue({ id: 'ses-1', dojoId: dojoAId });
+    mockTx.attendanceRecord.findUnique
+      .mockResolvedValueOnce({ id: 'already-synced-rec' }) // clientMutationId hit!
+      .mockResolvedValueOnce(null) // clientMutationId miss
+      .mockResolvedValueOnce(null); // sessionId_membershipId miss
+    mockTx.membership.findFirst.mockResolvedValue({ id: 'mem-2' });
+    mockTx.attendanceRecord.create.mockResolvedValue({ id: 'new-rec' });
+    mockTx.membership.findMany.mockResolvedValue([]);
+
+    // Detail load mock
+    mockTx.attendanceSession.findFirst.mockResolvedValue({
+      id: 'ses-1',
+      sessionDate: new Date('2026-12-26T00:00:00Z'),
+      sessionTitle: 'Morning Kata',
+      startTime: '06:00',
+      endTime: '07:30',
+      trainingBatch: null,
+      records: [],
+    });
+
+    const res = await service.markAttendance(masterSession, dojoAId, 'ses-1', {
+      entries: [
+        { membershipId: 'mem-1', status: 'PRESENT', clientMutationId: 'mut-dup-1' },
+        { membershipId: 'mem-2', status: 'LATE', clientMutationId: 'mut-fresh-2' },
+      ],
+    });
+
+    expect(res.syncMeta).toEqual({
+      processedCount: 1,
+      deduplicatedCount: 1,
+      skippedStaleCount: 0,
+    });
+    expect(mockTx.attendanceRecord.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('excludes EXCUSED approved leave from denominator in Master attendance report and generates CSV', async () => {
+    mockTx.attendanceRecord.findMany.mockResolvedValue([
+      {
+        status: 'PRESENT',
+        notes: null,
+        session: { id: 's1', sessionDate: new Date('2026-12-10T00:00:00Z'), sessionTitle: 'Kata', trainingBatchId: null, trainingBatch: null },
+        membership: { id: 'm1', membershipNumber: 'KOMS-001', user: { fullName: 'Aarav' } },
+      },
+      {
+        status: 'EXCUSED',
+        notes: 'Medical leave',
+        session: { id: 's2', sessionDate: new Date('2026-12-11T00:00:00Z'), sessionTitle: 'Kata', trainingBatchId: null, trainingBatch: null },
+        membership: { id: 'm1', membershipNumber: 'KOMS-001', user: { fullName: 'Aarav' } },
+      },
+    ]);
+
+    const report = await service.getAttendanceReport(masterSession, dojoAId, { period: 'DAILY' });
+    expect(report.overall.eligibleSessions).toBe(1);
+    expect(report.overall.attendancePercentage).toBe(100);
+    expect(report.csvContent).toContain('KOMS-001');
   });
 
   it('lists dojo event registrations for Master event participant viewer', async () => {

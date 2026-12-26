@@ -31,6 +31,7 @@ object StorageModule {
             KomsDatabase.MIGRATION_2_3,
             KomsDatabase.MIGRATION_3_4,
             KomsDatabase.MIGRATION_4_5,
+            KomsDatabase.MIGRATION_5_6,
         )
         .build()
 
@@ -49,6 +50,10 @@ object StorageModule {
     @Provides
     fun provideMasterCacheDao(database: KomsDatabase): MasterCacheDao =
         database.masterCacheDao()
+
+    @Provides
+    fun providePendingAttendanceDao(database: KomsDatabase): PendingAttendanceDao =
+        database.pendingAttendanceDao()
 
     @Provides
     @Singleton

@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { AuthUserSession } from '../auth/auth.dto';
+import { calculateAgeYears, computeAttendanceStats } from '../common/student-management.helpers';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
 import { PaginatedResponse } from '../public/public.dto';
@@ -194,14 +195,9 @@ export class StudentService {
         }),
       ]);
 
-      const totalAttendanceSessions = allAttendance.length;
-      const presentEquivalent = allAttendance.filter(
-        (r) => r.status === 'PRESENT' || r.status === 'LATE',
-      ).length;
-      const attendancePercentage =
-        totalAttendanceSessions > 0
-          ? Number(((presentEquivalent / totalAttendanceSessions) * 100).toFixed(1))
-          : 0;
+      const attStats = computeAttendanceStats(allAttendance);
+      const totalAttendanceSessions = attStats.totalSessions;
+      const attendancePercentage = attStats.attendancePercentage;
 
       const pendingAssessments = feeAssessments.filter(
         (f) => f.status === 'PENDING' || f.status === 'PARTIAL',
@@ -289,6 +285,7 @@ export class StudentService {
               fullName: true,
               email: true,
               phone: true,
+              avatarUrl: true,
             },
           },
           dojo: {
@@ -301,6 +298,22 @@ export class StudentService {
               dateOfBirth: true,
               guardianName: true,
               previousExperience: true,
+              gender: true,
+              bloodGroup: true,
+              fatherName: true,
+              motherName: true,
+              whatsappNumber: true,
+              alternateNumber: true,
+              address: true,
+              profilePhotoUrl: true,
+            },
+          },
+          studentProfile: {
+            include: {
+              assignedMaster: { select: { fullName: true } },
+              assignedSenior: { select: { fullName: true } },
+              karateStyle: { select: { id: true, name: true } },
+              trainingBatch: { select: { id: true, name: true, scheduleSummary: true } },
             },
           },
           currentBeltRank: {
@@ -337,6 +350,10 @@ export class StudentService {
           }
         : null;
 
+      const sp = membership.studentProfile;
+      const app = membership.application;
+      const dob = sp?.dateOfBirth ?? app?.dateOfBirth ?? null;
+
       return {
         userId: membership.user.id,
         membershipId: membership.id,
@@ -345,11 +362,30 @@ export class StudentService {
         fullName: membership.user.fullName,
         email: membership.user.email,
         phone: membership.user.phone,
-        dateOfBirth: membership.application?.dateOfBirth
-          ? membership.application.dateOfBirth.toISOString().slice(0, 10)
+        dateOfBirth: dob ? dob.toISOString().slice(0, 10) : null,
+        ageYears: calculateAgeYears(dob),
+        dateOfJoining: membership.joinedAt.toISOString().slice(0, 10),
+        registrationDate: (sp?.registrationDate ?? membership.joinedAt).toISOString().slice(0, 10),
+        gender: sp?.gender ?? app?.gender ?? null,
+        bloodGroup: sp?.bloodGroup ?? app?.bloodGroup ?? null,
+        photoUrl: sp?.photoUrl ?? app?.profilePhotoUrl ?? membership.user.avatarUrl ?? null,
+        fatherName: sp?.fatherName ?? app?.fatherName ?? app?.guardianName ?? null,
+        motherName: sp?.motherName ?? app?.motherName ?? null,
+        primaryWhatsapp: sp?.primaryWhatsapp ?? app?.whatsappNumber ?? membership.user.phone ?? null,
+        alternatePhone: sp?.alternatePhone ?? app?.alternateNumber ?? null,
+        residentialAddress: sp?.residentialAddress ?? app?.address ?? null,
+        branchCode: sp?.branchCode ?? membership.dojo.branchIdentifier ?? membership.dojo.code,
+        assignedMasterName: sp?.assignedMaster?.fullName ?? null,
+        assignedSeniorName: sp?.assignedSenior?.fullName ?? null,
+        danKyuGrade: sp?.danKyuGrade ?? (belt ? `${belt.isDan ? 'Dan' : 'Kyu'} — ${belt.name}` : null),
+        previousGradingDate: sp?.previousGradingDate ? sp.previousGradingDate.toISOString().slice(0, 10) : null,
+        nextGradingEligibleDate: sp?.nextGradingEligibleDate
+          ? sp.nextGradingEligibleDate.toISOString().slice(0, 10)
           : null,
-        guardianName: membership.application?.guardianName ?? null,
-        previousExperience: membership.application?.previousExperience ?? null,
+        trainingBatchName: sp?.trainingBatch?.name ?? null,
+        trainingBatchSchedule: sp?.trainingBatch?.scheduleSummary ?? null,
+        guardianName: app?.guardianName ?? sp?.fatherName ?? null,
+        previousExperience: app?.previousExperience ?? null,
         organisationId: membership.dojo.organisation.id,
         organisationName: membership.dojo.organisation.name,
         dojoId: membership.dojo.id,
@@ -357,7 +393,7 @@ export class StudentService {
         dojoCode: membership.dojo.code,
         dojoLocation: location,
         joinedAt: membership.joinedAt.toISOString(),
-        karateStyleName: belt?.karateStyleName ?? null,
+        karateStyleName: sp?.karateStyle?.name ?? belt?.karateStyleName ?? null,
         currentBeltRank: belt,
       };
     });
@@ -376,11 +412,49 @@ export class StudentService {
         if (dto.email !== undefined) {
           updates.email = dto.email.toLowerCase();
         }
+        const updatedFields: string[] = [...Object.keys(updates)];
         if (Object.keys(updates).length > 0) {
           await tx.profile.update({
             where: { id: session.userId },
             data: updates,
           });
+        }
+        if (
+          dto.primaryWhatsapp !== undefined ||
+          dto.alternatePhone !== undefined ||
+          dto.residentialAddress !== undefined
+        ) {
+          const existingSp = await tx.studentProfile.findUnique({ where: { membershipId } });
+          if (existingSp) {
+            await tx.studentProfile.update({
+              where: { membershipId },
+              data: {
+                ...(dto.primaryWhatsapp !== undefined ? { primaryWhatsapp: dto.primaryWhatsapp } : {}),
+                ...(dto.alternatePhone !== undefined ? { alternatePhone: dto.alternatePhone } : {}),
+                ...(dto.residentialAddress !== undefined ? { residentialAddress: dto.residentialAddress } : {}),
+                updatedByUserId: session.userId,
+              },
+            });
+          } else {
+            await tx.studentProfile.create({
+              data: {
+                organisationId: orgId,
+                dojoId,
+                membershipId,
+                userId: session.userId,
+                primaryWhatsapp: dto.primaryWhatsapp ?? null,
+                alternatePhone: dto.alternatePhone ?? null,
+                residentialAddress: dto.residentialAddress ?? null,
+                createdByUserId: session.userId,
+                updatedByUserId: session.userId,
+              },
+            });
+          }
+          if (dto.primaryWhatsapp !== undefined) updatedFields.push('primaryWhatsapp');
+          if (dto.alternatePhone !== undefined) updatedFields.push('alternatePhone');
+          if (dto.residentialAddress !== undefined) updatedFields.push('residentialAddress');
+        }
+        if (updatedFields.length > 0) {
           await tx.auditLog.create({
             data: {
               organisationId: orgId,
@@ -392,7 +466,7 @@ export class StudentService {
               entityId: session.userId,
               metadata: {
                 membershipId,
-                updatedFields: Object.keys(updates),
+                updatedFields,
               },
             },
           });
@@ -986,12 +1060,57 @@ export class StudentService {
     query: StudentPaginationQueryDto,
   ): Promise<PaginatedResponse<StudentFeeReceiptDto>> {
     return this.withStudentContext(session, async (tx, membershipId, dojoId) => {
+      const receiptWhere: Prisma.FeeReceiptWhereInput = { dojoId, membershipId };
+      const skip = (query.page - 1) * query.limit;
+      const [receiptTotal, receiptRows] = await Promise.all([
+        tx.feeReceipt.count({ where: receiptWhere }),
+        tx.feeReceipt.findMany({
+          where: receiptWhere,
+          include: {
+            feeAssessment: {
+              select: { id: true, billingPeriod: true, amountReceivedInr: true, status: true, feeType: { select: { name: true } } },
+            },
+            issuedBy: { select: { fullName: true } },
+            feePayment: { select: { remarks: true } },
+          },
+          orderBy: { issuedAt: 'desc' },
+          skip,
+          take: query.limit,
+        }),
+      ]);
+
+      if (receiptTotal > 0) {
+        return {
+          items: receiptRows.map((r) => ({
+            receiptId: r.id,
+            receiptNumber: r.receiptNumber,
+            historyId: r.feePaymentId,
+            assessmentId: r.feeAssessmentId,
+            feeTypeName: r.feeAssessment.feeType.name,
+            billingPeriod: r.feeAssessment.billingPeriod,
+            currencyCode: 'INR' as const,
+            amountPaidInr: Number(r.amountPaidInr).toFixed(2),
+            cumulativePaidInr: Number(r.feeAssessment.amountReceivedInr).toFixed(2),
+            balanceAfterInr: Number(r.balanceAfterInr).toFixed(2),
+            paymentMethod: r.paymentMethod,
+            paymentDate: r.paymentDate.toISOString().slice(0, 10),
+            status: r.feeAssessment.status,
+            issuedByName: r.issuedBy.fullName,
+            notes: r.feePayment.remarks ?? null,
+            issuedAt: r.issuedAt.toISOString(),
+          })),
+          page: query.page,
+          limit: query.limit,
+          total: receiptTotal,
+          hasMore: skip + receiptRows.length < receiptTotal,
+        };
+      }
+
       const where: Prisma.FeeRecordHistoryWhereInput = {
         dojoId,
         feeAssessment: { membershipId },
         OR: [{ deltaReceivedInr: { gt: 0 } }, { newStatus: 'WAIVED' }],
       };
-      const skip = (query.page - 1) * query.limit;
       const [total, rows] = await Promise.all([
         tx.feeRecordHistory.count({ where }),
         tx.feeRecordHistory.findMany({
@@ -1031,6 +1150,42 @@ export class StudentService {
         limit: query.limit,
         total,
         hasMore: skip + rows.length < total,
+      };
+    });
+  }
+
+  async getFeeReceiptDetail(session: AuthUserSession, receiptId: string): Promise<StudentFeeReceiptDto> {
+    return this.withStudentContext(session, async (tx, membershipId, dojoId) => {
+      const r = await tx.feeReceipt.findFirst({
+        where: { id: receiptId, membershipId, dojoId },
+        include: {
+          feeAssessment: {
+            select: { billingPeriod: true, amountReceivedInr: true, status: true, feeType: { select: { name: true } } },
+          },
+          issuedBy: { select: { fullName: true } },
+          feePayment: { select: { remarks: true } },
+        },
+      });
+      if (!r) {
+        throw new NotFoundException('Receipt not found for your account');
+      }
+      return {
+        receiptId: r.id,
+        receiptNumber: r.receiptNumber,
+        historyId: r.feePaymentId,
+        assessmentId: r.feeAssessmentId,
+        feeTypeName: r.feeAssessment.feeType.name,
+        billingPeriod: r.feeAssessment.billingPeriod,
+        currencyCode: 'INR',
+        amountPaidInr: Number(r.amountPaidInr).toFixed(2),
+        cumulativePaidInr: Number(r.feeAssessment.amountReceivedInr).toFixed(2),
+        balanceAfterInr: Number(r.balanceAfterInr).toFixed(2),
+        paymentMethod: r.paymentMethod,
+        paymentDate: r.paymentDate.toISOString().slice(0, 10),
+        status: r.feeAssessment.status,
+        issuedByName: r.issuedBy.fullName,
+        notes: r.feePayment.remarks ?? null,
+        issuedAt: r.issuedAt.toISOString(),
       };
     });
   }
@@ -1374,73 +1529,38 @@ export class StudentService {
       session: { sessionDate: Date };
     }>,
   ): StudentAttendanceSummaryDto {
-    let presentCount = 0;
-    let absentCount = 0;
-    let lateCount = 0;
-    let excusedCount = 0;
-    const monthBuckets = new Map<
-      string,
-      { present: number; late: number; absent: number; excused: number; total: number }
-    >();
+    const overall = computeAttendanceStats(records);
 
+    const monthBuckets = new Map<string, Array<{ status: string }>>();
     for (const r of records) {
       const month = this.formatIstMonth(r.session.sessionDate);
-      const bucket = monthBuckets.get(month) ?? {
-        present: 0,
-        late: 0,
-        absent: 0,
-        excused: 0,
-        total: 0,
-      };
-      bucket.total += 1;
-
-      switch (r.status) {
-        case 'PRESENT':
-          presentCount += 1;
-          bucket.present += 1;
-          break;
-        case 'ABSENT':
-          absentCount += 1;
-          bucket.absent += 1;
-          break;
-        case 'LATE':
-          lateCount += 1;
-          bucket.late += 1;
-          break;
-        case 'EXCUSED':
-          excusedCount += 1;
-          bucket.excused += 1;
-          break;
-      }
-
-      monthBuckets.set(month, bucket);
+      const list = monthBuckets.get(month) ?? [];
+      list.push({ status: r.status });
+      monthBuckets.set(month, list);
     }
-
-    const totalSessions = records.length;
-    const attended = presentCount + lateCount;
-    const attendancePercentage =
-      totalSessions > 0 ? Number(((attended / totalSessions) * 100).toFixed(1)) : 0;
 
     const monthlyBreakdown: StudentMonthlyAttendanceDto[] = Array.from(monthBuckets.entries())
       .sort(([a], [b]) => b.localeCompare(a))
-      .map(([month, b]) => ({
-        month,
-        presentCount: b.present,
-        lateCount: b.late,
-        absentCount: b.absent,
-        excusedCount: b.excused,
-        totalCount: b.total,
-        attendancePercentage:
-          b.total > 0 ? Number((((b.present + b.late) / b.total) * 100).toFixed(1)) : 0,
-      }));
+      .map(([month, recs]) => {
+        const stats = computeAttendanceStats(recs);
+        return {
+          month,
+          presentCount: stats.presentCount,
+          lateCount: stats.lateCount,
+          absentCount: stats.absentCount,
+          excusedCount: stats.excusedCount,
+          totalCount: stats.totalSessions,
+          attendancePercentage: stats.attendancePercentage,
+        };
+      });
 
     return {
-      totalSessions,
-      presentCount,
-      absentCount,
-      lateCount,
-      excusedCount,
-      attendancePercentage,
+      totalSessions: overall.totalSessions,
+      presentCount: overall.presentCount,
+      absentCount: overall.absentCount,
+      lateCount: overall.lateCount,
+      excusedCount: overall.excusedCount,
+      attendancePercentage: overall.attendancePercentage,
       latestAttendanceDate: records[0] ? this.formatIstDate(records[0].session.sessionDate) : null,
       monthlyBreakdown,
     };

@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 data class UpdateStudentProfileRequestDto(
     val phone: String? = null,
     val email: String? = null,
+    val primaryWhatsapp: String? = null,
+    val alternatePhone: String? = null,
+    val residentialAddress: String? = null,
 )
 
 @Serializable
@@ -35,6 +38,25 @@ data class StudentProfileDto(
     val email: String,
     val phone: String? = null,
     val dateOfBirth: String? = null,
+    val ageYears: Int? = null,
+    val dateOfJoining: String? = null,
+    val registrationDate: String? = null,
+    val gender: String? = null,
+    val bloodGroup: String? = null,
+    val photoUrl: String? = null,
+    val fatherName: String? = null,
+    val motherName: String? = null,
+    val primaryWhatsapp: String? = null,
+    val alternatePhone: String? = null,
+    val residentialAddress: String? = null,
+    val branchCode: String? = null,
+    val assignedMasterName: String? = null,
+    val assignedSeniorName: String? = null,
+    val danKyuGrade: String? = null,
+    val previousGradingDate: String? = null,
+    val nextGradingEligibleDate: String? = null,
+    val trainingBatchName: String? = null,
+    val trainingBatchSchedule: String? = null,
     val guardianName: String? = null,
     val previousExperience: String? = null,
     val organisationId: String,
@@ -218,6 +240,43 @@ data class StudentFeesResponseDto(
     val limit: Int = 20,
     val total: Int = 0,
     val hasMore: Boolean = false,
+)
+
+@Serializable
+data class StudentFeeHistoryItemDto(
+    val id: String,
+    val assessmentId: String,
+    val feeTypeName: String,
+    val feeTypeCode: String,
+    val billingPeriod: String,
+    val previousStatus: String? = null,
+    val newStatus: String,
+    val previousAmountReceivedInr: String? = null,
+    val newAmountReceivedInr: String,
+    val deltaReceivedInr: String,
+    val recordedByName: String,
+    val reason: String? = null,
+    val recordedAt: String,
+)
+
+@Serializable
+data class StudentFeeReceiptDto(
+    val receiptId: String? = null,
+    val receiptNumber: String,
+    val historyId: String,
+    val assessmentId: String,
+    val feeTypeName: String,
+    val billingPeriod: String,
+    val currencyCode: String = "INR",
+    val amountPaidInr: String,
+    val cumulativePaidInr: String,
+    val balanceAfterInr: String? = null,
+    val paymentMethod: String? = null,
+    val paymentDate: String? = null,
+    val status: String,
+    val issuedByName: String,
+    val notes: String? = null,
+    val issuedAt: String,
 )
 
 @Serializable

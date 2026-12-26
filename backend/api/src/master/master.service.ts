@@ -10,11 +10,29 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { AuthUserSession } from '../auth/auth.dto';
+import {
+  applyIdempotentBulkAttendance,
+  buildDojoAttendanceDashboard,
+  buildDojoAttendanceReport,
+  buildFullStudentDetailPayload,
+  createOrUpdateStudentBiodata,
+  executeManualFeePaymentTransaction,
+} from '../common/dojo-operations.helpers';
+import {
+  computeAttendanceStats,
+  formatPaiseAsInr,
+  generateStudentNumber,
+  paiseFromDecimalLike,
+  provisionStudentAccountIfConfigured,
+  toCsv,
+} from '../common/student-management.helpers';
 import { PortalRole } from '../auth/portal-role.enum';
 import { PrismaService } from '../database/prisma.service';
 import {
+  AddStudentDocumentDto,
   AssignJudgeSlotDto,
   AssignSeniorDto,
+  AttendanceReportQueryDto,
   AwardAchievementDto,
   BulkMarkAttendanceDto,
   CreateAttendanceSessionDto,
@@ -22,10 +40,15 @@ import {
   CreateFeeTypeDto,
   CreateMasterAnnouncementDto,
   CreateMasterEventDto,
+  CreateMasterStudentDto,
   CreateMasterTournamentDto,
   CreateTournamentCategoryDto,
+  CreateTrainingBatchDto,
   IssueCertificateDto,
   MasterApplicationQueryDto,
+  MasterAttendanceQueryDto,
+  MasterFeeQueryDto,
+  MasterFeeReportQueryDto,
   MasterPaginationQueryDto,
   MasterReportQueryDto,
   MasterStudentQueryDto,
@@ -38,9 +61,12 @@ import {
   ReviewApplicationDto,
   SubmitJudgeScoreDto,
   UpdateDojoSettingsDto,
+  UpdateFeeTypeDto,
   UpdateMasterEventDto,
   UpdateMasterStudentDto,
   UpdateSeniorPermissionsDto,
+  UpdateStudentStatusDto,
+  UpdateTrainingBatchDto,
 } from './master.dto';
 
 interface QrTokenPayload {
@@ -383,7 +409,7 @@ export class MasterService {
           where: { dojoId_userId: { dojoId, userId: app.applicantUserId } },
         });
         if (!existingMembership) {
-          const generatedNo = `KOMS-${app.dojo.code}-${app.id.slice(0, 6).toUpperCase()}`;
+          const generatedNo = generateStudentNumber(app.dojo.code);
           const created = await tx.membership.create({
             data: {
               organisationId: orgId,
@@ -396,6 +422,28 @@ export class MasterService {
           });
           membershipId = created.id;
           membershipNumber = created.membershipNumber;
+
+          await createOrUpdateStudentBiodata(tx, {
+            organisationId: orgId,
+            dojoId,
+            membershipId: created.id,
+            userId: app.applicantUserId,
+            actorUserId: session.userId,
+            branchCode: app.dojo.code,
+            data: {
+              dateOfBirth: app.dateOfBirth ? app.dateOfBirth.toISOString().slice(0, 10) : null,
+              gender: app.gender ?? null,
+              bloodGroup: app.bloodGroup ?? null,
+              photoUrl: app.profilePhotoUrl ?? null,
+              fatherName: app.fatherName ?? app.guardianName ?? null,
+              motherName: app.motherName ?? null,
+              primaryWhatsapp: app.whatsappNumber ?? app.applicantPhone ?? null,
+              alternatePhone: app.alternateNumber ?? null,
+              residentialAddress: app.address ?? null,
+              assignedMasterUserId: session.userId,
+              registrationDate: new Date().toISOString().slice(0, 10),
+            },
+          });
 
           const studentRole = await tx.role.findUnique({ where: { code: 'STUDENT' } });
           if (studentRole) {
@@ -559,9 +607,199 @@ export class MasterService {
     });
   }
 
+  // --- TRAINING BATCHES & CLASSES ---
+
+  async listTrainingBatches(session: AuthUserSession, dojoId: string) {
+    return this.withMasterDojoContext(session, dojoId, async (tx) => {
+      const batches = await tx.trainingBatch.findMany({
+        where: { dojoId },
+        include: {
+          _count: { select: { studentProfiles: true, attendanceSessions: true } },
+        },
+        orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
+      });
+      return batches.map((b) => ({
+        id: b.id,
+        name: b.name,
+        code: b.code,
+        scheduleSummary: b.scheduleSummary,
+        startTime: b.startTime,
+        endTime: b.endTime,
+        instructorName: b.instructorName,
+        maxCapacity: b.maxCapacity,
+        isActive: b.isActive,
+        studentCount: b._count.studentProfiles,
+        sessionCount: b._count.attendanceSessions,
+      }));
+    });
+  }
+
+  async createTrainingBatch(
+    session: AuthUserSession,
+    dojoId: string,
+    dto: CreateTrainingBatchDto,
+  ) {
+    return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
+      try {
+        const created = await tx.trainingBatch.create({
+          data: {
+            organisationId: orgId,
+            dojoId,
+            name: dto.name,
+            code: dto.code,
+            scheduleSummary: dto.scheduleSummary ?? null,
+            startTime: dto.startTime ?? null,
+            endTime: dto.endTime ?? null,
+            instructorName: dto.instructorName ?? null,
+            maxCapacity: dto.maxCapacity ?? null,
+            createdByUserId: session.userId,
+            updatedByUserId: session.userId,
+          },
+        });
+        await this.recordAudit(tx, session, orgId, dojoId, 'TRAINING_BATCH_CREATED', 'training_batches', created.id, {
+          name: created.name,
+          code: created.code,
+        });
+        return {
+          id: created.id,
+          name: created.name,
+          code: created.code,
+          scheduleSummary: created.scheduleSummary,
+          startTime: created.startTime,
+          endTime: created.endTime,
+          instructorName: created.instructorName,
+          maxCapacity: created.maxCapacity,
+          isActive: created.isActive,
+          studentCount: 0,
+          sessionCount: 0,
+        };
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          throw new ConflictException(`Batch code ${dto.code} already exists in this dojo`);
+        }
+        throw err;
+      }
+    });
+  }
+
+  async updateTrainingBatch(
+    session: AuthUserSession,
+    dojoId: string,
+    batchId: string,
+    dto: UpdateTrainingBatchDto,
+  ) {
+    return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
+      const existing = await tx.trainingBatch.findFirst({ where: { id: batchId, dojoId } });
+      if (!existing) throw new NotFoundException('Training batch not found in this dojo');
+      const updated = await tx.trainingBatch.update({
+        where: { id: batchId },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name } : {}),
+          ...(dto.scheduleSummary !== undefined ? { scheduleSummary: dto.scheduleSummary } : {}),
+          ...(dto.startTime !== undefined ? { startTime: dto.startTime } : {}),
+          ...(dto.endTime !== undefined ? { endTime: dto.endTime } : {}),
+          ...(dto.instructorName !== undefined ? { instructorName: dto.instructorName } : {}),
+          ...(dto.maxCapacity !== undefined ? { maxCapacity: dto.maxCapacity } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+          updatedByUserId: session.userId,
+        },
+        include: {
+          _count: { select: { studentProfiles: true, attendanceSessions: true } },
+        },
+      });
+      await this.recordAudit(tx, session, orgId, dojoId, 'TRAINING_BATCH_UPDATED', 'training_batches', updated.id, {
+        isActive: updated.isActive,
+        name: updated.name,
+      });
+      return {
+        id: updated.id,
+        name: updated.name,
+        code: updated.code,
+        scheduleSummary: updated.scheduleSummary,
+        startTime: updated.startTime,
+        endTime: updated.endTime,
+        instructorName: updated.instructorName,
+        maxCapacity: updated.maxCapacity,
+        isActive: updated.isActive,
+        studentCount: updated._count.studentProfiles,
+        sessionCount: updated._count.attendanceSessions,
+      };
+    });
+  }
+
   // --- STUDENTS ---
 
+  async getStudentFormMetadata(session: AuthUserSession, dojoId: string) {
+    return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
+      const [dojo, batches, styles, beltRanks, staffAssignments] = await Promise.all([
+        tx.dojo.findUnique({
+          where: { id: dojoId },
+          select: { id: true, name: true, code: true, branchIdentifier: true },
+        }),
+        tx.trainingBatch.findMany({
+          where: { dojoId, isActive: true },
+          orderBy: { name: 'asc' },
+        }),
+        tx.karateStyle.findMany({
+          where: { organisationId: orgId, isActive: true },
+          orderBy: { name: 'asc' },
+          select: { id: true, name: true, code: true },
+        }),
+        tx.beltRank.findMany({
+          where: { organisationId: orgId },
+          include: { karateStyle: { select: { name: true } } },
+          orderBy: [{ karateStyle: { name: 'asc' } }, { rankOrder: 'asc' }],
+        }),
+        tx.userRoleAssignment.findMany({
+          where: {
+            organisationId: orgId,
+            dojoId,
+            isActive: true,
+            revokedAt: null,
+            role: { code: { in: ['MASTER', 'SENIOR'] } },
+          },
+          include: {
+            user: { select: { id: true, fullName: true } },
+            role: { select: { code: true } },
+          },
+        }),
+      ]);
+
+      return {
+        dojo,
+        batches: batches.map((b) => ({
+          id: b.id,
+          name: b.name,
+          code: b.code,
+          scheduleSummary: b.scheduleSummary,
+          startTime: b.startTime,
+          endTime: b.endTime,
+        })),
+        karateStyles: styles,
+        beltRanks: beltRanks.map((b) => ({
+          id: b.id,
+          name: b.name,
+          rankOrder: b.rankOrder,
+          colorHex: b.colorHex,
+          isDan: b.isDan,
+          karateStyleId: b.karateStyleId,
+          karateStyleName: b.karateStyle.name,
+        })),
+        masters: staffAssignments
+          .filter((a) => a.role.code === 'MASTER')
+          .map((a) => ({ userId: a.user.id, fullName: a.user.fullName })),
+        seniors: staffAssignments
+          .filter((a) => a.role.code === 'SENIOR')
+          .map((a) => ({ userId: a.user.id, fullName: a.user.fullName })),
+      };
+    });
+  }
+
   async listStudents(session: AuthUserSession, dojoId: string, query: MasterStudentQueryDto) {
+    const targetDojoId = query.dojoId ?? dojoId;
+    if (targetDojoId !== dojoId) {
+      throw new ForbiddenException('Cross-dojo student query is not permitted');
+    }
     return this.withMasterDojoContext(session, dojoId, async (tx) => {
       const where: Prisma.MembershipWhereInput = { dojoId };
       if (query.status) {
@@ -570,11 +808,15 @@ export class MasterService {
       if (query.beltRankId) {
         where.currentBeltRankId = query.beltRankId;
       }
+      if (query.batchId) {
+        where.studentProfile = { trainingBatchId: query.batchId };
+      }
       if (query.q) {
         where.OR = [
           { membershipNumber: { contains: query.q, mode: 'insensitive' } },
           { user: { fullName: { contains: query.q, mode: 'insensitive' } } },
           { user: { email: { contains: query.q, mode: 'insensitive' } } },
+          { user: { phone: { contains: query.q, mode: 'insensitive' } } },
         ];
       }
 
@@ -584,9 +826,16 @@ export class MasterService {
         tx.membership.findMany({
           where,
           include: {
-            user: { select: { id: true, fullName: true, email: true, phone: true } },
+            user: { select: { id: true, fullName: true, email: true, phone: true, avatarUrl: true } },
             currentBeltRank: {
               include: { karateStyle: { select: { name: true } } },
+            },
+            studentProfile: {
+              select: {
+                photoUrl: true,
+                trainingBatchId: true,
+                trainingBatch: { select: { name: true } },
+              },
             },
           },
           orderBy: { joinedAt: 'desc' },
@@ -604,6 +853,9 @@ export class MasterService {
           fullName: m.user.fullName,
           email: m.user.email,
           phone: m.user.phone,
+          photoUrl: m.studentProfile?.photoUrl ?? m.user.avatarUrl ?? null,
+          trainingBatchId: m.studentProfile?.trainingBatchId ?? null,
+          trainingBatchName: m.studentProfile?.trainingBatch?.name ?? null,
           karateStyleName: m.currentBeltRank?.karateStyle.name ?? null,
           currentBeltName: m.currentBeltRank?.name ?? null,
           currentBeltColorHex: m.currentBeltRank?.colorHex ?? null,
@@ -617,19 +869,214 @@ export class MasterService {
     });
   }
 
+  async createStudent(session: AuthUserSession, dojoId: string, dto: CreateMasterStudentDto) {
+    let createdProvision: {
+      userId: string;
+      tempPassword: string;
+      passwordHash: string;
+      mode: 'SUPABASE_ADMIN' | 'LOCAL_PROVISIONED';
+    } | null = null;
+
+    const existingGlobalProfile = await this.prismaService.withIdentityContext(
+      {
+        userId: session.userId,
+        portalRole: PortalRole.MASTER,
+        organisationId: session.organisationId,
+        dojoId,
+      },
+      async (tx) => tx.profile.findUnique({ where: { email: dto.email }, select: { id: true } }),
+    );
+
+    if (!existingGlobalProfile) {
+      createdProvision = await provisionStudentAccountIfConfigured({
+        email: dto.email,
+        phone: dto.primaryWhatsapp,
+        fullName: dto.fullName,
+      });
+    }
+
+    return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
+      const dojo = await tx.dojo.findUnique({
+        where: { id: dojoId },
+        select: { id: true, code: true, branchIdentifier: true },
+      });
+      if (!dojo) throw new NotFoundException('Dojo not found');
+
+      let targetUserId = existingGlobalProfile?.id;
+      if (!targetUserId && createdProvision) {
+        const createdProfile = await tx.profile.create({
+          data: {
+            id: createdProvision.userId,
+            fullName: dto.fullName,
+            email: dto.email,
+            phone: dto.primaryWhatsapp,
+            avatarUrl: dto.photoUrl ?? null,
+            passwordHash: createdProvision.passwordHash,
+            mustChangePassword: true,
+            isActive: true,
+          },
+        });
+        targetUserId = createdProfile.id;
+      }
+
+      const duplicate = await tx.membership.findUnique({
+        where: { dojoId_userId: { dojoId, userId: targetUserId! } },
+        select: { id: true, membershipNumber: true },
+      });
+      if (duplicate) {
+        throw new ConflictException(`Student is already enrolled in this dojo (${duplicate.membershipNumber})`);
+      }
+
+      if (dto.currentBeltRankId) {
+        const rank = await tx.beltRank.findFirst({
+          where: { id: dto.currentBeltRankId, organisationId: orgId },
+          select: { id: true },
+        });
+        if (!rank) throw new NotFoundException('Selected belt rank not found');
+      }
+
+      const membershipNumber = generateStudentNumber(dojo.code);
+      const joinedAt = dto.dateOfJoining
+        ? new Date(`${dto.dateOfJoining.slice(0, 10)}T00:00:00.000Z`)
+        : new Date();
+
+      const createdMembership = await tx.membership.create({
+        data: {
+          organisationId: orgId,
+          dojoId,
+          userId: targetUserId!,
+          membershipNumber,
+          status: 'ACTIVE',
+          currentBeltRankId: dto.currentBeltRankId ?? null,
+          joinedAt,
+        },
+      });
+
+      const studentRole = await tx.role.findUnique({ where: { code: 'STUDENT' } });
+      if (studentRole) {
+        const activeRole = await tx.userRoleAssignment.findFirst({
+          where: {
+            userId: targetUserId!,
+            organisationId: orgId,
+            dojoId,
+            roleId: studentRole.id,
+            isActive: true,
+            revokedAt: null,
+          },
+        });
+        if (!activeRole) {
+          await tx.userRoleAssignment.create({
+            data: {
+              userId: targetUserId!,
+              roleId: studentRole.id,
+              organisationId: orgId,
+              dojoId,
+              assignedByUserId: session.userId,
+              isActive: true,
+            },
+          });
+        }
+      }
+
+      await createOrUpdateStudentBiodata(tx, {
+        organisationId: orgId,
+        dojoId,
+        membershipId: createdMembership.id,
+        userId: targetUserId!,
+        actorUserId: session.userId,
+        branchCode: dto.branchCode ?? dojo.branchIdentifier ?? dojo.code,
+        data: {
+          dateOfBirth: dto.dateOfBirth,
+          gender: dto.gender,
+          bloodGroup: dto.bloodGroup,
+          photoUrl: dto.photoUrl,
+          photoMediaId: dto.photoMediaId,
+          fatherName: dto.fatherName,
+          motherName: dto.motherName,
+          primaryWhatsapp: dto.primaryWhatsapp,
+          alternatePhone: dto.alternatePhone,
+          residentialAddress: dto.residentialAddress,
+          branchCode: dto.branchCode ?? dojo.branchIdentifier ?? dojo.code,
+          assignedMasterUserId: dto.assignedMasterUserId ?? session.userId,
+          assignedSeniorUserId: dto.assignedSeniorUserId,
+          karateStyleId: dto.karateStyleId,
+          danKyuGrade: dto.danKyuGrade,
+          previousGradingDate: dto.previousGradingDate,
+          nextGradingEligibleDate: dto.nextGradingEligibleDate,
+          trainingBatchId: dto.trainingBatchId,
+          registrationDate: dto.registrationDate ?? joinedAt.toISOString().slice(0, 10),
+          emergencyContact: dto.emergencyContact,
+          medicalNotes: dto.medicalNotes,
+        },
+      });
+
+      if (dto.photoUrl) {
+        await tx.studentDocument.create({
+          data: {
+            organisationId: orgId,
+            dojoId,
+            membershipId: createdMembership.id,
+            documentType: 'PHOTO',
+            title: 'Passport Photograph',
+            mediaObjectId: dto.photoMediaId ?? null,
+            fileUrl: dto.photoUrl,
+            uploadedByUserId: session.userId,
+          },
+        });
+      }
+
+      await this.recordAudit(tx, session, orgId, dojoId, 'STUDENT_CREATED', 'memberships', createdMembership.id, {
+        membershipNumber,
+        provisioningMode: createdProvision?.mode ?? 'EXISTING_PROFILE',
+      });
+
+      return {
+        membershipId: createdMembership.id,
+        membershipNumber,
+        temporaryPassword: createdProvision?.tempPassword ?? null,
+        provisioningMode: createdProvision?.mode ?? 'EXISTING_PROFILE',
+      };
+    });
+  }
+
   async getStudentDetail(session: AuthUserSession, dojoId: string, membershipId: string) {
     return this.withMasterDojoContext(session, dojoId, async (tx) => {
       const m = await tx.membership.findFirst({
         where: { id: membershipId, dojoId },
         include: {
-          user: { select: { id: true, fullName: true, email: true, phone: true } },
-          application: { select: { dateOfBirth: true, guardianName: true, previousExperience: true } },
+          user: { select: { id: true, fullName: true, email: true, phone: true, avatarUrl: true } },
+          dojo: { select: { id: true, name: true, code: true, branchIdentifier: true } },
+          application: {
+            select: {
+              dateOfBirth: true,
+              guardianName: true,
+              previousExperience: true,
+              gender: true,
+              bloodGroup: true,
+              fatherName: true,
+              motherName: true,
+              whatsappNumber: true,
+              alternateNumber: true,
+              address: true,
+              profilePhotoUrl: true,
+            },
+          },
+          studentProfile: {
+            include: {
+              assignedMaster: { select: { fullName: true } },
+              assignedSenior: { select: { fullName: true } },
+              karateStyle: { select: { id: true, name: true } },
+              trainingBatch: { select: { id: true, name: true, code: true, scheduleSummary: true } },
+            },
+          },
           currentBeltRank: { include: { karateStyle: { select: { id: true, name: true } } } },
           attendanceRecords: { select: { status: true } },
+          documents: { orderBy: { createdAt: 'desc' } },
+          history: { orderBy: { changedAt: 'desc' }, take: 20 },
           gradingRecords: {
             include: { fromBeltRank: { select: { name: true } }, toBeltRank: { select: { name: true } } },
             orderBy: { gradingDate: 'desc' },
-            take: 10,
+            take: 15,
           },
           studentAchievements: {
             include: { achievement: { select: { title: true, category: true } } },
@@ -640,70 +1087,18 @@ export class MasterService {
             include: { feeType: { select: { name: true } } },
             orderBy: { dueDate: 'desc' },
           },
+          feePayments: {
+            include: { receipt: { select: { id: true, receiptNumber: true } } },
+            orderBy: { recordedAt: 'desc' },
+            take: 25,
+          },
         },
       });
       if (!m) {
         throw new NotFoundException('Student membership not found in this dojo');
       }
 
-      const presentCount = m.attendanceRecords.filter(
-        (a) => a.status === 'PRESENT' || a.status === 'LATE',
-      ).length;
-      const attendancePercentage =
-        m.attendanceRecords.length > 0
-          ? Number(((presentCount / m.attendanceRecords.length) * 100).toFixed(1))
-          : 0;
-
-      return {
-        membershipId: m.id,
-        userId: m.userId,
-        membershipNumber: m.membershipNumber,
-        status: m.status,
-        fullName: m.user.fullName,
-        email: m.user.email,
-        phone: m.user.phone,
-        dateOfBirth: m.application?.dateOfBirth ? m.application.dateOfBirth.toISOString().slice(0, 10) : null,
-        guardianName: m.application?.guardianName ?? null,
-        previousExperience: m.application?.previousExperience ?? null,
-        karateStyleName: m.currentBeltRank?.karateStyle.name ?? null,
-        currentBeltName: m.currentBeltRank?.name ?? null,
-        joinedAt: m.joinedAt.toISOString(),
-        attendanceSummary: {
-          totalSessions: m.attendanceRecords.length,
-          presentCount,
-          attendancePercentage,
-        },
-        gradings: m.gradingRecords.map((g) => ({
-          id: g.id,
-          gradingDate: g.gradingDate.toISOString().slice(0, 10),
-          fromBeltName: g.fromBeltRank?.name ?? null,
-          toBeltName: g.toBeltRank.name,
-          passed: g.passed,
-          remarks: g.remarks,
-        })),
-        achievements: m.studentAchievements.map((sa) => ({
-          id: sa.id,
-          title: sa.achievement.title,
-          category: sa.achievement.category,
-          awardedAt: sa.awardedAt.toISOString(),
-        })),
-        certificates: m.certificates.map((c) => ({
-          id: c.id,
-          certificateNumber: c.certificateNumber,
-          title: c.title,
-          issuedDate: c.issuedDate.toISOString().slice(0, 10),
-        })),
-        fees: m.feeAssessments.map((f) => ({
-          id: f.id,
-          feeTypeName: f.feeType.name,
-          billingPeriod: f.billingPeriod,
-          amountDueInr: Number(f.amountDueInr).toFixed(2),
-          amountReceivedInr: Number(f.amountReceivedInr).toFixed(2),
-          outstandingBalanceInr: Number(f.outstandingBalanceInr).toFixed(2),
-          status: f.status,
-          dueDate: f.dueDate.toISOString().slice(0, 10),
-        })),
-      };
+      return buildFullStudentDetailPayload(m);
     });
   }
 
@@ -719,17 +1114,13 @@ export class MasterService {
         throw new NotFoundException('Student membership not found in this dojo');
       }
 
+      const membershipUpdates: Prisma.MembershipUpdateInput = {};
       if (dto.membershipStatus && dto.membershipStatus !== m.status) {
-        await tx.membership.update({
-          where: { id: m.id },
-          data: {
-            status: dto.membershipStatus,
-            endedAt:
-              dto.membershipStatus === 'INACTIVE' || dto.membershipStatus === 'TRANSFERRED'
-                ? new Date()
-                : null,
-          },
-        });
+        membershipUpdates.status = dto.membershipStatus;
+        membershipUpdates.endedAt =
+          dto.membershipStatus === 'INACTIVE' || dto.membershipStatus === 'TRANSFERRED'
+            ? new Date()
+            : null;
         await tx.membershipHistory.create({
           data: {
             organisationId: orgId,
@@ -742,14 +1133,67 @@ export class MasterService {
           },
         });
       }
+      if (dto.currentBeltRankId !== undefined) {
+        membershipUpdates.currentBeltRank = dto.currentBeltRankId
+          ? { connect: { id: dto.currentBeltRankId } }
+          : { disconnect: true };
+      }
+      if (dto.dateOfJoining !== undefined && dto.dateOfJoining) {
+        membershipUpdates.joinedAt = new Date(`${dto.dateOfJoining.slice(0, 10)}T00:00:00.000Z`);
+      }
 
-      if (dto.phone !== undefined || dto.email !== undefined) {
+      if (Object.keys(membershipUpdates).length > 0) {
+        await tx.membership.update({ where: { id: m.id }, data: membershipUpdates });
+      }
+
+      if (
+        dto.fullName !== undefined ||
+        dto.phone !== undefined ||
+        dto.email !== undefined ||
+        dto.photoUrl !== undefined
+      ) {
         await tx.profile.update({
           where: { id: m.userId },
           data: {
+            ...(dto.fullName !== undefined ? { fullName: dto.fullName } : {}),
             ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
             ...(dto.email !== undefined ? { email: dto.email } : {}),
+            ...(dto.photoUrl !== undefined ? { avatarUrl: dto.photoUrl } : {}),
           },
+        });
+      }
+
+      const hasBiodataUpdates =
+        dto.dateOfBirth !== undefined ||
+        dto.gender !== undefined ||
+        dto.bloodGroup !== undefined ||
+        dto.photoUrl !== undefined ||
+        dto.photoMediaId !== undefined ||
+        dto.fatherName !== undefined ||
+        dto.motherName !== undefined ||
+        dto.primaryWhatsapp !== undefined ||
+        dto.alternatePhone !== undefined ||
+        dto.residentialAddress !== undefined ||
+        dto.branchCode !== undefined ||
+        dto.assignedMasterUserId !== undefined ||
+        dto.assignedSeniorUserId !== undefined ||
+        dto.karateStyleId !== undefined ||
+        dto.danKyuGrade !== undefined ||
+        dto.previousGradingDate !== undefined ||
+        dto.nextGradingEligibleDate !== undefined ||
+        dto.trainingBatchId !== undefined ||
+        dto.registrationDate !== undefined ||
+        dto.emergencyContact !== undefined ||
+        dto.medicalNotes !== undefined;
+
+      if (hasBiodataUpdates) {
+        await createOrUpdateStudentBiodata(tx, {
+          organisationId: orgId,
+          dojoId,
+          membershipId: m.id,
+          userId: m.userId,
+          actorUserId: session.userId,
+          data: dto,
         });
       }
 
@@ -758,10 +1202,92 @@ export class MasterService {
         newStatus: dto.membershipStatus ?? m.status,
         phoneUpdated: dto.phone !== undefined,
         emailUpdated: dto.email !== undefined,
+        biodataUpdated: hasBiodataUpdates,
         reason: dto.reason ?? null,
       });
 
       return this.getStudentDetail(session, dojoId, membershipId);
+    });
+  }
+
+  async updateStudentStatus(
+    session: AuthUserSession,
+    dojoId: string,
+    membershipId: string,
+    dto: UpdateStudentStatusDto,
+  ) {
+    return this.updateStudentMembership(session, dojoId, membershipId, {
+      membershipStatus: dto.status,
+      reason: dto.reason,
+    });
+  }
+
+  async addStudentDocument(
+    session: AuthUserSession,
+    dojoId: string,
+    membershipId: string,
+    dto: AddStudentDocumentDto,
+  ) {
+    return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
+      const m = await tx.membership.findFirst({ where: { id: membershipId, dojoId } });
+      if (!m) throw new NotFoundException('Student membership not found in this dojo');
+
+      const doc = await tx.studentDocument.create({
+        data: {
+          organisationId: orgId,
+          dojoId,
+          membershipId: m.id,
+          documentType: dto.documentType,
+          title: dto.title,
+          mediaObjectId: dto.mediaObjectId ?? null,
+          fileUrl: dto.fileUrl,
+          uploadedByUserId: session.userId,
+        },
+      });
+
+      if (dto.documentType === 'PHOTO') {
+        await createOrUpdateStudentBiodata(tx, {
+          organisationId: orgId,
+          dojoId,
+          membershipId: m.id,
+          userId: m.userId,
+          actorUserId: session.userId,
+          data: { photoUrl: dto.fileUrl, photoMediaId: dto.mediaObjectId ?? null },
+        });
+        await tx.profile.update({ where: { id: m.userId }, data: { avatarUrl: dto.fileUrl } });
+      }
+
+      await this.recordAudit(tx, session, orgId, dojoId, 'STUDENT_DOCUMENT_ADDED', 'student_documents', doc.id, {
+        membershipId: m.id,
+        documentType: dto.documentType,
+      });
+
+      return {
+        id: doc.id,
+        documentType: doc.documentType,
+        title: doc.title,
+        fileUrl: doc.fileUrl,
+        createdAt: doc.createdAt.toISOString(),
+      };
+    });
+  }
+
+  async deleteStudentDocument(
+    session: AuthUserSession,
+    dojoId: string,
+    membershipId: string,
+    documentId: string,
+  ) {
+    return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
+      const doc = await tx.studentDocument.findFirst({
+        where: { id: documentId, membershipId, dojoId },
+      });
+      if (!doc) throw new NotFoundException('Student document not found in this dojo');
+      await tx.studentDocument.delete({ where: { id: documentId } });
+      await this.recordAudit(tx, session, orgId, dojoId, 'STUDENT_DOCUMENT_DELETED', 'student_documents', documentId, {
+        membershipId,
+      });
+      return { deleted: true, documentId };
     });
   }
 
@@ -992,14 +1518,51 @@ export class MasterService {
 
   // --- ATTENDANCE & QR CHECK-IN ---
 
-  async listAttendanceSessions(session: AuthUserSession, dojoId: string, query: MasterPaginationQueryDto) {
+  async getAttendanceDashboard(
+    session: AuthUserSession,
+    dojoId: string,
+    date?: string,
+    batchId?: string,
+  ) {
+    return this.withMasterDojoContext(session, dojoId, async (tx) =>
+      buildDojoAttendanceDashboard(tx, dojoId, date, batchId),
+    );
+  }
+
+  async getAttendanceReport(
+    session: AuthUserSession,
+    dojoId: string,
+    query: AttendanceReportQueryDto,
+  ) {
+    return this.withMasterDojoContext(session, dojoId, async (tx) =>
+      buildDojoAttendanceReport(tx, dojoId, query),
+    );
+  }
+
+  async listAttendanceSessions(session: AuthUserSession, dojoId: string, query: MasterAttendanceQueryDto) {
     return this.withMasterDojoContext(session, dojoId, async (tx) => {
+      const where: Prisma.AttendanceSessionWhereInput = { dojoId };
+      if (query.batchId) {
+        where.trainingBatchId = query.batchId;
+      }
+      if (query.date) {
+        where.sessionDate = new Date(`${query.date.slice(0, 10)}T00:00:00.000Z`);
+      } else if (query.from || query.to) {
+        where.sessionDate = {
+          ...(query.from ? { gte: new Date(`${query.from.slice(0, 10)}T00:00:00.000Z`) } : {}),
+          ...(query.to ? { lte: new Date(`${query.to.slice(0, 10)}T00:00:00.000Z`) } : {}),
+        };
+      }
+
       const skip = (query.page - 1) * query.limit;
       const [total, rows] = await Promise.all([
-        tx.attendanceSession.count({ where: { dojoId } }),
+        tx.attendanceSession.count({ where }),
         tx.attendanceSession.findMany({
-          where: { dojoId },
-          include: { records: { select: { status: true } } },
+          where,
+          include: {
+            trainingBatch: { select: { id: true, name: true, code: true } },
+            records: { select: { status: true } },
+          },
           orderBy: [{ sessionDate: 'desc' }, { createdAt: 'desc' }],
           skip,
           take: query.limit,
@@ -1013,8 +1576,13 @@ export class MasterService {
           sessionTitle: s.sessionTitle,
           startTime: s.startTime,
           endTime: s.endTime,
+          trainingBatchId: s.trainingBatch?.id ?? null,
+          trainingBatchName: s.trainingBatch?.name ?? null,
           totalMarked: s.records.length,
           presentCount: s.records.filter((r) => r.status === 'PRESENT' || r.status === 'LATE').length,
+          absentCount: s.records.filter((r) => r.status === 'ABSENT').length,
+          leaveCount: s.records.filter((r) => r.status === 'EXCUSED').length,
+          lateCount: s.records.filter((r) => r.status === 'LATE').length,
         })),
         page: query.page,
         limit: query.limit,
@@ -1030,21 +1598,42 @@ export class MasterService {
     dto: CreateAttendanceSessionDto,
   ) {
     return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
+      const sessionDate = new Date(`${dto.sessionDate.slice(0, 10)}T00:00:00.000Z`);
+      if (dto.trainingBatchId) {
+        const batch = await tx.trainingBatch.findFirst({
+          where: { id: dto.trainingBatchId, dojoId },
+          select: { id: true },
+        });
+        if (!batch) {
+          throw new NotFoundException('Training batch not found in this dojo');
+        }
+        const duplicateSession = await tx.attendanceSession.findFirst({
+          where: { dojoId, sessionDate, trainingBatchId: dto.trainingBatchId },
+          select: { id: true },
+        });
+        if (duplicateSession) {
+          throw new ConflictException('An attendance session already exists for this batch on this date');
+        }
+      }
+
       const created = await tx.attendanceSession.create({
         data: {
           organisationId: orgId,
           dojoId,
+          trainingBatchId: dto.trainingBatchId ?? null,
           sessionTitle: dto.sessionTitle,
-          sessionDate: new Date(`${dto.sessionDate.slice(0, 10)}T00:00:00.000Z`),
+          sessionDate,
           startTime: dto.startTime ?? null,
           endTime: dto.endTime ?? null,
           createdByUserId: session.userId,
         },
+        include: { trainingBatch: { select: { id: true, name: true } } },
       });
 
       await this.recordAudit(tx, session, orgId, dojoId, 'ATTENDANCE_SESSION_CREATED', 'attendance_sessions', created.id, {
         sessionTitle: created.sessionTitle,
         sessionDate: dto.sessionDate,
+        trainingBatchId: dto.trainingBatchId ?? null,
       });
 
       return {
@@ -1053,8 +1642,13 @@ export class MasterService {
         sessionTitle: created.sessionTitle,
         startTime: created.startTime,
         endTime: created.endTime,
+        trainingBatchId: created.trainingBatch?.id ?? null,
+        trainingBatchName: created.trainingBatch?.name ?? null,
         totalMarked: 0,
         presentCount: 0,
+        absentCount: 0,
+        leaveCount: 0,
+        lateCount: 0,
       };
     });
   }
@@ -1064,6 +1658,7 @@ export class MasterService {
       const s = await tx.attendanceSession.findFirst({
         where: { id: sessionId, dojoId },
         include: {
+          trainingBatch: { select: { id: true, name: true } },
           records: {
             include: {
               membership: {
@@ -1079,7 +1674,12 @@ export class MasterService {
 
       const activeMembers = await tx.membership.findMany({
         where: { dojoId, status: 'ACTIVE' },
-        include: { user: { select: { fullName: true } } },
+        include: {
+          user: { select: { fullName: true } },
+          studentProfile: {
+            select: { trainingBatchId: true, trainingBatch: { select: { name: true } } },
+          },
+        },
         orderBy: { membershipNumber: 'asc' },
       });
 
@@ -1091,18 +1691,65 @@ export class MasterService {
         sessionTitle: s.sessionTitle,
         startTime: s.startTime,
         endTime: s.endTime,
+        trainingBatchId: s.trainingBatch?.id ?? null,
+        trainingBatchName: s.trainingBatch?.name ?? null,
         roster: activeMembers.map((m) => {
           const rec = recordByMembership.get(m.id);
           return {
             membershipId: m.id,
             membershipNumber: m.membershipNumber,
             studentName: m.user.fullName,
+            trainingBatchId: m.studentProfile?.trainingBatchId ?? null,
+            trainingBatchName: m.studentProfile?.trainingBatch?.name ?? null,
             status: rec?.status ?? null,
             notes: rec?.notes ?? null,
             recordedAt: rec?.recordedAt.toISOString() ?? null,
+            updatedAt: rec?.updatedAt?.toISOString() ?? null,
           };
         }),
       };
+    });
+  }
+
+  async getAttendanceSessionHistory(session: AuthUserSession, dojoId: string, sessionId: string) {
+    return this.withMasterDojoContext(session, dojoId, async (tx) => {
+      const history = await tx.attendanceRecordHistory.findMany({
+        where: {
+          dojoId,
+          attendanceRecord: { sessionId },
+        },
+        include: {
+          attendanceRecord: {
+            select: {
+              membership: { select: { membershipNumber: true, user: { select: { fullName: true } } } },
+            },
+          },
+        },
+        orderBy: { changedAt: 'desc' },
+        take: 100,
+      });
+
+      const actorIds = Array.from(
+        new Set(history.map((h) => h.changedByUserId).filter((id): id is string => Boolean(id))),
+      );
+      const actors = actorIds.length
+        ? await tx.profile.findMany({
+            where: { id: { in: actorIds } },
+            select: { id: true, fullName: true },
+          })
+        : [];
+      const actorMap = new Map(actors.map((a) => [a.id, a.fullName]));
+
+      return history.map((h) => ({
+        id: h.id,
+        studentName: h.attendanceRecord.membership.user.fullName,
+        membershipNumber: h.attendanceRecord.membership.membershipNumber,
+        previousStatus: h.previousStatus,
+        newStatus: h.newStatus,
+        changedByName: h.changedByUserId ? (actorMap.get(h.changedByUserId) ?? 'Dojo Staff') : 'System',
+        notes: h.notes,
+        changedAt: h.changedAt.toISOString(),
+      }));
     });
   }
 
@@ -1112,7 +1759,7 @@ export class MasterService {
     sessionId: string,
     dto: BulkMarkAttendanceDto,
   ) {
-    return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
+    const syncMeta = await this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
       const attSession = await tx.attendanceSession.findFirst({
         where: { id: sessionId, dojoId },
       });
@@ -1120,51 +1767,28 @@ export class MasterService {
         throw new NotFoundException('Attendance session not found in this dojo');
       }
 
-      let updatedCount = 0;
-      for (const entry of dto.entries) {
-        const membership = await tx.membership.findFirst({
-          where: { id: entry.membershipId, dojoId, status: 'ACTIVE' },
-          select: { id: true },
-        });
-        if (!membership) {
-          throw new NotFoundException(`Active membership ${entry.membershipId} not found in this dojo`);
-        }
-
-        const existing = await tx.attendanceRecord.findUnique({
-          where: { sessionId_membershipId: { sessionId, membershipId: entry.membershipId } },
-        });
-
-        if (existing) {
-          await tx.attendanceRecord.update({
-            where: { id: existing.id },
-            data: {
-              status: entry.status,
-              notes: entry.notes ?? null,
-              updatedByUserId: session.userId,
-            },
-          });
-        } else {
-          await tx.attendanceRecord.create({
-            data: {
-              organisationId: orgId,
-              dojoId,
-              sessionId,
-              membershipId: entry.membershipId,
-              status: entry.status,
-              notes: entry.notes ?? null,
-              markedByUserId: session.userId,
-            },
-          });
-        }
-        updatedCount += 1;
-      }
-
-      await this.recordAudit(tx, session, orgId, dojoId, 'ATTENDANCE_MARKED', 'attendance_sessions', sessionId, {
-        entriesCount: updatedCount,
+      const result = await applyIdempotentBulkAttendance(tx, {
+        organisationId: orgId,
+        dojoId,
+        sessionId,
+        actorUserId: session.userId,
+        entries: dto.entries,
       });
 
-      return this.getAttendanceSessionDetail(session, dojoId, sessionId);
+      await this.recordAudit(tx, session, orgId, dojoId, 'ATTENDANCE_MARKED', 'attendance_sessions', sessionId, {
+        entriesCount: result.processedCount,
+        deduplicatedCount: result.deduplicatedCount,
+        skippedStaleCount: result.skippedStaleCount,
+      });
+
+      return result;
     });
+
+    const detail = await this.getAttendanceSessionDetail(session, dojoId, sessionId);
+    return {
+      ...detail,
+      syncMeta,
+    };
   }
 
   async qrCheckIn(
@@ -1502,15 +2126,18 @@ export class MasterService {
   async listFeeTypes(session: AuthUserSession, dojoId: string) {
     return this.withMasterDojoContext(session, dojoId, async (tx) => {
       const rows = await tx.feeType.findMany({
-        where: { dojoId, isActive: true },
-        orderBy: { name: 'asc' },
+        where: { dojoId },
+        orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
       });
       return rows.map((ft) => ({
         id: ft.id,
         name: ft.name,
         code: ft.code,
+        feeCategory: ft.feeCategory,
+        description: ft.description,
         defaultAmountInr: Number(ft.defaultAmountInr).toFixed(2),
         billingCycle: ft.billingCycle,
+        isActive: ft.isActive,
       }));
     });
   }
@@ -1524,20 +2151,26 @@ export class MasterService {
             dojoId,
             name: dto.name,
             code: dto.code,
+            feeCategory: dto.feeCategory ?? 'OTHER',
+            description: dto.description ?? null,
             defaultAmountInr: new Prisma.Decimal(dto.defaultAmountInr),
             billingCycle: dto.billingCycle,
           },
         });
         await this.recordAudit(tx, session, orgId, dojoId, 'FEE_TYPE_CREATED', 'fee_types', created.id, {
           code: created.code,
+          feeCategory: created.feeCategory,
           defaultAmountInr: dto.defaultAmountInr,
         });
         return {
           id: created.id,
           name: created.name,
           code: created.code,
+          feeCategory: created.feeCategory,
+          description: created.description,
           defaultAmountInr: Number(created.defaultAmountInr).toFixed(2),
           billingCycle: created.billingCycle,
+          isActive: created.isActive,
         };
       } catch (err) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -1548,21 +2181,94 @@ export class MasterService {
     });
   }
 
-  async listFeeAssessments(session: AuthUserSession, dojoId: string, query: MasterPaginationQueryDto) {
-    return this.withMasterDojoContext(session, dojoId, async (tx) => {
-      const all = await tx.feeAssessment.findMany({
-        where: { dojoId },
-        include: {
-          feeType: { select: { name: true, code: true } },
-          membership: { include: { user: { select: { fullName: true } } } },
-        },
-        orderBy: [{ dueDate: 'desc' }, { createdAt: 'desc' }],
-      });
+  async updateFeeType(
+    session: AuthUserSession,
+    dojoId: string,
+    feeTypeId: string,
+    dto: UpdateFeeTypeDto,
+  ) {
+    return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
+      const existing = await tx.feeType.findFirst({ where: { id: feeTypeId, dojoId } });
+      if (!existing) throw new NotFoundException('Fee configuration not found in this dojo');
 
-      const totalAssessedPaise = all.reduce((s, f) => s + Math.round(Number(f.amountDueInr) * 100), 0);
-      const totalCollectedPaise = all.reduce((s, f) => s + Math.round(Number(f.amountReceivedInr) * 100), 0);
-      const totalOutstandingPaise = all.reduce((s, f) => s + Math.round(Number(f.outstandingBalanceInr) * 100), 0);
-      const pendingCount = all.filter((f) => f.status === 'PENDING' || f.status === 'PARTIAL').length;
+      const updated = await tx.feeType.update({
+        where: { id: feeTypeId },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name } : {}),
+          ...(dto.feeCategory !== undefined ? { feeCategory: dto.feeCategory } : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.defaultAmountInr !== undefined
+            ? { defaultAmountInr: new Prisma.Decimal(dto.defaultAmountInr) }
+            : {}),
+          ...(dto.billingCycle !== undefined ? { billingCycle: dto.billingCycle } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+      await this.recordAudit(tx, session, orgId, dojoId, 'FEE_TYPE_UPDATED', 'fee_types', updated.id, {
+        code: updated.code,
+        isActive: updated.isActive,
+      });
+      return {
+        id: updated.id,
+        name: updated.name,
+        code: updated.code,
+        feeCategory: updated.feeCategory,
+        description: updated.description,
+        defaultAmountInr: Number(updated.defaultAmountInr).toFixed(2),
+        billingCycle: updated.billingCycle,
+        isActive: updated.isActive,
+      };
+    });
+  }
+
+  async listFeeAssessments(session: AuthUserSession, dojoId: string, query: MasterFeeQueryDto) {
+    return this.withMasterDojoContext(session, dojoId, async (tx) => {
+      const where: Prisma.FeeAssessmentWhereInput = {
+        dojoId,
+        ...(query.status ? { status: query.status } : {}),
+        ...(query.billingPeriod ? { billingPeriod: query.billingPeriod } : {}),
+        ...(query.membershipId ? { membershipId: query.membershipId } : {}),
+      };
+
+      const currentMonth = new Date().toISOString().slice(0, 7);
+      const [all, allForSummary, monthPayments] = await Promise.all([
+        tx.feeAssessment.findMany({
+          where,
+          include: {
+            feeType: { select: { name: true, code: true, feeCategory: true } },
+            membership: { include: { user: { select: { fullName: true } } } },
+          },
+          orderBy: [{ dueDate: 'desc' }, { createdAt: 'desc' }],
+        }),
+        tx.feeAssessment.findMany({
+          where: { dojoId },
+          select: { amountDueInr: true, amountReceivedInr: true, outstandingBalanceInr: true, status: true },
+        }),
+        tx.feePayment.findMany({
+          where: {
+            dojoId,
+            paymentDate: {
+              gte: new Date(`${currentMonth}-01T00:00:00.000Z`),
+            },
+          },
+          select: { amountPaidInr: true },
+        }),
+      ]);
+
+      const totalAssessedPaise = allForSummary.reduce((s, f) => s + paiseFromDecimalLike(f.amountDueInr), 0);
+      const totalCollectedPaise = allForSummary.reduce((s, f) => s + paiseFromDecimalLike(f.amountReceivedInr), 0);
+      const totalOutstandingPaise = allForSummary.reduce((s, f) => s + paiseFromDecimalLike(f.outstandingBalanceInr), 0);
+      const pendingCount = allForSummary.filter((f) => f.status === 'PENDING' || f.status === 'PARTIAL').length;
+      const partialRows = allForSummary.filter((f) => f.status === 'PARTIAL');
+      const partialCount = partialRows.length;
+      const partialCollectedPaise = partialRows.reduce((s, f) => s + paiseFromDecimalLike(f.amountReceivedInr), 0);
+      const waivedRows = allForSummary.filter((f) => f.status === 'WAIVED');
+      const waivedCount = waivedRows.length;
+      const waivedPaise = waivedRows.reduce(
+        (s, f) => s + Math.max(0, paiseFromDecimalLike(f.amountDueInr) - paiseFromDecimalLike(f.amountReceivedInr)),
+        0,
+      );
+      const monthlyCollectionPaise = monthPayments.reduce((s, p) => s + paiseFromDecimalLike(p.amountPaidInr), 0);
 
       const skip = (query.page - 1) * query.limit;
       const paged = all.slice(skip, skip + query.limit).map((f) => ({
@@ -1571,6 +2277,7 @@ export class MasterService {
         studentName: f.membership.user.fullName,
         membershipNumber: f.membership.membershipNumber,
         feeTypeName: f.feeType.name,
+        feeCategory: f.feeType.feeCategory,
         billingPeriod: f.billingPeriod,
         amountDueInr: Number(f.amountDueInr).toFixed(2),
         amountReceivedInr: Number(f.amountReceivedInr).toFixed(2),
@@ -1584,9 +2291,15 @@ export class MasterService {
         summary: {
           currencyCode: 'INR',
           totalAssessedInr: this.formatPaise(totalAssessedPaise),
+          totalExpectedInr: this.formatPaise(totalAssessedPaise),
           totalCollectedInr: this.formatPaise(totalCollectedPaise),
           totalOutstandingInr: this.formatPaise(totalOutstandingPaise),
           pendingCount,
+          partialCount,
+          partialCollectedInr: this.formatPaise(partialCollectedPaise),
+          waivedCount,
+          waivedAmountInr: this.formatPaise(waivedPaise),
+          monthlyCollectionInr: this.formatPaise(monthlyCollectionPaise),
         },
         items: paged,
         page: query.page,
@@ -1662,69 +2375,31 @@ export class MasterService {
     dto: RecordManualFeePaymentDto,
   ) {
     return this.withMasterDojoContext(session, dojoId, async (tx, orgId) => {
-      const existing = await tx.feeAssessment.findFirst({
-        where: { id: assessmentId, dojoId },
-      });
-      if (!existing) {
-        throw new NotFoundException('Fee assessment not found in this dojo');
-      }
-      if (existing.status === 'PAID' || existing.status === 'WAIVED') {
-        throw new ConflictException(`Assessment is already ${existing.status}`);
-      }
-
-      const duePaise = Math.round(Number(existing.amountDueInr) * 100);
-      const currentReceivedPaise = Math.round(Number(existing.amountReceivedInr) * 100);
-      const paymentDeltaPaise = this.toPaise(dto.amountReceivedInr);
-
-      if (paymentDeltaPaise === 0 && !dto.waiveRemaining) {
-        throw new BadRequestException('Payment amount must be greater than zero');
-      }
-
-      const nextReceivedPaise = currentReceivedPaise + paymentDeltaPaise;
-      if (nextReceivedPaise > duePaise) {
-        throw new BadRequestException('Total received cannot exceed assessed INR amount due');
-      }
-
-      let nextStatus: 'PAID' | 'PARTIAL' | 'PENDING' | 'WAIVED';
-      let nextBalancePaise: number;
-
-      if (dto.waiveRemaining) {
-        nextStatus = 'WAIVED';
-        nextBalancePaise = 0;
-      } else if (nextReceivedPaise === duePaise) {
-        nextStatus = 'PAID';
-        nextBalancePaise = 0;
-      } else if (nextReceivedPaise > 0) {
-        nextStatus = 'PARTIAL';
-        nextBalancePaise = duePaise - nextReceivedPaise;
-      } else {
-        nextStatus = 'PENDING';
-        nextBalancePaise = duePaise;
-      }
-
-      const updated = await tx.feeAssessment.update({
-        where: { id: existing.id },
-        data: {
-          amountReceivedInr: new Prisma.Decimal(this.formatPaise(nextReceivedPaise)),
-          outstandingBalanceInr: new Prisma.Decimal(this.formatPaise(nextBalancePaise)),
-          status: nextStatus,
-          recordedByUserId: session.userId,
-          notes: dto.notes ?? existing.notes,
-        },
+      const dojo = await tx.dojo.findUnique({
+        where: { id: dojoId },
+        select: { name: true, code: true },
       });
 
-      await this.recordAudit(tx, session, orgId, dojoId, 'FEE_PAYMENT_RECORDED', 'fee_assessments', existing.id, {
-        deltaReceivedInr: this.formatPaise(paymentDeltaPaise),
-        newStatus: nextStatus,
-        outstandingBalanceInr: this.formatPaise(nextBalancePaise),
+      const outcome = await executeManualFeePaymentTransaction(tx, {
+        organisationId: orgId,
+        dojoId,
+        dojoCode: dojo?.code ?? 'DOJO',
+        dojoName: dojo?.name ?? session.dojoName ?? 'Dojo',
+        assessmentId,
+        actorUserId: session.userId,
+        actorName: session.fullName,
+        dto,
       });
 
-      return {
-        id: updated.id,
-        status: updated.status,
-        amountReceivedInr: Number(updated.amountReceivedInr).toFixed(2),
-        outstandingBalanceInr: Number(updated.outstandingBalanceInr).toFixed(2),
-      };
+      await this.recordAudit(tx, session, orgId, dojoId, 'FEE_PAYMENT_RECORDED', 'fee_assessments', assessmentId, {
+        deltaReceivedInr: outcome.deltaPaidInr,
+        newStatus: outcome.status,
+        outstandingBalanceInr: outcome.outstandingBalanceInr,
+        paymentMethod: outcome.paymentMethod,
+        receiptNumber: outcome.receiptNumber,
+      });
+
+      return outcome;
     });
   }
 
@@ -1743,6 +2418,201 @@ export class MasterService {
         reason: h.reason,
         recordedAt: h.recordedAt.toISOString(),
       }));
+    });
+  }
+
+  async listFeePayments(
+    session: AuthUserSession,
+    dojoId: string,
+    membershipId?: string,
+    page = 1,
+    limit = 20,
+  ) {
+    return this.withMasterDojoContext(session, dojoId, async (tx) => {
+      const where: Prisma.FeePaymentWhereInput = {
+        dojoId,
+        ...(membershipId ? { membershipId } : {}),
+      };
+      const skip = (page - 1) * limit;
+      const [total, rows] = await Promise.all([
+        tx.feePayment.count({ where }),
+        tx.feePayment.findMany({
+          where,
+          include: {
+            membership: { include: { user: { select: { fullName: true } } } },
+            feeAssessment: { include: { feeType: { select: { name: true } } } },
+            recordedBy: { select: { fullName: true } },
+            receipt: true,
+          },
+          orderBy: [{ paymentDate: 'desc' }, { recordedAt: 'desc' }],
+          skip,
+          take: limit,
+        }),
+      ]);
+
+      return {
+        items: rows.map((p) => ({
+          id: p.id,
+          assessmentId: p.feeAssessmentId,
+          membershipId: p.membershipId,
+          studentName: p.membership.user.fullName,
+          membershipNumber: p.membership.membershipNumber,
+          feeTypeName: p.feeAssessment.feeType.name,
+          billingPeriod: p.feeAssessment.billingPeriod,
+          amountPaidInr: Number(p.amountPaidInr).toFixed(2),
+          paymentMethod: p.paymentMethod,
+          paymentDate: p.paymentDate.toISOString().slice(0, 10),
+          referenceNote: p.referenceNote,
+          remarks: p.remarks,
+          isWaiver: p.isWaiver,
+          recordedByName: p.recordedBy.fullName,
+          receiptId: p.receipt?.id ?? null,
+          receiptNumber: p.receipt?.receiptNumber ?? null,
+          recordedAt: p.recordedAt.toISOString(),
+        })),
+        page,
+        limit,
+        total,
+        hasMore: skip + rows.length < total,
+      };
+    });
+  }
+
+  async getFeeReceipt(session: AuthUserSession, dojoId: string, receiptId: string) {
+    return this.withMasterDojoContext(session, dojoId, async (tx) => {
+      const r = await tx.feeReceipt.findFirst({
+        where: { id: receiptId, dojoId },
+        include: {
+          dojo: { select: { name: true, code: true, address: true, city: true, state: true } },
+          membership: { include: { user: { select: { fullName: true, phone: true, email: true } } } },
+          feeAssessment: { include: { feeType: { select: { name: true, feeCategory: true } } } },
+          issuedBy: { select: { fullName: true } },
+          feePayment: { select: { referenceNote: true, remarks: true, isWaiver: true } },
+        },
+      });
+      if (!r) throw new NotFoundException('Fee receipt not found in this dojo');
+      return {
+        id: r.id,
+        receiptNumber: r.receiptNumber,
+        currencyCode: r.currencyCode,
+        amountPaidInr: Number(r.amountPaidInr).toFixed(2),
+        balanceAfterInr: Number(r.balanceAfterInr).toFixed(2),
+        totalAmountInr: Number(r.feeAssessment.amountDueInr).toFixed(2),
+        assessmentStatus: r.feeAssessment.status,
+        paymentMethod: r.paymentMethod,
+        paymentDate: r.paymentDate.toISOString().slice(0, 10),
+        billingPeriod: r.feeAssessment.billingPeriod,
+        feeTypeName: r.feeAssessment.feeType.name,
+        studentName: r.membership.user.fullName,
+        membershipNumber: r.membership.membershipNumber,
+        studentPhone: r.membership.user.phone,
+        dojoName: r.dojo.name,
+        dojoCode: r.dojo.code,
+        dojoAddress: [r.dojo.address, r.dojo.city, r.dojo.state].filter(Boolean).join(', '),
+        issuedByName: r.issuedBy.fullName,
+        referenceNote: r.feePayment.referenceNote,
+        remarks: r.feePayment.remarks,
+        isWaiver: r.feePayment.isWaiver,
+        issuedAt: r.issuedAt.toISOString(),
+      };
+    });
+  }
+
+  async getMonthlyFeeReport(
+    session: AuthUserSession,
+    dojoId: string,
+    query: MasterFeeReportQueryDto,
+  ) {
+    return this.withMasterDojoContext(session, dojoId, async (tx) => {
+      const fromDate = query.from
+        ? new Date(`${query.from.slice(0, 10)}T00:00:00.000Z`)
+        : query.month
+          ? new Date(`${query.month}-01T00:00:00.000Z`)
+          : undefined;
+      const toDate = query.to ? new Date(`${query.to.slice(0, 10)}T23:59:59.999Z`) : undefined;
+
+      const [assessments, payments] = await Promise.all([
+        tx.feeAssessment.findMany({
+          where: {
+            dojoId,
+            ...(query.month ? { billingPeriod: query.month } : {}),
+          },
+          include: {
+            feeType: { select: { name: true, feeCategory: true } },
+            membership: { select: { membershipNumber: true, user: { select: { fullName: true } } } },
+          },
+          orderBy: { dueDate: 'desc' },
+        }),
+        tx.feePayment.findMany({
+          where: {
+            dojoId,
+            ...(fromDate || toDate
+              ? {
+                  paymentDate: {
+                    ...(fromDate ? { gte: fromDate } : {}),
+                    ...(toDate ? { lte: toDate } : {}),
+                  },
+                }
+              : {}),
+          },
+          include: {
+            membership: { select: { membershipNumber: true, user: { select: { fullName: true } } } },
+            feeAssessment: { include: { feeType: { select: { name: true } } } },
+            receipt: { select: { receiptNumber: true } },
+          },
+          orderBy: { paymentDate: 'desc' },
+        }),
+      ]);
+
+      const expectedPaise = assessments.reduce((s, a) => s + paiseFromDecimalLike(a.amountDueInr), 0);
+      const collectedPaise = assessments.reduce((s, a) => s + paiseFromDecimalLike(a.amountReceivedInr), 0);
+      const outstandingPaise = assessments.reduce((s, a) => s + paiseFromDecimalLike(a.outstandingBalanceInr), 0);
+
+      const monthlyMap = new Map<string, number>();
+      const methodMap = new Map<string, number>();
+      for (const p of payments) {
+        const mKey = p.paymentDate.toISOString().slice(0, 7);
+        const paise = paiseFromDecimalLike(p.amountPaidInr);
+        monthlyMap.set(mKey, (monthlyMap.get(mKey) ?? 0) + paise);
+        methodMap.set(p.paymentMethod, (methodMap.get(p.paymentMethod) ?? 0) + paise);
+      }
+
+      const csvContent = toCsv(
+        ['Receipt No', 'Date', 'Student ID', 'Student Name', 'Fee Type', 'Period', 'Amount INR', 'Method', 'Remarks'],
+        payments.map((p) => [
+          p.receipt?.receiptNumber ?? '',
+          p.paymentDate.toISOString().slice(0, 10),
+          p.membership.membershipNumber,
+          p.membership.user.fullName,
+          p.feeAssessment.feeType.name,
+          p.feeAssessment.billingPeriod,
+          Number(p.amountPaidInr).toFixed(2),
+          p.paymentMethod,
+          p.remarks ?? '',
+        ]),
+      );
+
+      return {
+        currencyCode: 'INR',
+        summary: {
+          totalExpectedInr: formatPaiseAsInr(expectedPaise),
+          totalCollectedInr: formatPaiseAsInr(collectedPaise),
+          totalOutstandingInr: formatPaiseAsInr(outstandingPaise),
+          paymentCount: payments.length,
+          paidCount: assessments.filter((a) => a.status === 'PAID').length,
+          pendingCount: assessments.filter((a) => a.status === 'PENDING').length,
+          partialCount: assessments.filter((a) => a.status === 'PARTIAL').length,
+          waivedCount: assessments.filter((a) => a.status === 'WAIVED').length,
+        },
+        monthlyCollections: Array.from(monthlyMap.entries())
+          .sort(([a], [b]) => b.localeCompare(a))
+          .map(([month, paise]) => ({ month, collectedInr: formatPaiseAsInr(paise) })),
+        methodBreakdown: Array.from(methodMap.entries()).map(([paymentMethod, paise]) => ({
+          paymentMethod,
+          collectedInr: formatPaiseAsInr(paise),
+        })),
+        csvContent,
+      };
     });
   }
 
@@ -2249,9 +3119,9 @@ export class MasterService {
       const suspendedCount = memberships.filter((m) => m.status === 'SUSPENDED').length;
       const inactiveCount = memberships.filter((m) => m.status === 'INACTIVE').length;
 
-      const presentCount = attendance.filter((a) => a.status === 'PRESENT' || a.status === 'LATE').length;
-      const attendanceRate =
-        attendance.length > 0 ? Number(((presentCount / attendance.length) * 100).toFixed(1)) : 0;
+      const attStats = computeAttendanceStats(attendance);
+      const presentCount = attStats.presentCount + attStats.lateCount;
+      const attendanceRate = attStats.attendancePercentage;
 
       const passedGradings = gradings.filter((g) => g.passed).length;
 
@@ -2267,8 +3137,13 @@ export class MasterService {
           inactive: inactiveCount,
         },
         attendanceReport: {
-          totalRecords: attendance.length,
+          totalRecords: attStats.totalSessions,
+          eligibleRecords: attStats.eligibleSessions,
           presentOrLate: presentCount,
+          presentCount: attStats.presentCount,
+          lateCount: attStats.lateCount,
+          absentCount: attStats.absentCount,
+          leaveCount: attStats.excusedCount,
           attendancePercentage: attendanceRate,
         },
         gradingReport: {
@@ -2281,6 +3156,10 @@ export class MasterService {
           totalAssessedInr: this.formatPaise(assessedPaise),
           totalCollectedInr: this.formatPaise(collectedPaise),
           totalOutstandingInr: this.formatPaise(outstandingPaise),
+          paidCount: fees.filter((f) => f.status === 'PAID').length,
+          pendingCount: fees.filter((f) => f.status === 'PENDING').length,
+          partialCount: fees.filter((f) => f.status === 'PARTIAL').length,
+          waivedCount: fees.filter((f) => f.status === 'WAIVED').length,
         },
         eventTournamentReport: {
           totalDojoEvents: events,

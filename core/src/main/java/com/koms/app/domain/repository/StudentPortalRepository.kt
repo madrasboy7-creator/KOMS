@@ -10,6 +10,7 @@ import com.koms.app.domain.model.StudentCertificateFile
 import com.koms.app.domain.model.StudentDashboardData
 import com.koms.app.domain.model.StudentDataResult
 import com.koms.app.domain.model.StudentEventRegistration
+import com.koms.app.domain.model.StudentFeeReceipt
 import com.koms.app.domain.model.StudentFeesData
 import com.koms.app.domain.model.StudentGradingData
 import com.koms.app.domain.model.StudentNotification
@@ -24,7 +25,13 @@ interface StudentPortalRepository {
 
     suspend fun loadProfile(): Result<StudentDataResult<StudentProfile>>
 
-    suspend fun updateProfile(phone: String?, email: String?): Result<StudentProfile>
+    suspend fun updateProfile(
+        phone: String?,
+        email: String?,
+        primaryWhatsapp: String? = null,
+        alternatePhone: String? = null,
+        residentialAddress: String? = null,
+    ): Result<StudentProfile>
 
     suspend fun fetchQrId(): Result<StudentQrToken>
 
@@ -60,6 +67,13 @@ interface StudentPortalRepository {
         page: Int = 1,
         limit: Int = 20,
     ): Result<StudentDataResult<StudentFeesData>>
+
+    suspend fun loadFeeReceipts(
+        page: Int = 1,
+        limit: Int = 20,
+    ): Result<PaginatedList<StudentFeeReceipt>>
+
+    suspend fun loadFeeReceiptDetail(receiptId: String): Result<StudentFeeReceipt>
 
     suspend fun loadAnnouncements(
         page: Int = 1,

@@ -7,10 +7,10 @@ import com.koms.app.core.network.ApiException
 import com.koms.app.core.network.BulkMarkAttendanceRequestDto
 import com.koms.app.core.network.CreateAttendanceSessionRequestDto
 import com.koms.app.core.network.CreateFeeAssessmentRequestDto
+import com.koms.app.core.network.CreateFeeTypeRequestDto
 import com.koms.app.core.network.CreateMasterAnnouncementRequestDto
 import com.koms.app.core.network.CreateMasterEventRequestDto
 import com.koms.app.core.network.KomsApiService
-import com.koms.app.core.network.MarkAttendanceEntryRequestDto
 import com.koms.app.core.network.MasterApplicationItemDto
 import com.koms.app.core.network.MasterAttendanceSessionDto
 import com.koms.app.core.network.MasterStudentSummaryDto
@@ -22,11 +22,14 @@ import com.koms.app.core.network.RequestCorrectionRequestDto
 import com.koms.app.core.network.ReviewApplicationRequestDto
 import com.koms.app.core.network.SubmitJudgeScoreRequestDto
 import com.koms.app.core.network.UpdateMasterEventRequestDto
+import com.koms.app.core.network.UpdateMasterStudentRequestDto
 import com.koms.app.domain.model.ApplicationDecisionResult
-import com.koms.app.domain.model.AttendanceRosterEntry
+import com.koms.app.domain.model.AttendanceDashboardData
+import com.koms.app.domain.model.FeeReceiptDetail
 import com.koms.app.domain.model.MasterAnnouncement
 import com.koms.app.domain.model.MasterApplication
 import com.koms.app.domain.model.MasterApplicationMembershipRef
+import com.koms.app.domain.model.MasterAttendanceReportData
 import com.koms.app.domain.model.MasterAttendanceSession
 import com.koms.app.domain.model.MasterAttendanceSessionDetail
 import com.koms.app.domain.model.MasterBeltCatalogItem
@@ -35,9 +38,12 @@ import com.koms.app.domain.model.MasterDojoSummary
 import com.koms.app.domain.model.MasterEvent
 import com.koms.app.domain.model.MasterEventRegistration
 import com.koms.app.domain.model.MasterFeeAssessment
+import com.koms.app.domain.model.MasterFeePaymentItem
+import com.koms.app.domain.model.MasterFeePaymentOutcome
 import com.koms.app.domain.model.MasterFeeSummary
 import com.koms.app.domain.model.MasterFeeType
 import com.koms.app.domain.model.MasterGradingRecord
+import com.koms.app.domain.model.MasterStudentDetail
 import com.koms.app.domain.model.MasterStudentSummary
 import com.koms.app.domain.model.MasterTournamentDetail
 import com.koms.app.domain.model.MasterTournamentSummary
@@ -49,12 +55,13 @@ import com.koms.app.domain.model.SeniorDashboardStats
 import com.koms.app.domain.model.SeniorFeesOverview
 import com.koms.app.domain.model.SeniorGradingsOverview
 import com.koms.app.domain.model.SeniorIdentity
-import com.koms.app.domain.model.SeniorStudentDetail
 import com.koms.app.domain.model.SessionState
+import com.koms.app.domain.model.StudentBiodataInput
 import com.koms.app.domain.model.TournamentCalculatedResult
 import com.koms.app.domain.model.TournamentCategoryDetail
 import com.koms.app.domain.model.TournamentJudgeSlot
 import com.koms.app.domain.model.TournamentParticipantDetail
+import com.koms.app.domain.model.TrainingBatch
 import com.koms.app.domain.repository.AuthRepository
 import com.koms.app.domain.repository.SeniorPortalRepository
 import kotlinx.coroutines.withContext
@@ -64,10 +71,19 @@ import javax.inject.Singleton
 @Singleton
 class SeniorPortalRepositoryImpl @Inject constructor(
     private val apiService: KomsApiService,
+    private val offlineAttendanceQueue: OfflineAttendanceQueueCoordinator,
     private val authRepository: AuthRepository,
     private val errorParser: ApiErrorParser,
     private val dispatchers: DispatcherProvider,
 ) : SeniorPortalRepository {
+
+    private fun requireActiveSeniorSession(): Pair<String, String?> {
+        val state = authRepository.sessionState.value
+        if (state !is SessionState.Authenticated || state.session.portalRole != PortalRole.SENIOR) {
+            throw ApiException(ApiError(403, "Senior Instructor portal authentication required"))
+        }
+        return state.session.userId to state.session.dojoId
+    }
 
     private fun requireSeniorDojoScope(dojoId: String?) {
         val state = authRepository.sessionState.value
@@ -168,18 +184,36 @@ class SeniorPortalRepositoryImpl @Inject constructor(
         }.recoverCatching { throw wrapError(it) }
     }
 
+    override suspend fun loadBatches(dojoId: String?): Result<List<TrainingBatch>> =
+        withContext(dispatchers.io) {
+            runCatching {
+                requireSeniorDojoScope(dojoId)
+                apiService.getSeniorBatches(dojoId).map { it.toDomain() }
+            }.recoverCatching { throw wrapError(it) }
+        }
+
     override suspend fun loadStudents(
         dojoId: String?,
         query: String?,
         status: String?,
+        beltRankId: String?,
+        batchId: String?,
         page: Int,
         limit: Int,
     ): Result<PaginatedList<MasterStudentSummary>> = withContext(dispatchers.io) {
         runCatching {
             requireSeniorDojoScope(dojoId)
-            val dto = apiService.getSeniorStudents(dojoId, query?.takeIf { it.isNotBlank() }, status, page, limit)
+            val dto = apiService.getSeniorStudents(
+                dojoId = dojoId,
+                query = query?.takeIf { it.isNotBlank() },
+                status = status,
+                beltRankId = beltRankId,
+                batchId = batchId,
+                page = page,
+                limit = limit,
+            )
             PaginatedList(
-                items = dto.items.map(::mapStudentSummary),
+                items = dto.items.map { it.toDomain() },
                 page = dto.page,
                 limit = dto.limit,
                 total = dto.total,
@@ -191,38 +225,81 @@ class SeniorPortalRepositoryImpl @Inject constructor(
     override suspend fun loadStudentDetail(
         dojoId: String?,
         membershipId: String,
-    ): Result<SeniorStudentDetail> = withContext(dispatchers.io) {
+    ): Result<MasterStudentDetail> = withContext(dispatchers.io) {
         runCatching {
             requireSeniorDojoScope(dojoId)
-            val dto = apiService.getSeniorStudentDetail(membershipId, dojoId)
-            SeniorStudentDetail(
-                membershipId = dto.membershipId,
-                userId = dto.userId,
-                membershipNumber = dto.membershipNumber,
-                status = dto.status,
-                fullName = dto.fullName,
-                email = dto.email,
-                phone = dto.phone,
-                karateStyleName = dto.karateStyleName,
-                currentBeltName = dto.currentBeltName,
-                joinedAtIso = dto.joinedAt,
-                totalAttendanceSessions = dto.attendanceSummary.totalSessions,
-                presentAttendanceCount = dto.attendanceSummary.presentCount,
-                attendancePercentage = dto.attendanceSummary.attendancePercentage,
-            )
+            apiService.getSeniorStudentDetail(membershipId, dojoId).toDomain()
+        }.recoverCatching { throw wrapError(it) }
+    }
+
+    override suspend fun updateStudentBiodata(
+        dojoId: String?,
+        membershipId: String,
+        input: StudentBiodataInput,
+    ): Result<MasterStudentDetail> = withContext(dispatchers.io) {
+        runCatching {
+            requireSeniorDojoScope(dojoId)
+            apiService.updateSeniorStudentBiodata(
+                membershipId = membershipId,
+                request = UpdateMasterStudentRequestDto(
+                    fullName = input.fullName?.trim()?.ifBlank { null },
+                    phone = input.phone?.trim()?.ifBlank { null },
+                    email = input.email?.trim()?.lowercase()?.ifBlank { null },
+                    dateOfBirth = input.dateOfBirth?.trim()?.ifBlank { null },
+                    gender = input.gender?.trim()?.ifBlank { null },
+                    bloodGroup = input.bloodGroup?.trim()?.ifBlank { null },
+                    photoUrl = input.photoUrl?.trim()?.ifBlank { null },
+                    photoMediaId = input.photoMediaId?.trim()?.ifBlank { null },
+                    fatherName = input.fatherName?.trim()?.ifBlank { null },
+                    motherName = input.motherName?.trim()?.ifBlank { null },
+                    primaryWhatsapp = input.primaryWhatsapp?.trim()?.ifBlank { null },
+                    alternatePhone = input.alternatePhone?.trim()?.ifBlank { null },
+                    residentialAddress = input.residentialAddress?.trim()?.ifBlank { null },
+                    trainingBatchId = input.trainingBatchId?.trim()?.ifBlank { null },
+                    emergencyContact = input.emergencyContact?.trim()?.ifBlank { null },
+                    medicalNotes = input.medicalNotes?.trim()?.ifBlank { null },
+                ),
+                dojoId = dojoId,
+            ).toDomain()
+        }.recoverCatching { throw wrapError(it) }
+    }
+
+    override suspend fun loadAttendanceDashboard(
+        dojoId: String?,
+        date: String?,
+        batchId: String?,
+    ): Result<AttendanceDashboardData> = withContext(dispatchers.io) {
+        runCatching {
+            requireSeniorDojoScope(dojoId)
+            apiService.getSeniorAttendanceDashboard(dojoId, date, batchId).toDomain()
+        }.recoverCatching { throw wrapError(it) }
+    }
+
+    override suspend fun loadAttendanceReport(
+        dojoId: String?,
+        period: String,
+        from: String?,
+        to: String?,
+        batchId: String?,
+    ): Result<MasterAttendanceReportData> = withContext(dispatchers.io) {
+        runCatching {
+            requireSeniorDojoScope(dojoId)
+            apiService.getSeniorAttendanceReport(dojoId, period, from, to, batchId).toDomain()
         }.recoverCatching { throw wrapError(it) }
     }
 
     override suspend fun loadAttendanceSessions(
         dojoId: String?,
+        date: String?,
+        batchId: String?,
         page: Int,
         limit: Int,
     ): Result<PaginatedList<MasterAttendanceSession>> = withContext(dispatchers.io) {
         runCatching {
             requireSeniorDojoScope(dojoId)
-            val dto = apiService.getSeniorAttendanceSessions(dojoId, page, limit)
+            val dto = apiService.getSeniorAttendanceSessions(dojoId, date, batchId, page, limit)
             PaginatedList(
-                items = dto.items.map(::mapSession),
+                items = dto.items.map { it.toDomain() },
                 page = dto.page,
                 limit = dto.limit,
                 total = dto.total,
@@ -237,14 +314,14 @@ class SeniorPortalRepositoryImpl @Inject constructor(
         sessionDate: String,
         startTime: String?,
         endTime: String?,
+        trainingBatchId: String?,
     ): Result<MasterAttendanceSession> = withContext(dispatchers.io) {
         runCatching {
             requireSeniorDojoScope(dojoId)
-            val dto = apiService.createSeniorAttendanceSession(
-                CreateAttendanceSessionRequestDto(sessionTitle, sessionDate, startTime, endTime),
+            apiService.createSeniorAttendanceSession(
+                CreateAttendanceSessionRequestDto(sessionTitle, sessionDate, startTime, endTime, trainingBatchId),
                 dojoId,
-            )
-            mapSession(dto)
+            ).toDomain()
         }.recoverCatching { throw wrapError(it) }
     }
 
@@ -253,18 +330,14 @@ class SeniorPortalRepositoryImpl @Inject constructor(
         sessionId: String,
     ): Result<MasterAttendanceSessionDetail> = withContext(dispatchers.io) {
         runCatching {
+            val (userId, defaultDojo) = requireActiveSeniorSession()
             requireSeniorDojoScope(dojoId)
+            val resolvedDojo = dojoId ?: defaultDojo.orEmpty()
             val dto = apiService.getSeniorAttendanceSessionDetail(sessionId, dojoId)
-            MasterAttendanceSessionDetail(
-                id = dto.id,
-                sessionDate = dto.sessionDate,
-                sessionTitle = dto.sessionTitle,
-                startTime = dto.startTime,
-                endTime = dto.endTime,
-                roster = dto.roster.map {
-                    AttendanceRosterEntry(it.membershipId, it.membershipNumber, it.studentName, it.status, it.notes, it.recordedAt)
-                },
-            )
+            val pending = if (resolvedDojo.isNotBlank()) {
+                offlineAttendanceQueue.pendingMapForSession(userId, resolvedDojo, sessionId)
+            } else emptyMap()
+            dto.toDomain(pending)
         }.recoverCatching { throw wrapError(it) }
     }
 
@@ -273,15 +346,33 @@ class SeniorPortalRepositoryImpl @Inject constructor(
         sessionId: String,
         entries: List<Pair<String, String>>,
     ): Result<Unit> = withContext(dispatchers.io) {
+        val (userId, defaultDojo) = runCatching { requireActiveSeniorSession() }
+            .getOrElse { return@withContext Result.failure(wrapError(it)) }
+        runCatching { requireSeniorDojoScope(dojoId) }
+            .onFailure { return@withContext Result.failure(wrapError(it)) }
+        val resolvedDojo = dojoId ?: defaultDojo.orEmpty()
+        val reqEntries = offlineAttendanceQueue.buildRequestEntries(entries.map { Triple(it.first, it.second, null) })
         runCatching {
-            requireSeniorDojoScope(dojoId)
             apiService.markSeniorAttendance(
                 sessionId,
-                BulkMarkAttendanceRequestDto(entries.map { (mId, st) -> MarkAttendanceEntryRequestDto(mId, st) }),
+                BulkMarkAttendanceRequestDto(reqEntries),
                 dojoId,
             )
             Unit
-        }.recoverCatching { throw wrapError(it) }
+        }.recoverCatching { throwable ->
+            if (!offlineAttendanceQueue.shouldQueueOffline(throwable) || resolvedDojo.isBlank()) {
+                throw wrapError(throwable)
+            }
+            offlineAttendanceQueue.queueEntries(
+                userId = userId,
+                portalRole = PortalRole.SENIOR.name,
+                dojoId = resolvedDojo,
+                sessionId = sessionId,
+                studentNamesByMembershipId = emptyMap(),
+                requestEntries = reqEntries,
+            )
+            Unit
+        }
     }
 
     override suspend fun submitQrCheckIn(
@@ -296,25 +387,52 @@ class SeniorPortalRepositoryImpl @Inject constructor(
         }.recoverCatching { throw wrapError(it) }
     }
 
+    override suspend fun loadFeeTypes(dojoId: String?): Result<List<MasterFeeType>> =
+        withContext(dispatchers.io) {
+            runCatching {
+                requireSeniorDojoScope(dojoId)
+                apiService.getSeniorFeeTypes(dojoId).map { it.toDomain() }
+            }.recoverCatching { throw wrapError(it) }
+        }
+
+    override suspend fun createFeeType(
+        dojoId: String?,
+        name: String,
+        code: String,
+        defaultAmountInr: String,
+        billingCycle: String,
+        feeCategory: String,
+        description: String?,
+    ): Result<MasterFeeType> = withContext(dispatchers.io) {
+        runCatching {
+            requireSeniorDojoScope(dojoId)
+            apiService.createSeniorFeeType(
+                CreateFeeTypeRequestDto(name, code, defaultAmountInr, billingCycle, feeCategory, description),
+                dojoId,
+            ).toDomain()
+        }.recoverCatching { throw wrapError(it) }
+    }
+
     override suspend fun loadFeeAssessments(
         dojoId: String?,
+        status: String?,
+        billingPeriod: String?,
         page: Int,
         limit: Int,
     ): Result<SeniorFeesOverview> = withContext(dispatchers.io) {
         runCatching {
             requireSeniorDojoScope(dojoId)
-            val dto = apiService.getSeniorFeeAssessments(dojoId, page, limit)
+            val dto = apiService.getSeniorFeeAssessments(dojoId, status, billingPeriod, page, limit)
             SeniorFeesOverview(
                 summary = MasterFeeSummary(
                     dto.summary.currencyCode,
                     dto.summary.totalAssessedInr,
+                    dto.summary.totalExpectedInr.takeIf { it != "0.00" } ?: dto.summary.totalAssessedInr,
                     dto.summary.totalCollectedInr,
                     dto.summary.totalOutstandingInr,
                     dto.summary.pendingCount,
                 ),
-                feeTypes = dto.feeTypes.map {
-                    MasterFeeType(it.id, it.name, it.code, it.defaultAmountInr, it.billingCycle)
-                },
+                feeTypes = dto.feeTypes.map { it.toDomain() },
                 assessments = PaginatedList(
                     items = dto.items.map {
                         MasterFeeAssessment(
@@ -323,6 +441,7 @@ class SeniorPortalRepositoryImpl @Inject constructor(
                             it.studentName,
                             it.membershipNumber,
                             it.feeTypeName,
+                            it.feeCategory,
                             it.billingPeriod,
                             it.amountDueInr,
                             it.amountReceivedInr,
@@ -338,6 +457,29 @@ class SeniorPortalRepositoryImpl @Inject constructor(
                     hasMore = dto.hasMore,
                 ),
             )
+        }.recoverCatching { throw wrapError(it) }
+    }
+
+    override suspend fun loadFeePayments(
+        dojoId: String?,
+        membershipId: String?,
+        page: Int,
+        limit: Int,
+    ): Result<PaginatedList<MasterFeePaymentItem>> = withContext(dispatchers.io) {
+        runCatching {
+            requireSeniorDojoScope(dojoId)
+            val dto = apiService.getSeniorFeePayments(dojoId, membershipId, page, limit)
+            PaginatedList(dto.items.map { it.toDomain() }, dto.page, dto.limit, dto.total, dto.hasMore)
+        }.recoverCatching { throw wrapError(it) }
+    }
+
+    override suspend fun loadFeeReceipt(
+        dojoId: String?,
+        receiptId: String,
+    ): Result<FeeReceiptDetail> = withContext(dispatchers.io) {
+        runCatching {
+            requireSeniorDojoScope(dojoId)
+            apiService.getSeniorFeeReceipt(receiptId, dojoId).toDomain()
         }.recoverCatching { throw wrapError(it) }
     }
 
@@ -377,15 +519,30 @@ class SeniorPortalRepositoryImpl @Inject constructor(
         amountReceivedInr: String,
         notes: String?,
         waiveRemaining: Boolean,
-    ): Result<String> = withContext(dispatchers.io) {
+        paymentMethod: String,
+        paymentDate: String?,
+        referenceNote: String?,
+    ): Result<MasterFeePaymentOutcome> = withContext(dispatchers.io) {
         runCatching {
             requireSeniorDojoScope(dojoId)
             val dto = apiService.recordSeniorFeePayment(
                 assessmentId,
-                RecordManualPaymentRequestDto(amountReceivedInr, notes, waiveRemaining),
+                RecordManualPaymentRequestDto(amountReceivedInr, notes, waiveRemaining, paymentMethod, paymentDate, referenceNote),
                 dojoId,
             )
-            dto.status
+            MasterFeePaymentOutcome(
+                assessmentId = dto.id,
+                status = dto.status,
+                amountDueInr = dto.amountDueInr,
+                amountReceivedInr = dto.amountReceivedInr,
+                outstandingBalanceInr = dto.outstandingBalanceInr,
+                paymentId = dto.paymentId,
+                receiptId = dto.receiptId,
+                receiptNumber = dto.receiptNumber,
+                paymentMethod = dto.paymentMethod,
+                paymentDate = dto.paymentDate,
+                deltaPaidInr = dto.deltaPaidInr,
+            )
         }.recoverCatching { throw wrapError(it) }
     }
 
@@ -667,29 +824,5 @@ class SeniorPortalRepositoryImpl @Inject constructor(
         membership = dto.membership?.let {
             MasterApplicationMembershipRef(it.id, it.membershipNumber, it.status)
         },
-    )
-
-    private fun mapStudentSummary(dto: MasterStudentSummaryDto) = MasterStudentSummary(
-        dto.membershipId,
-        dto.userId,
-        dto.membershipNumber,
-        dto.status,
-        dto.fullName,
-        dto.email,
-        dto.phone,
-        dto.karateStyleName,
-        dto.currentBeltName,
-        dto.currentBeltColorHex,
-        dto.joinedAt,
-    )
-
-    private fun mapSession(dto: MasterAttendanceSessionDto) = MasterAttendanceSession(
-        dto.id,
-        dto.sessionDate,
-        dto.sessionTitle,
-        dto.startTime,
-        dto.endTime,
-        dto.totalMarked,
-        dto.presentCount,
     )
 }

@@ -32,7 +32,7 @@ fun StudentQrCodeImage(
     modifier: Modifier = Modifier,
 ) {
     val bitmap = remember(payload) {
-        generateQrBitmap(payload, sizePx = 512)
+        createQrBitmap(payload, sizePx = 512)
     }
 
     Box(
@@ -60,7 +60,8 @@ fun StudentQrCodeImage(
     }
 }
 
-private fun generateQrBitmap(content: String, sizePx: Int): Bitmap? {
+/** Generates a QR code bitmap for student verification cards and exported PDFs. */
+fun createQrBitmap(content: String, sizePx: Int): Bitmap? {
     if (content.isBlank()) return null
     return runCatching {
         val hints = mapOf(EncodeHintType.MARGIN to 1)

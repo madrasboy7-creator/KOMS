@@ -105,16 +105,33 @@ sealed interface KomsRoute {
     data class SeniorApplications(val dojoId: String, val canApprove: Boolean) : KomsRoute
 
     @Serializable
-    data class SeniorStudents(val dojoId: String) : KomsRoute
+    data class SeniorStudents(val dojoId: String, val canEdit: Boolean = false) : KomsRoute
 
     @Serializable
-    data class SeniorAttendance(val dojoId: String, val canMark: Boolean) : KomsRoute
+    data class SeniorAttendance(
+        val dojoId: String,
+        val canMark: Boolean,
+        val canEdit: Boolean = false,
+        val canViewReports: Boolean = false,
+    ) : KomsRoute
 
     @Serializable
-    data class SeniorAttendanceSessionDetail(val dojoId: String, val sessionId: String, val canMark: Boolean) : KomsRoute
+    data class SeniorAttendanceSessionDetail(
+        val dojoId: String,
+        val sessionId: String,
+        val canMark: Boolean,
+        val canEdit: Boolean = false,
+    ) : KomsRoute
 
     @Serializable
-    data class SeniorFees(val dojoId: String, val canRecord: Boolean) : KomsRoute
+    data class SeniorFees(
+        val dojoId: String,
+        val canRecord: Boolean,
+        val canConfigure: Boolean = false,
+    ) : KomsRoute
+
+    @Serializable
+    data class SeniorReports(val dojoId: String) : KomsRoute
 
     @Serializable
     data class SeniorGradings(val dojoId: String, val canRecord: Boolean) : KomsRoute

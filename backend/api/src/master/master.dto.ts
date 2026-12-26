@@ -97,6 +97,256 @@ export class MasterStudentQueryDto extends MasterPaginationQueryDto {
   @IsUUID()
   @IsOptional()
   beltRankId?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  batchId?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  dojoId?: string;
+}
+
+export class CreateTrainingBatchDto {
+  @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name!: string;
+
+  @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  code!: string;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(255)
+  @IsOptional()
+  scheduleSummary?: string;
+
+  @ApiPropertyOptional({ example: '06:30' })
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  startTime?: string;
+
+  @ApiPropertyOptional({ example: '08:00' })
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  endTime?: string;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(150)
+  @IsOptional()
+  instructorName?: string;
+
+  @ApiPropertyOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  @IsOptional()
+  maxCapacity?: number;
+}
+
+export class UpdateTrainingBatchDto {
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  @IsOptional()
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(255)
+  @IsOptional()
+  scheduleSummary?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  startTime?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  endTime?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(150)
+  @IsOptional()
+  instructorName?: string;
+
+  @ApiPropertyOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  @IsOptional()
+  maxCapacity?: number;
+
+  @ApiPropertyOptional()
+  @IsBoolean()
+  @IsOptional()
+  isActive?: boolean;
+}
+
+export class CreateMasterStudentDto {
+  @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  fullName!: string;
+
+  @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsEmail()
+  @MaxLength(255)
+  email!: string;
+
+  @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(30)
+  primaryWhatsapp!: string;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(30)
+  @IsOptional()
+  alternatePhone?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  dateOfBirth?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  dateOfJoining?: string;
+
+  @ApiPropertyOptional({ enum: ['MALE', 'FEMALE', 'OTHER'] })
+  @IsIn(['MALE', 'FEMALE', 'OTHER'])
+  @IsOptional()
+  gender?: 'MALE' | 'FEMALE' | 'OTHER';
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  bloodGroup?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(1000)
+  @IsOptional()
+  photoUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  photoMediaId?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(200)
+  @IsOptional()
+  fatherName?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(200)
+  @IsOptional()
+  motherName?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(1000)
+  @IsOptional()
+  residentialAddress?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(80)
+  @IsOptional()
+  branchCode?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  assignedMasterUserId?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  assignedSeniorUserId?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  karateStyleId?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  currentBeltRankId?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(64)
+  @IsOptional()
+  danKyuGrade?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  previousGradingDate?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  nextGradingEligibleDate?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  trainingBatchId?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  registrationDate?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(120)
+  @IsOptional()
+  emergencyContact?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(1000)
+  @IsOptional()
+  medicalNotes?: string;
 }
 
 export class UpdateMasterStudentDto {
@@ -104,6 +354,13 @@ export class UpdateMasterStudentDto {
   @IsIn(['ACTIVE', 'SUSPENDED', 'TRANSFERRED', 'INACTIVE'])
   @IsOptional()
   membershipStatus?: 'ACTIVE' | 'SUSPENDED' | 'TRANSFERRED' | 'INACTIVE';
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(200)
+  @IsOptional()
+  fullName?: string;
 
   @ApiPropertyOptional()
   @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
@@ -125,6 +382,170 @@ export class UpdateMasterStudentDto {
   @MaxLength(500)
   @IsOptional()
   reason?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  dateOfBirth?: string | null;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  dateOfJoining?: string | null;
+
+  @ApiPropertyOptional({ enum: ['MALE', 'FEMALE', 'OTHER'] })
+  @IsIn(['MALE', 'FEMALE', 'OTHER'])
+  @IsOptional()
+  gender?: 'MALE' | 'FEMALE' | 'OTHER' | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  bloodGroup?: string | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(1000)
+  @IsOptional()
+  photoUrl?: string | null;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  photoMediaId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(200)
+  @IsOptional()
+  fatherName?: string | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(200)
+  @IsOptional()
+  motherName?: string | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(30)
+  @IsOptional()
+  primaryWhatsapp?: string | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(30)
+  @IsOptional()
+  alternatePhone?: string | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(1000)
+  @IsOptional()
+  residentialAddress?: string | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(80)
+  @IsOptional()
+  branchCode?: string | null;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  assignedMasterUserId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  assignedSeniorUserId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  karateStyleId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  currentBeltRankId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(64)
+  @IsOptional()
+  danKyuGrade?: string | null;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  previousGradingDate?: string | null;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  nextGradingEligibleDate?: string | null;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  trainingBatchId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  registrationDate?: string | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(120)
+  @IsOptional()
+  emergencyContact?: string | null;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(1000)
+  @IsOptional()
+  medicalNotes?: string | null;
+}
+
+export class UpdateStudentStatusDto {
+  @ApiProperty({ enum: ['ACTIVE', 'SUSPENDED', 'TRANSFERRED', 'INACTIVE'] })
+  @IsIn(['ACTIVE', 'SUSPENDED', 'TRANSFERRED', 'INACTIVE'])
+  status!: 'ACTIVE' | 'SUSPENDED' | 'TRANSFERRED' | 'INACTIVE';
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(500)
+  @IsOptional()
+  reason?: string;
+}
+
+export class AddStudentDocumentDto {
+  @ApiProperty({ enum: ['PHOTO', 'ID_PROOF', 'MEDICAL', 'CONSENT', 'CERTIFICATE', 'OTHER'] })
+  @IsIn(['PHOTO', 'ID_PROOF', 'MEDICAL', 'CONSENT', 'CERTIFICATE', 'OTHER'])
+  documentType!: 'PHOTO' | 'ID_PROOF' | 'MEDICAL' | 'CONSENT' | 'CERTIFICATE' | 'OTHER';
+
+  @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  title!: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  mediaObjectId?: string;
+
+  @ApiProperty()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  fileUrl!: string;
 }
 
 export class AssignSeniorDto {
@@ -145,6 +566,55 @@ export class UpdateSeniorPermissionsDto {
   @IsArray()
   @IsString({ each: true })
   permissionCodes!: string[];
+}
+
+export class MasterAttendanceQueryDto extends MasterPaginationQueryDto {
+  @ApiPropertyOptional({ example: '2026-12-26' })
+  @IsDateString()
+  @IsOptional()
+  date?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  from?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  to?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  batchId?: string;
+}
+
+export class AttendanceReportQueryDto {
+  @ApiPropertyOptional({ enum: ['DAILY', 'WEEKLY', 'MONTHLY'], default: 'MONTHLY' })
+  @IsIn(['DAILY', 'WEEKLY', 'MONTHLY'])
+  @IsOptional()
+  period: 'DAILY' | 'WEEKLY' | 'MONTHLY' = 'MONTHLY';
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  from?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  to?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  batchId?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  membershipId?: string;
 }
 
 export class CreateAttendanceSessionDto {
@@ -170,6 +640,11 @@ export class CreateAttendanceSessionDto {
   @MaxLength(16)
   @IsOptional()
   endTime?: string;
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsUUID()
+  @IsOptional()
+  trainingBatchId?: string;
 }
 
 export class MarkAttendanceEntryDto {
@@ -187,6 +662,18 @@ export class MarkAttendanceEntryDto {
   @MaxLength(500)
   @IsOptional()
   notes?: string;
+
+  @ApiPropertyOptional({ description: 'Client idempotency key for offline sync deduplication' })
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(120)
+  @IsOptional()
+  clientMutationId?: string;
+
+  @ApiPropertyOptional({ description: 'Original offline capture timestamp ISO8601' })
+  @IsDateString()
+  @IsOptional()
+  clientMarkedAt?: string;
 }
 
 export class BulkMarkAttendanceDto {
@@ -307,6 +794,94 @@ export class CreateFeeTypeDto {
   @ApiProperty({ enum: ['MONTHLY', 'QUARTERLY', 'ANNUAL', 'ONE_TIME'] })
   @IsIn(['MONTHLY', 'QUARTERLY', 'ANNUAL', 'ONE_TIME'])
   billingCycle!: 'MONTHLY' | 'QUARTERLY' | 'ANNUAL' | 'ONE_TIME';
+
+  @ApiPropertyOptional({
+    enum: ['ADMISSION', 'MONTHLY_TRAINING', 'ANNUAL', 'GRADING', 'TOURNAMENT', 'OTHER'],
+    default: 'OTHER',
+  })
+  @IsIn(['ADMISSION', 'MONTHLY_TRAINING', 'ANNUAL', 'GRADING', 'TOURNAMENT', 'OTHER'])
+  @IsOptional()
+  feeCategory?: 'ADMISSION' | 'MONTHLY_TRAINING' | 'ANNUAL' | 'GRADING' | 'TOURNAMENT' | 'OTHER';
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(500)
+  @IsOptional()
+  description?: string;
+}
+
+export class UpdateFeeTypeDto {
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  @IsOptional()
+  name?: string;
+
+  @ApiPropertyOptional()
+  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'Amount must be a valid INR value (e.g. 1500.00)' })
+  @IsOptional()
+  defaultAmountInr?: string;
+
+  @ApiPropertyOptional({ enum: ['MONTHLY', 'QUARTERLY', 'ANNUAL', 'ONE_TIME'] })
+  @IsIn(['MONTHLY', 'QUARTERLY', 'ANNUAL', 'ONE_TIME'])
+  @IsOptional()
+  billingCycle?: 'MONTHLY' | 'QUARTERLY' | 'ANNUAL' | 'ONE_TIME';
+
+  @ApiPropertyOptional({
+    enum: ['ADMISSION', 'MONTHLY_TRAINING', 'ANNUAL', 'GRADING', 'TOURNAMENT', 'OTHER'],
+  })
+  @IsIn(['ADMISSION', 'MONTHLY_TRAINING', 'ANNUAL', 'GRADING', 'TOURNAMENT', 'OTHER'])
+  @IsOptional()
+  feeCategory?: 'ADMISSION' | 'MONTHLY_TRAINING' | 'ANNUAL' | 'GRADING' | 'TOURNAMENT' | 'OTHER';
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(500)
+  @IsOptional()
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsBoolean()
+  @IsOptional()
+  isActive?: boolean;
+}
+
+export class MasterFeeQueryDto extends MasterPaginationQueryDto {
+  @ApiPropertyOptional({ enum: ['PAID', 'PENDING', 'PARTIAL', 'WAIVED'] })
+  @IsIn(['PAID', 'PENDING', 'PARTIAL', 'WAIVED'])
+  @IsOptional()
+  status?: 'PAID' | 'PENDING' | 'PARTIAL' | 'WAIVED';
+
+  @ApiPropertyOptional()
+  @IsString()
+  @MaxLength(40)
+  @IsOptional()
+  billingPeriod?: string;
+
+  @ApiPropertyOptional()
+  @IsUUID()
+  @IsOptional()
+  membershipId?: string;
+}
+
+export class MasterFeeReportQueryDto {
+  @ApiPropertyOptional({ example: '2026-12' })
+  @Matches(/^\d{4}-\d{2}$/, { message: 'month must be in YYYY-MM format' })
+  @IsOptional()
+  month?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  from?: string;
+
+  @ApiPropertyOptional()
+  @IsDateString()
+  @IsOptional()
+  to?: string;
 }
 
 export class CreateFeeAssessmentDto {
@@ -365,6 +940,23 @@ export class RecordManualFeePaymentDto {
   @IsBoolean()
   @IsOptional()
   waiveRemaining?: boolean;
+
+  @ApiPropertyOptional({ enum: ['CASH', 'BANK_TRANSFER', 'OTHER'], default: 'CASH' })
+  @IsIn(['CASH', 'BANK_TRANSFER', 'OTHER'])
+  @IsOptional()
+  paymentMethod?: 'CASH' | 'BANK_TRANSFER' | 'OTHER';
+
+  @ApiPropertyOptional({ example: '2026-12-26' })
+  @IsDateString()
+  @IsOptional()
+  paymentDate?: string;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }) => (typeof value === 'string' && value.trim() === '' ? undefined : value?.trim()))
+  @IsString()
+  @MaxLength(200)
+  @IsOptional()
+  referenceNote?: string;
 }
 
 export class CreateMasterEventDto {

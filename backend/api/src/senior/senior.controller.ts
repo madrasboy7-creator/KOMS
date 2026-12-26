@@ -15,12 +15,17 @@ import { CurrentUser, Portals } from '../auth/auth.decorators';
 import { AuthUserSession } from '../auth/auth.dto';
 import { PortalRole } from '../auth/portal-role.enum';
 import {
+  AttendanceReportQueryDto,
   BulkMarkAttendanceDto,
   CreateAttendanceSessionDto,
   CreateFeeAssessmentDto,
+  CreateFeeTypeDto,
   CreateMasterAnnouncementDto,
   CreateMasterEventDto,
   MasterApplicationQueryDto,
+  MasterAttendanceQueryDto,
+  MasterFeeQueryDto,
+  MasterFeeReportQueryDto,
   MasterPaginationQueryDto,
   MasterStudentQueryDto,
   QrCheckInDto,
@@ -32,6 +37,7 @@ import {
   SeniorDojoScopeQueryDto,
   SubmitJudgeScoreDto,
   UpdateMasterEventDto,
+  UpdateMasterStudentDto,
 } from './senior.dto';
 import { SeniorService } from './senior.service';
 
@@ -102,6 +108,14 @@ export class SeniorController {
     return this.seniorService.listStudents(user, query, scope.dojoId);
   }
 
+  @Get('batches')
+  listTrainingBatches(
+    @CurrentUser() user: AuthUserSession,
+    @Query() scope: SeniorDojoScopeQueryDto,
+  ) {
+    return this.seniorService.listTrainingBatches(user, scope.dojoId);
+  }
+
   @Get('students/:membershipId')
   getStudentDetail(
     @CurrentUser() user: AuthUserSession,
@@ -111,10 +125,39 @@ export class SeniorController {
     return this.seniorService.getStudentDetail(user, membershipId, scope.dojoId);
   }
 
+  @Patch('students/:membershipId')
+  updateStudentBiodata(
+    @CurrentUser() user: AuthUserSession,
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+    @Body() dto: UpdateMasterStudentDto,
+    @Query() scope: SeniorDojoScopeQueryDto,
+  ) {
+    return this.seniorService.updateStudentProfile(user, membershipId, dto, scope.dojoId);
+  }
+
+  @Get('attendance/dashboard')
+  getAttendanceDashboard(
+    @CurrentUser() user: AuthUserSession,
+    @Query() scope: SeniorDojoScopeQueryDto,
+    @Query('date') date?: string,
+    @Query('batchId') batchId?: string,
+  ) {
+    return this.seniorService.getAttendanceDashboard(user, scope.dojoId, date, batchId);
+  }
+
+  @Get('attendance/reports')
+  getAttendanceReport(
+    @CurrentUser() user: AuthUserSession,
+    @Query() query: AttendanceReportQueryDto,
+    @Query() scope: SeniorDojoScopeQueryDto,
+  ) {
+    return this.seniorService.getAttendanceReport(user, query, scope.dojoId);
+  }
+
   @Get('attendance/sessions')
   listAttendanceSessions(
     @CurrentUser() user: AuthUserSession,
-    @Query() query: MasterPaginationQueryDto,
+    @Query() query: MasterAttendanceQueryDto,
     @Query() scope: SeniorDojoScopeQueryDto,
   ) {
     return this.seniorService.listAttendanceSessions(user, query, scope.dojoId);
@@ -160,10 +203,27 @@ export class SeniorController {
     return this.seniorService.qrCheckIn(user, sessionId, dto, scope.dojoId);
   }
 
+  @Get('fees/types')
+  listFeeTypes(
+    @CurrentUser() user: AuthUserSession,
+    @Query() scope: SeniorDojoScopeQueryDto,
+  ) {
+    return this.seniorService.listFeeTypes(user, scope.dojoId);
+  }
+
+  @Post('fees/types')
+  createFeeType(
+    @CurrentUser() user: AuthUserSession,
+    @Body() dto: CreateFeeTypeDto,
+    @Query() scope: SeniorDojoScopeQueryDto,
+  ) {
+    return this.seniorService.createFeeType(user, dto, scope.dojoId);
+  }
+
   @Get('fees/assessments')
   listFeeAssessments(
     @CurrentUser() user: AuthUserSession,
-    @Query() query: MasterPaginationQueryDto,
+    @Query() query: MasterFeeQueryDto,
     @Query() scope: SeniorDojoScopeQueryDto,
   ) {
     return this.seniorService.listFeeAssessments(user, query, scope.dojoId);
@@ -187,6 +247,41 @@ export class SeniorController {
     @Query() scope: SeniorDojoScopeQueryDto,
   ) {
     return this.seniorService.recordManualFeePayment(user, assessmentId, dto, scope.dojoId);
+  }
+
+  @Get('fees/payments')
+  listFeePayments(
+    @CurrentUser() user: AuthUserSession,
+    @Query() scope: SeniorDojoScopeQueryDto,
+    @Query('membershipId') membershipId?: string,
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+  ) {
+    return this.seniorService.listFeePayments(
+      user,
+      scope.dojoId,
+      membershipId,
+      Math.max(1, Number(page) || 1),
+      Math.min(50, Math.max(1, Number(limit) || 20)),
+    );
+  }
+
+  @Get('fees/receipts/:receiptId')
+  getFeeReceipt(
+    @CurrentUser() user: AuthUserSession,
+    @Param('receiptId', ParseUUIDPipe) receiptId: string,
+    @Query() scope: SeniorDojoScopeQueryDto,
+  ) {
+    return this.seniorService.getFeeReceipt(user, receiptId, scope.dojoId);
+  }
+
+  @Get('fees/reports/monthly')
+  getMonthlyFeeReport(
+    @CurrentUser() user: AuthUserSession,
+    @Query() query: MasterFeeReportQueryDto,
+    @Query() scope: SeniorDojoScopeQueryDto,
+  ) {
+    return this.seniorService.getMonthlyFeeReport(user, query, scope.dojoId);
   }
 
   @Get('gradings')

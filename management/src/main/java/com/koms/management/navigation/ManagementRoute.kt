@@ -74,6 +74,9 @@ sealed interface ManagementRoute {
     data object GrandMasterOrganisation : ManagementRoute
 
     @Serializable
+    data object GrandMasterAnalytics : ManagementRoute
+
+    @Serializable
     data object GrandMasterDojos : ManagementRoute
 
     @Serializable

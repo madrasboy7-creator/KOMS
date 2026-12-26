@@ -423,6 +423,14 @@ data class GmBeltDistributionDto(
 )
 
 @Serializable
+data class GmOverviewAttendanceSummaryDto(
+    val totalRecords: Int = 0,
+    val eligibleRecords: Int = 0,
+    val overallPercent: Double = 0.0,
+    val statusBreakdown: GmAttendanceStatusBreakdownDto = GmAttendanceStatusBreakdownDto(),
+)
+
+@Serializable
 data class GmAnalyticsOverviewDto(
     val totalDojos: Int = 0,
     val activeDojos: Int = 0,
@@ -430,6 +438,8 @@ data class GmAnalyticsOverviewDto(
     val memberships: GmMembershipBreakdownDto = GmMembershipBreakdownDto(),
     val monthlyRegistrations: List<GmMonthCountDto> = emptyList(),
     val gradingSummary: GmGradingSummaryDto = GmGradingSummaryDto(),
+    val attendanceSummary: GmOverviewAttendanceSummaryDto = GmOverviewAttendanceSummaryDto(),
+    val feeSummary: GmFeeSummaryDto = GmFeeSummaryDto(),
     val beltDistribution: List<GmBeltDistributionDto> = emptyList(),
     val upcomingEvents: Int = 0,
     val upcomingTournaments: Int = 0,

@@ -183,6 +183,15 @@ export class StudentController {
     return this.studentService.getFeeReceipts(user, query);
   }
 
+  @Get('fees/receipts/:receiptId')
+  @ApiOperation({ summary: 'Retrieve single permanent fee receipt detail for the authenticated student' })
+  getFeeReceiptDetail(
+    @CurrentUser() user: AuthUserSession,
+    @Param('receiptId', ParseUUIDPipe) receiptId: string,
+  ): Promise<StudentFeeReceiptDto> {
+    return this.studentService.getFeeReceiptDetail(user, receiptId);
+  }
+
   @Get('tournaments')
   @ApiOperation({ summary: 'Retrieve authenticated student tournament participations (Kata, Kumite, Kobudo) and 5-judge results' })
   getTournaments(@CurrentUser() user: AuthUserSession): Promise<StudentTournamentParticipationDto[]> {

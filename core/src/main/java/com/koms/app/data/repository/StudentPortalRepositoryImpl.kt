@@ -13,6 +13,7 @@ import com.koms.app.core.network.StudentBeltRankDto
 import com.koms.app.core.network.StudentCertificateItemDto
 import com.koms.app.core.network.StudentDashboardDto
 import com.koms.app.core.network.StudentEventRegistrationDto
+import com.koms.app.core.network.StudentFeeReceiptDto
 import com.koms.app.core.network.StudentFeesResponseDto
 import com.koms.app.core.network.StudentGradingResponseDto
 import com.koms.app.core.network.StudentNotificationItemDto
@@ -40,6 +41,7 @@ import com.koms.app.domain.model.StudentDashboardData
 import com.koms.app.domain.model.StudentDataResult
 import com.koms.app.domain.model.StudentEventRegistration
 import com.koms.app.domain.model.StudentFeeAssessment
+import com.koms.app.domain.model.StudentFeeReceipt
 import com.koms.app.domain.model.StudentFeeSummary
 import com.koms.app.domain.model.StudentFeesData
 import com.koms.app.domain.model.StudentGradingData
@@ -138,7 +140,13 @@ class StudentPortalRepositoryImpl @Inject constructor(
             }
         }
 
-    override suspend fun updateProfile(phone: String?, email: String?): Result<StudentProfile> =
+    override suspend fun updateProfile(
+        phone: String?,
+        email: String?,
+        primaryWhatsapp: String?,
+        alternatePhone: String?,
+        residentialAddress: String?,
+    ): Result<StudentProfile> =
         withContext(dispatchers.io) {
             runCatching {
                 val userId = requireActiveStudentUserId()
@@ -146,6 +154,9 @@ class StudentPortalRepositoryImpl @Inject constructor(
                     UpdateStudentProfileRequestDto(
                         phone = phone?.trim()?.takeIf { it.isNotBlank() },
                         email = email?.trim()?.lowercase()?.takeIf { it.isNotBlank() },
+                        primaryWhatsapp = primaryWhatsapp?.trim()?.takeIf { it.isNotBlank() },
+                        alternatePhone = alternatePhone?.trim()?.takeIf { it.isNotBlank() },
+                        residentialAddress = residentialAddress?.trim()?.takeIf { it.isNotBlank() },
                     ),
                 )
                 saveSnapshot(KEY_PROFILE, userId, StudentProfileDto.serializer(), updated, System.currentTimeMillis())
@@ -403,6 +414,41 @@ class StudentPortalRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun loadFeeReceipts(
+        page: Int,
+        limit: Int,
+    ): Result<PaginatedList<StudentFeeReceipt>> = withContext(dispatchers.io) {
+        val serializer = PaginatedResponseDto.serializer(StudentFeeReceiptDto.serializer())
+        runCatching {
+            val userId = requireActiveStudentUserId()
+            val dto = apiService.getStudentFeeReceipts(page = page, limit = limit)
+            if (page == 1) {
+                saveSnapshot(KEY_FEE_RECEIPTS, userId, serializer, dto, System.currentTimeMillis())
+            }
+            PaginatedList(
+                items = dto.items.map(::mapFeeReceipt),
+                page = dto.page,
+                limit = dto.limit,
+                total = dto.total,
+                hasMore = dto.hasMore,
+            )
+        }.recoverCatching { throwable ->
+            val userId = requireActiveStudentUserId()
+            val cached = loadSnapshot(KEY_FEE_RECEIPTS, userId, serializer)
+                ?: throw wrapError(throwable)
+            val items = cached.first.items.map(::mapFeeReceipt)
+            PaginatedList(items, 1, items.size.coerceAtLeast(1), items.size, false)
+        }
+    }
+
+    override suspend fun loadFeeReceiptDetail(receiptId: String): Result<StudentFeeReceipt> =
+        withContext(dispatchers.io) {
+            runCatching {
+                requireActiveStudentUserId()
+                mapFeeReceipt(apiService.getStudentFeeReceiptDetail(receiptId))
+            }.recoverCatching { throw wrapError(it) }
+        }
+
     override suspend fun loadAnnouncements(
         page: Int,
         limit: Int,
@@ -635,6 +681,25 @@ class StudentPortalRepositoryImpl @Inject constructor(
         email = dto.email,
         phone = dto.phone,
         dateOfBirth = dto.dateOfBirth,
+        ageYears = dto.ageYears,
+        dateOfJoining = dto.dateOfJoining,
+        registrationDate = dto.registrationDate,
+        gender = dto.gender,
+        bloodGroup = dto.bloodGroup,
+        photoUrl = dto.photoUrl,
+        fatherName = dto.fatherName,
+        motherName = dto.motherName,
+        primaryWhatsapp = dto.primaryWhatsapp,
+        alternatePhone = dto.alternatePhone,
+        residentialAddress = dto.residentialAddress,
+        branchCode = dto.branchCode,
+        assignedMasterName = dto.assignedMasterName,
+        assignedSeniorName = dto.assignedSeniorName,
+        danKyuGrade = dto.danKyuGrade,
+        previousGradingDate = dto.previousGradingDate,
+        nextGradingEligibleDate = dto.nextGradingEligibleDate,
+        trainingBatchName = dto.trainingBatchName,
+        trainingBatchSchedule = dto.trainingBatchSchedule,
         guardianName = dto.guardianName,
         previousExperience = dto.previousExperience,
         organisationId = dto.organisationId,
@@ -809,6 +874,25 @@ class StudentPortalRepositoryImpl @Inject constructor(
         ),
     )
 
+    private fun mapFeeReceipt(dto: StudentFeeReceiptDto) = StudentFeeReceipt(
+        receiptId = dto.receiptId,
+        receiptNumber = dto.receiptNumber,
+        historyId = dto.historyId,
+        assessmentId = dto.assessmentId,
+        feeTypeName = dto.feeTypeName,
+        billingPeriod = dto.billingPeriod,
+        currencyCode = dto.currencyCode,
+        amountPaidInr = dto.amountPaidInr,
+        cumulativePaidInr = dto.cumulativePaidInr,
+        balanceAfterInr = dto.balanceAfterInr,
+        paymentMethod = dto.paymentMethod,
+        paymentDate = dto.paymentDate,
+        status = dto.status,
+        issuedByName = dto.issuedByName,
+        notes = dto.notes,
+        issuedAtIso = dto.issuedAt,
+    )
+
     private fun mapAnnouncement(dto: StudentAnnouncementItemDto) = StudentAnnouncement(
         id = dto.id,
         organisationId = dto.organisationId,
@@ -856,6 +940,7 @@ class StudentPortalRepositoryImpl @Inject constructor(
         const val KEY_ACHIEVEMENTS = "achievements"
         const val KEY_CERTIFICATES = "certificates"
         const val KEY_FEES = "fees"
+        const val KEY_FEE_RECEIPTS = "fee_receipts"
         const val KEY_ANNOUNCEMENTS = "announcements"
         const val KEY_NOTIFICATIONS = "notifications"
     }

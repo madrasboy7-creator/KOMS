@@ -115,6 +115,11 @@ model Organisation {
   masterAuthorisations MasterAuthorisation[]
   dojoApplications   DojoApplication[]
   masterApprovalHistory MasterApprovalHistory[]
+  trainingBatches    TrainingBatch[]
+  studentProfiles    StudentProfile[]
+  studentDocuments   StudentDocument[]
+  feePayments        FeePayment[]
+  feeReceipts        FeeReceipt[]
 
   @@map("organisations")
 }
@@ -183,6 +188,11 @@ model Dojo {
   mediaObjects          MediaObject[]
   auditLogs             AuditLog[]
   instructors           DojoInstructor[]
+  trainingBatches       TrainingBatch[]
+  studentProfiles       StudentProfile[]
+  studentDocuments      StudentDocument[]
+  feePayments           FeePayment[]
+  feeReceipts           FeeReceipt[]
 
   @@unique([organisationId, id])
   @@unique([organisationId, code])
@@ -261,6 +271,16 @@ model Profile {
   dojoApplicationsReviewed    DojoApplication[]       @relation("DojoAppReviewer")
   publicCategoriesCreated     PublicCategory[]        @relation("PublicCategoryCreator")
   masterApprovalActions       MasterApprovalHistory[] @relation("MasterApprovalActor")
+  studentProfiles             StudentProfile[]        @relation("StudentProfileUser")
+  studentProfilesMasterOf     StudentProfile[]        @relation("StudentAssignedMaster")
+  studentProfilesSeniorOf     StudentProfile[]        @relation("StudentAssignedSenior")
+  studentProfilesCreated      StudentProfile[]        @relation("StudentProfileCreator")
+  studentProfilesUpdated      StudentProfile[]        @relation("StudentProfileUpdater")
+  studentDocumentsUploaded    StudentDocument[]       @relation("StudentDocUploader")
+  trainingBatchesCreated      TrainingBatch[]         @relation("TrainingBatchCreator")
+  trainingBatchesUpdated      TrainingBatch[]         @relation("TrainingBatchUpdater")
+  feePaymentsRecorded         FeePayment[]            @relation("FeePaymentRecorder")
+  feeReceiptsIssued           FeeReceipt[]            @relation("FeeReceiptIssuer")
 
   @@map("profiles")
 }
@@ -430,6 +450,10 @@ model Membership {
   tournamentParticipants TournamentParticipant[]
   studentAchievements    StudentAchievement[]
   certificates           Certificate[]
+  studentProfile         StudentProfile?
+  documents              StudentDocument[]
+  feePayments            FeePayment[]
+  feeReceipts            FeeReceipt[]
 
   @@unique([organisationId, dojoId, id])
   @@unique([dojoId, userId])
@@ -504,10 +528,11 @@ model KarateStyle {
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organisation    Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
-  category        PublicCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  organisation    Organisation     @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  category        PublicCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   beltRanks       BeltRank[]
   gradingPolicies GradingPolicy[]
+  studentProfiles StudentProfile[]
 
   @@unique([organisationId, code])
   @@index([organisationId])
@@ -593,6 +618,7 @@ model AttendanceSession {
   id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organisationId  String   @map("organisation_id") @db.Uuid
   dojoId          String   @map("dojo_id") @db.Uuid
+  trainingBatchId String?  @map("training_batch_id") @db.Uuid
   sessionDate     DateTime @map("session_date") @db.Date
   sessionTitle    String   @map("session_title") @db.VarChar(150)
   startTime       String?  @map("start_time") @db.VarChar(16)
@@ -601,29 +627,33 @@ model AttendanceSession {
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  dojo      Dojo               @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Restrict)
-  createdBy Profile            @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
-  records   AttendanceRecord[]
+  dojo          Dojo               @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Restrict)
+  trainingBatch TrainingBatch?     @relation(fields: [trainingBatchId], references: [id], onDelete: SetNull)
+  createdBy     Profile            @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  records       AttendanceRecord[]
 
   @@unique([organisationId, dojoId, id])
   @@index([organisationId])
   @@index([dojoId])
   @@index([sessionDate])
+  @@index([dojoId, trainingBatchId, sessionDate])
   @@map("attendance_sessions")
 }
 
 model AttendanceRecord {
-  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  organisationId  String           @map("organisation_id") @db.Uuid
-  dojoId          String           @map("dojo_id") @db.Uuid
-  sessionId       String           @map("session_id") @db.Uuid
-  membershipId    String           @map("membership_id") @db.Uuid
-  status          AttendanceStatus
-  markedByUserId  String           @map("marked_by_user_id") @db.Uuid
-  updatedByUserId String?          @map("updated_by_user_id") @db.Uuid
-  notes           String?          @db.Text
-  recordedAt      DateTime         @default(now()) @map("recorded_at") @db.Timestamptz(6)
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId   String           @map("organisation_id") @db.Uuid
+  dojoId           String           @map("dojo_id") @db.Uuid
+  sessionId        String           @map("session_id") @db.Uuid
+  membershipId     String           @map("membership_id") @db.Uuid
+  status           AttendanceStatus
+  markedByUserId   String           @map("marked_by_user_id") @db.Uuid
+  updatedByUserId  String?          @map("updated_by_user_id") @db.Uuid
+  notes            String?          @db.Text
+  clientMutationId String?          @unique @map("client_mutation_id") @db.VarChar(120)
+  clientMarkedAt   DateTime?        @map("client_marked_at") @db.Timestamptz(6)
+  recordedAt       DateTime         @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   dojo       Dojo              @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Restrict)
   session    AttendanceSession @relation(fields: [organisationId, dojoId, sessionId], references: [organisationId, dojoId, id], onDelete: Restrict)
@@ -667,6 +697,8 @@ model FeeType {
   dojoId           String   @map("dojo_id") @db.Uuid
   name             String   @db.VarChar(120)
   code             String   @db.VarChar(50)
+  feeCategory      String   @default("OTHER") @map("fee_category") @db.VarChar(48)
+  description      String?  @db.Text
   defaultAmountInr Decimal  @map("default_amount_inr") @db.Decimal(12, 2)
   billingCycle     String   @map("billing_cycle") @db.VarChar(32)
   isActive         Boolean  @default(true) @map("is_active")
@@ -708,6 +740,8 @@ model FeeAssessment {
   feeType    FeeType            @relation(fields: [organisationId, dojoId, feeTypeId], references: [organisationId, dojoId, id], onDelete: Restrict)
   recordedBy Profile            @relation(fields: [recordedByUserId], references: [id], onDelete: Restrict)
   history    FeeRecordHistory[]
+  payments   FeePayment[]
+  receipts   FeeReceipt[]
 
   @@unique([organisationId, dojoId, id])
   @@unique([membershipId, feeTypeId, billingPeriod])
@@ -1153,11 +1187,13 @@ model MediaObject {
   visibility     String   @default("PRIVATE") @db.VarChar(32)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  organisation Organisation  @relation(fields: [organisationId], references: [id], onDelete: Restrict)
-  dojo         Dojo?         @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Restrict)
-  owner        Profile       @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
-  achievements Achievement[]
-  certificates Certificate[]
+  organisation        Organisation      @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  dojo                Dojo?             @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Restrict)
+  owner               Profile           @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  achievements        Achievement[]
+  certificates        Certificate[]
+  studentProfilePhotos StudentProfile[]
+  studentDocuments    StudentDocument[]
 
   @@unique([bucketName, objectPath])
   @@index([organisationId])
@@ -1405,4 +1441,174 @@ model DojoInstructor {
   @@index([dojoId])
   @@index([organisationId, dojoId, isPrimary])
   @@map("dojo_instructors")
+}
+
+// ============================================================================
+// STUDENT MANAGEMENT EXTENSION (PROFILES, DOCUMENTS, BATCHES, MANUAL RECEIPTS)
+// ============================================================================
+
+model TrainingBatch {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId  String   @map("organisation_id") @db.Uuid
+  dojoId          String   @map("dojo_id") @db.Uuid
+  name            String   @db.VarChar(120)
+  code            String   @db.VarChar(40)
+  scheduleSummary String?  @map("schedule_summary") @db.VarChar(255)
+  startTime       String?  @map("start_time") @db.VarChar(16)
+  endTime         String?  @map("end_time") @db.VarChar(16)
+  instructorName  String?  @map("instructor_name") @db.VarChar(150)
+  maxCapacity     Int?     @map("max_capacity")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation       Organisation        @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  dojo               Dojo                @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Restrict)
+  createdBy          Profile?            @relation("TrainingBatchCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy          Profile?            @relation("TrainingBatchUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  studentProfiles    StudentProfile[]
+  attendanceSessions AttendanceSession[]
+
+  @@unique([organisationId, dojoId, id])
+  @@unique([dojoId, code])
+  @@index([organisationId])
+  @@index([dojoId, isActive])
+  @@map("training_batches")
+}
+
+model StudentProfile {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId          String    @map("organisation_id") @db.Uuid
+  dojoId                  String    @map("dojo_id") @db.Uuid
+  membershipId            String    @unique @map("membership_id") @db.Uuid
+  userId                  String    @map("user_id") @db.Uuid
+  dateOfBirth             DateTime? @map("date_of_birth") @db.Date
+  gender                  String?   @db.VarChar(32)
+  bloodGroup              String?   @map("blood_group") @db.VarChar(16)
+  photoUrl                String?   @map("photo_url") @db.Text
+  photoMediaId            String?   @map("photo_media_id") @db.Uuid
+  fatherName              String?   @map("father_name") @db.VarChar(200)
+  motherName              String?   @map("mother_name") @db.VarChar(200)
+  primaryWhatsapp         String?   @map("primary_whatsapp") @db.VarChar(30)
+  alternatePhone          String?   @map("alternate_phone") @db.VarChar(30)
+  residentialAddress      String?   @map("residential_address") @db.Text
+  branchCode              String?   @map("branch_code") @db.VarChar(80)
+  assignedMasterUserId    String?   @map("assigned_master_user_id") @db.Uuid
+  assignedSeniorUserId    String?   @map("assigned_senior_user_id") @db.Uuid
+  karateStyleId           String?   @map("karate_style_id") @db.Uuid
+  danKyuGrade             String?   @map("dan_kyu_grade") @db.VarChar(64)
+  previousGradingDate     DateTime? @map("previous_grading_date") @db.Date
+  nextGradingEligibleDate DateTime? @map("next_grading_eligible_date") @db.Date
+  trainingBatchId         String?   @map("training_batch_id") @db.Uuid
+  registrationDate        DateTime? @map("registration_date") @db.Date
+  emergencyContact        String?   @map("emergency_contact") @db.VarChar(120)
+  medicalNotes            String?   @map("medical_notes") @db.Text
+  createdByUserId         String?   @map("created_by_user_id") @db.Uuid
+  updatedByUserId         String?   @map("updated_by_user_id") @db.Uuid
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation   Organisation   @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  dojo           Dojo           @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Restrict)
+  membership     Membership     @relation(fields: [organisationId, dojoId, membershipId], references: [organisationId, dojoId, id], onDelete: Cascade)
+  user           Profile        @relation("StudentProfileUser", fields: [userId], references: [id], onDelete: Restrict)
+  photoMedia     MediaObject?   @relation(fields: [photoMediaId], references: [id], onDelete: SetNull)
+  assignedMaster Profile?       @relation("StudentAssignedMaster", fields: [assignedMasterUserId], references: [id], onDelete: SetNull)
+  assignedSenior Profile?       @relation("StudentAssignedSenior", fields: [assignedSeniorUserId], references: [id], onDelete: SetNull)
+  karateStyle    KarateStyle?   @relation(fields: [karateStyleId], references: [id], onDelete: SetNull)
+  trainingBatch  TrainingBatch? @relation(fields: [trainingBatchId], references: [id], onDelete: SetNull)
+  createdBy      Profile?       @relation("StudentProfileCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy      Profile?       @relation("StudentProfileUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([organisationId, dojoId, membershipId])
+
+  @@index([organisationId])
+  @@index([dojoId, trainingBatchId])
+  @@index([userId])
+  @@map("student_profiles")
+}
+
+model StudentDocument {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId   String   @map("organisation_id") @db.Uuid
+  dojoId           String   @map("dojo_id") @db.Uuid
+  membershipId     String   @map("membership_id") @db.Uuid
+  documentType     String   @default("OTHER") @map("document_type") @db.VarChar(64)
+  title            String   @db.VarChar(160)
+  mediaObjectId    String?  @map("media_object_id") @db.Uuid
+  fileUrl          String   @map("file_url") @db.Text
+  uploadedByUserId String?  @map("uploaded_by_user_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  dojo         Dojo         @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Restrict)
+  membership   Membership   @relation(fields: [organisationId, dojoId, membershipId], references: [organisationId, dojoId, id], onDelete: Cascade)
+  mediaObject  MediaObject? @relation(fields: [mediaObjectId], references: [id], onDelete: SetNull)
+  uploadedBy   Profile?     @relation("StudentDocUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([dojoId, membershipId])
+  @@map("student_documents")
+}
+
+model FeePayment {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId   String   @map("organisation_id") @db.Uuid
+  dojoId           String   @map("dojo_id") @db.Uuid
+  feeAssessmentId  String   @map("fee_assessment_id") @db.Uuid
+  membershipId     String   @map("membership_id") @db.Uuid
+  amountPaidInr    Decimal  @map("amount_paid_inr") @db.Decimal(12, 2)
+  paymentMethod    String   @default("CASH") @map("payment_method") @db.VarChar(32)
+  paymentDate      DateTime @default(dbgenerated("CURRENT_DATE")) @map("payment_date") @db.Date
+  referenceNote    String?  @map("reference_note") @db.VarChar(200)
+  remarks          String?  @db.Text
+  isWaiver         Boolean  @default(false) @map("is_waiver")
+  recordedByUserId String   @map("recorded_by_user_id") @db.Uuid
+  recordedAt       DateTime @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organisation  Organisation  @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  dojo          Dojo          @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Restrict)
+  feeAssessment FeeAssessment @relation(fields: [organisationId, dojoId, feeAssessmentId], references: [organisationId, dojoId, id], onDelete: Restrict)
+  membership    Membership    @relation(fields: [organisationId, dojoId, membershipId], references: [organisationId, dojoId, id], onDelete: Restrict)
+  recordedBy    Profile       @relation("FeePaymentRecorder", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  receipt       FeeReceipt?
+
+  @@unique([organisationId, dojoId, id])
+  @@index([dojoId, paymentDate(sort: Desc)])
+  @@index([feeAssessmentId, recordedAt(sort: Desc)])
+  @@index([membershipId, recordedAt(sort: Desc)])
+  @@map("fee_payments")
+}
+
+model FeeReceipt {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organisationId  String   @map("organisation_id") @db.Uuid
+  dojoId          String   @map("dojo_id") @db.Uuid
+  feePaymentId    String   @unique @map("fee_payment_id") @db.Uuid
+  feeAssessmentId String   @map("fee_assessment_id") @db.Uuid
+  membershipId    String   @map("membership_id") @db.Uuid
+  receiptNumber   String   @unique @map("receipt_number") @db.VarChar(80)
+  currencyCode    String   @default("INR") @map("currency_code") @db.Char(3)
+  amountPaidInr   Decimal  @map("amount_paid_inr") @db.Decimal(12, 2)
+  balanceAfterInr Decimal  @map("balance_after_inr") @db.Decimal(12, 2)
+  paymentMethod   String   @default("CASH") @map("payment_method") @db.VarChar(32)
+  paymentDate     DateTime @default(dbgenerated("CURRENT_DATE")) @map("payment_date") @db.Date
+  issuedByUserId  String   @map("issued_by_user_id") @db.Uuid
+  issuedAt        DateTime @default(now()) @map("issued_at") @db.Timestamptz(6)
+  snapshot        Json     @default("{}")
+
+  organisation  Organisation  @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  dojo          Dojo          @relation(fields: [organisationId, dojoId], references: [organisationId, id], onDelete: Restrict)
+  feePayment    FeePayment    @relation(fields: [organisationId, dojoId, feePaymentId], references: [organisationId, dojoId, id], onDelete: Restrict)
+  feeAssessment FeeAssessment @relation(fields: [organisationId, dojoId, feeAssessmentId], references: [organisationId, dojoId, id], onDelete: Restrict)
+  membership    Membership    @relation(fields: [organisationId, dojoId, membershipId], references: [organisationId, dojoId, id], onDelete: Restrict)
+  issuedBy      Profile       @relation("FeeReceiptIssuer", fields: [issuedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organisationId, dojoId, feePaymentId])
+  @@index([membershipId, issuedAt(sort: Desc)])
+  @@index([dojoId, issuedAt(sort: Desc)])
+  @@map("fee_receipts")
 }

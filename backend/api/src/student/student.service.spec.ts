@@ -39,6 +39,8 @@ describe('StudentService', () => {
       studentAchievement: { count: jest.fn(), findMany: jest.fn() },
       certificate: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
       feeAssessment: { findMany: jest.fn() },
+      feeReceipt: { count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
+      studentProfile: { findUnique: jest.fn().mockResolvedValue(null), update: jest.fn(), create: jest.fn() },
       announcement: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
       notification: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
       auditLog: { create: jest.fn() },
@@ -314,6 +316,27 @@ describe('StudentService', () => {
     expect(rcpts.items).toHaveLength(1);
     expect(rcpts.items[0].receiptNumber).toBe('RCPT-FEE-22-HIST-1');
     expect(rcpts.items[0].currencyCode).toBe('INR');
+
+    mockTx.feeReceipt.count.mockResolvedValueOnce(1);
+    mockTx.feeReceipt.findMany.mockResolvedValueOnce([
+      {
+        id: 'rcpt-perm-1',
+        receiptNumber: 'RCPT-CHN01-20261226-ABC123',
+        feePaymentId: 'pay-perm-1',
+        feeAssessmentId: 'fee-222222',
+        amountPaidInr: '500.00',
+        balanceAfterInr: '1000.00',
+        paymentMethod: 'BANK_TRANSFER',
+        paymentDate: new Date('2026-12-26T00:00:00Z'),
+        issuedAt: new Date('2026-12-26T00:00:00Z'),
+        feeAssessment: { billingPeriod: '2026-12', amountReceivedInr: '500.00', status: 'PARTIAL', feeType: { name: 'Monthly Tuition' } },
+        issuedBy: { fullName: 'Sensei Arun' },
+        feePayment: { remarks: 'NEFT receipt' },
+      },
+    ]);
+    const permReceipts = await service.getFeeReceipts(studentSession, { page: 1, limit: 20 });
+    expect(permReceipts.items[0].receiptNumber).toBe('RCPT-CHN01-20261226-ABC123');
+    expect(permReceipts.items[0].paymentMethod).toBe('BANK_TRANSFER');
   });
 
   it('returns student tournament and event records and manages FCM device tokens', async () => {
